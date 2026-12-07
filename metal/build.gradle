@@ -118,3 +118,8 @@ def compileChecks = tasks.register('compileBackportChecks', JavaCompile) {
 		}
 	}
 }
+
+// MemoryStack/MemoryUtil use LWJGL's JNI library in the standalone Mac GPU test.
+configurations { backportMacNatives }
+dependencies { backportMacNatives 'org.lwjgl:lwjgl:3.3.1:natives-macos-arm64' }
+tasks.named('verifyBackportGpu') { classpath += configurations.backportMacNatives }

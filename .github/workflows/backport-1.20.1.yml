@@ -1,0 +1,90 @@
+name: Fabric 1.20.1 Metal backport
+on:
+  workflow_dispatch:
+  push:
+    branches: [backport/fabric-1.20.1]
+  pull_request:
+    branches: [backport/fabric-1.20.1]
+permissions:
+  contents: read
+
+jobs:
+  mapped-java:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: echo "BACKPORT_JAVA17=$JAVA_HOME/bin/java" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Check shader, preset and translation fidelity
+        run: git diff --exit-code 471a0eb0a39d0a0667df297e8c32388ac4ae83bd HEAD -- ':(glob)metal/src/main/resources/**/*.metal' metal/src/main/resources/mcopt/profiles metal/src/main/resources/mcopt/shade/lang
+      - name: Verify Java 17 ABI, mapped adapters and optional HUD
+        run: ./gradlew :metal:compileBindingHeaders :metal:verifyBackportCore :fpshud:build "-PbackportJava17=$BACKPORT_JAVA17"
+      - name: Compile the complete mod against mapped Minecraft
+        run: ./gradlew :metal:compileJava
+
+  apple-metal:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: echo "BACKPORT_JAVA17=$JAVA_HOME/bin/java" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify Apple Silicon and the SDK
+        run: |
+          test "$(uname -m)" = arm64
+          xcrun --sdk macosx --show-sdk-path
+          xcrun --sdk macosx --find clang
+      - name: Compile original native sources and verify JNI exports
+        run: |
+          ./gradlew :metal:compileNative
+          python3 tools/backport/verify-artifacts.py
+      - name: Build and link upstream shader reference variants
+        run: |
+          if ! xcrun --sdk macosx metal --version; then xcodebuild -downloadComponent MetalToolchain; fi
+          bash tools/backport/shader-sources.sh "$RUNNER_TEMP/shaders"
+          bash tools/backport/compile-shaders.sh "$RUNNER_TEMP/shaders/metal" "$RUNNER_TEMP/shaders/compiled"
+      - name: Exercise Metal attachments and JNI where a hardware device is exposed
+        run: |
+          xcrun --sdk macosx clang tools/backport/metal-device.m -framework Metal -framework Foundation -o "$RUNNER_TEMP/metal-device"
+          if "$RUNNER_TEMP/metal-device"; then
+            ./gradlew :metal:verifyBackportGpu "-PbackportJava17=$BACKPORT_JAVA17"
+          else
+            result=$?
+            if [[ $result -ne 77 ]]; then exit "$result"; fi
+            echo 'Standalone GPU execution skipped because MTLCreateSystemDefaultDevice returned nil.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Build and remap the entire Fabric mod
+        run: ./gradlew :metal:build :metal:remapJar
+      - name: Verify the remapped JAR
+        id: artifact
+        run: |
+          shopt -s nullglob
+          mods=()
+          for jar in metal/build/libs/*.jar; do
+            case "$jar" in *-dev.jar|*-sources.jar) ;; *) mods+=("$jar");; esac
+          done
+          test "${#mods[@]}" -eq 1
+          python3 tools/backport/verify-artifacts.py --jar "${mods[0]}"
+          echo "jar=${mods[0]}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metal-shaders-fabric-1.20.1-arm64
+          path: ${{ steps.artifact.outputs.jar }}
+          if-no-files-found: error
