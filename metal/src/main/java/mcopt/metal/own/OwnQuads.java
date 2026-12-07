@@ -1,5 +1,7 @@
 package mcopt.metal.own;
 
+import mcopt.metal.Clamp;
+
 import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
@@ -614,7 +616,7 @@ public final class OwnQuads {
 					default -> {
 					}
 				}
-				int bx = Math.clamp((int) Math.floor(cx), 0, 15), by = Math.clamp((int) Math.floor(cy), 0, 15), bz = Math.clamp((int) Math.floor(cz), 0, 15);
+				int bx = Clamp.clamp((int) Math.floor(cx), 0, 15), by = Clamp.clamp((int) Math.floor(cy), 0, 15), bz = Clamp.clamp((int) Math.floor(cz), 0, 15);
 				float mid = (ylo + yhi) * 0.5F + 1e-4F;
 				int up = 0;
 				for (int v = 0; v < 4; v++) if (p[v * 3 + 1] > mid) up |= 1 << v;

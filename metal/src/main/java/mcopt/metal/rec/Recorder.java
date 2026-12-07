@@ -1,8 +1,9 @@
 package mcopt.metal.rec;
 
+import mcopt.metal.Clamp;
+
 import static mcopt.metal.bindings.MetalLibrary.bind;
 
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
@@ -19,7 +20,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReferenceArray;
-import mcopt.metal.MetalBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import org.lwjgl.system.MemoryStack;
@@ -76,7 +76,7 @@ final class Recorder {
 	private static final String CODEC = System.getProperty("mcopt.rec.codec", "vt");
 	private static final String FFMPEG = System.getProperty("mcopt.rec.ffmpeg", "/opt/homebrew/bin/ffmpeg");
 	private static final String ARGS = System.getProperty("mcopt.rec.args", "").trim();
-	private static final int SLOTS = Math.clamp(Integer.getInteger("mcopt.rec.slots", 6), 3, 16);
+	private static final int SLOTS = Clamp.clamp(Integer.getInteger("mcopt.rec.slots", 6), 3, 16);
 	private static final long PROBE_NS = Long.getLong("mcopt.rec.probe", 0) * 1_000_000L;
 	/** -Dmcopt.rec.speed=true: VideoToolbox's speed-over-quality and real-time hints (less encoder work per frame). */
 	private static final boolean SPEED = Boolean.getBoolean("mcopt.rec.speed");
@@ -138,13 +138,12 @@ final class Recorder {
 	// -Dmcopt.rec.probe: frame time with recording on and off
 	private long probeLast, probeOnNs, probeOffNs, probeOnFrames, probeOffFrames, probeLogAt;
 
-	Recorder(Object encoder, GpuTextureView view) {
+	Recorder(long context, int sw, int sh) {
 		if (!OUT.endsWith(".mp4") && !OUT.endsWith(".mov")) throw new IllegalArgumentException("-Dmcopt.rec=" + OUT + ": the output must be a .mp4 or .mov");
 		if (!(FPS > 0 && FPS <= 240)) throw new IllegalArgumentException("-Dmcopt.rec.fps=" + FPS);
 		String[] p = SIZE.toLowerCase(Locale.ROOT).split("x");
 		if (p.length != 2) throw new IllegalArgumentException("-Dmcopt.rec.size=" + SIZE + ": expected WxH");
 		int w = Integer.parseInt(p[0].trim()), h = Integer.parseInt(p[1].trim());
-		int sw = view.getWidth(0), sh = view.getHeight(0);
 		if (w == 0 && h > 0) w = (int) Math.round((double) h * sw / sh);
 		if (h == 0 && w > 0) h = (int) Math.round((double) w * sh / sw);
 		if (w < 16 || h < 16 || w > 8192 || h > 8192) throw new IllegalArgumentException("-Dmcopt.rec.size=" + SIZE + ": " + w + "x" + h);
@@ -175,7 +174,7 @@ final class Recorder {
 				long src = MemoryUtil.memAddress(MemoryUtil.memUTF8(source)), ff = MemoryUtil.memAddress(MemoryUtil.memUTF8(FFMPEG)),
 					o = MemoryUtil.memAddress(MemoryUtil.memUTF8(out.toString())), log = MemoryUtil.memAddress(MemoryUtil.memUTF8(out + ".log"));
 				try {
-					this.vt = (long) VT_OPEN.invokeExact(MetalBridge.ctx(encoder), src, this.outW, this.outH, (int) FPS, bits(BITRATE), SPEED ? 1 : 0, ff, o, log, err, 4096);
+					this.vt = (long) VT_OPEN.invokeExact(context, src, this.outW, this.outH, (int) FPS, bits(BITRATE), SPEED ? 1 : 0, ff, o, log, err, 4096);
 				} finally {
 					MemoryUtil.nmemFree(src);
 					MemoryUtil.nmemFree(ff);
@@ -200,7 +199,7 @@ final class Recorder {
 			MemoryUtil.memPutByte(err, (byte) 0);
 			long src = MemoryUtil.memAddress(MemoryUtil.memUTF8(source));
 			try {
-				this.rec = (long) NEW.invokeExact(MetalBridge.ctx(encoder), src, SLOTS, (long) this.slotBytes, err, 4096);
+				this.rec = (long) NEW.invokeExact(context, src, SLOTS, (long) this.slotBytes, err, 4096);
 			} finally {
 				MemoryUtil.nmemFree(src);
 			}
@@ -293,7 +292,7 @@ final class Recorder {
 		}
 		if (what.equals("world")) {
 			Minecraft mc = Minecraft.getInstance();
-			boolean in = mc.level != null && mc.player != null && mc.gui.screen() == null;
+			boolean in = mc.level != null && mc.player != null && mc.screen == null;
 			if (in) this.phaseSeen.putIfAbsent("world", now);
 			Long seen = this.phaseSeen.get("world");
 			return seen != null && now - seen >= after * 1e9;
@@ -303,7 +302,7 @@ final class Recorder {
 	}
 
 	/** The hook's work, on the render thread, every frame. Never waits on the GPU or the writer. */
-	void frame(Object encoder, GpuTextureView view) {
+	void frame(long encoder, long texture, int w, int h) {
 		if (this.state == State.DONE) return;
 		long now = System.nanoTime();
 		if (this.firstNs == 0) this.firstNs = now;
@@ -331,10 +330,9 @@ final class Recorder {
 		}
 		long k = EVERY_FRAME ? this.lastK + 1 : (long) Math.floor((now - this.t0) / this.periodNs);
 		if (k <= this.lastK) return;
-		int w = view.getWidth(0), h = view.getHeight(0);
 		if (w != this.srcW || h != this.srcH) this.layout(w, h);
 		if (this.vt != 0) {
-			this.captureVt(encoder, view, k, now, phase, w, h);
+			this.captureVt(encoder, texture, k, now, phase, w, h);
 			return;
 		}
 		try {
@@ -344,10 +342,10 @@ final class Recorder {
 				this.skippedK = k;
 				return;
 			}
-			MetalBridge.flushClear(encoder, view.texture());
+			// Blaze3D already encoded the target clear on this command stream.
 			// (its line goes with the slot; the writer sees the slot only once this frame's command buffer is done)
 			this.meta.set(slot, this.csvLine(k, now, phase, w, h));
-			int r = (int) CAPTURE.invokeExact(this.rec, MetalBridge.enc(encoder), MetalBridge.viewHandle(view), slot, k, this.params, PARAMS_BYTES, this.gridW,
+			int r = (int) CAPTURE.invokeExact(this.rec, encoder, texture, slot, k, this.params, PARAMS_BYTES, this.gridW,
 				this.gridH);
 			if (r != 0) {
 				this.meta.set(slot, null);
@@ -362,11 +360,11 @@ final class Recorder {
 	}
 
 	/** vt: tick k's frame into a fresh pixel buffer from the encoder's pool; a full pool skips the tick (the encoder repeats the last one). */
-	private void captureVt(Object encoder, GpuTextureView view, long k, long now, String phase, int w, int h) {
+	private void captureVt(long encoder, long texture, long k, long now, String phase, int w, int h) {
 		int r;
 		try {
-			MetalBridge.flushClear(encoder, view.texture());
-			r = (int) VT_CAPTURE.invokeExact(this.vt, MetalBridge.enc(encoder), MetalBridge.viewHandle(view), k, this.params, PARAMS_BYTES, this.gridW, this.gridH);
+			// Blaze3D already encoded the target clear on this command stream.
+			r = (int) VT_CAPTURE.invokeExact(this.vt, encoder, texture, k, this.params, PARAMS_BYTES, this.gridW, this.gridH);
 		} catch (Throwable e) {
 			throw rethrow(e);
 		}
@@ -427,10 +425,10 @@ final class Recorder {
 		if (!CROP.isEmpty()) {
 			String[] c = CROP.split(",");
 			int cx = Integer.parseInt(c[0].trim()), cy = Integer.parseInt(c[1].trim()), cw = Integer.parseInt(c[2].trim()), ch = Integer.parseInt(c[3].trim());
-			cx = Math.clamp(cx, 0, w - 16);
-			cy = Math.clamp(cy, 0, h - 16);
-			cw = Math.clamp(cw, 16, w - cx);
-			ch = Math.clamp(ch, 16, h - cy);
+			cx = Clamp.clamp(cx, 0, w - 16);
+			cy = Clamp.clamp(cy, 0, h - 16);
+			cw = Clamp.clamp(cw, 16, w - cx);
+			ch = Clamp.clamp(ch, 16, h - cy);
 			crop = new float[] {(float) cx / w, (float) cy / h, (float) cw / w, (float) ch / h};
 			System.out.printf("mcopt-rec: crop %d,%d %dx%d of %dx%d%n", cx, cy, cw, ch, w, h);
 			w = cw;
@@ -453,7 +451,7 @@ final class Recorder {
 		rx = Math.min(rx, this.outW - rw);
 		ry = Math.min(ry, this.outH - rh);
 		// one bilinear tap per 2 x 2 source pixels: at an exact 2x (3456x2234 into 1728x1116) one tap is an exact box filter
-		int tapsX = Math.clamp((int) Math.ceil((double) w / rw / 2 - 0.01), 1, 4), tapsY = Math.clamp((int) Math.ceil((double) h / rh / 2 - 0.01), 1, 4);
+		int tapsX = Clamp.clamp((int) Math.ceil((double) w / rw / 2 - 0.01), 1, 4), tapsY = Clamp.clamp((int) Math.ceil((double) h / rh / 2 - 0.01), 1, 4);
 		long a = this.params;
 		int[] v = {this.outW, this.outH, rx, ry, rw, rh, tapsX, tapsY, this.outW * this.outH, 0, 0, 0};
 		for (int i = 0; i < v.length; i++) MemoryUtil.memPutInt(a + 4L * i, v[i]);

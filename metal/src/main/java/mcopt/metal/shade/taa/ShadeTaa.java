@@ -15,6 +15,8 @@
  */
 package mcopt.metal.shade.taa;
 
+import mcopt.metal.Clamp;
+
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -225,7 +227,7 @@ public final class ShadeTaa {
 			}
 		} else this.scale = FIXED_FOR_DH ? Math.min(TaaConfig.SCALE, this.allocScale) : TaaConfig.SCALE;
 		this.updateSize();
-		int phases = Math.clamp(Math.round(8 / (this.scale * this.scale)), 8, 32); // ~8 samples per output pixel (MetalFX/FSR guidance)
+		int phases = Clamp.clamp(Math.round(8 / (this.scale * this.scale)), 8, 32); // ~8 samples per output pixel (MetalFX/FSR guidance)
 		this.frame = this.frame % phases + 1;
 		this.jitterX = halton(this.frame, 2) - 0.5f;
 		this.jitterY = halton(this.frame, 3) - 0.5f;
@@ -239,15 +241,15 @@ public final class ShadeTaa {
 		if (v == null || v.equalsIgnoreCase("false")) return 0f;
 		if (v.equalsIgnoreCase("true")) return TaaConfig.SCALE;
 		try {
-			return Math.clamp(Float.parseFloat(v.trim()), 0.4f, 1f);
+			return Clamp.clamp(Float.parseFloat(v.trim()), 0.4f, 1f);
 		} catch (NumberFormatException e) {
 			return 0f;
 		}
 	}
 
 	private void updateSize() {
-		this.width = Math.clamp(Math.round(this.outWidth * this.scale), 1, this.allocWidth);
-		this.height = Math.clamp(Math.round(this.outHeight * this.scale), 1, this.allocHeight);
+		this.width = Clamp.clamp(Math.round(this.outWidth * this.scale), 1, this.allocWidth);
+		this.height = Clamp.clamp(Math.round(this.outHeight * this.scale), 1, this.allocHeight);
 		if (TaaConfig.DRS_LOG && this.scale != this.lastLogged) {
 			this.lastLogged = this.scale;
 			System.out.println(String.format("[mcopt] shade: render scale %.3f (%dx%d), GPU %.2f ms/frame", this.scale, this.width, this.height, DRS.averageMs()));

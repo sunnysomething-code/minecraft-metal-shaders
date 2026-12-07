@@ -15,6 +15,8 @@
  */
 package mcopt.metal.shade.vl;
 
+import mcopt.metal.Clamp;
+
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
@@ -209,7 +211,7 @@ public final class ShadeVl {
 		float vlScale = VlConfig.scaleLive(VlConfig.ft21() ? VlConfig.SCALE
 			: Math.max(VlConfig.SCALE, Math.min(0.5f, 540f / Math.max(texHeight, 1))));
 		int vw = Math.max(1, Math.round(texWidth * vlScale)), vh = Math.max(1, Math.round(texHeight * vlScale));
-		int lw = Math.clamp(Math.round(width * vlScale), 1, vw), lh = Math.clamp(Math.round(height * vlScale), 1, vh);
+		int lw = Clamp.clamp(Math.round(width * vlScale), 1, vw), lh = Clamp.clamp(Math.round(height * vlScale), 1, vh);
 		if (vw != allocW || vh != allocH) {
 			allocW = vw;
 			allocH = vh;

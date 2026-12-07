@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.Clamp;
+
 import static mcopt.metal.bindings.MetalLibrary.bind;
 
 import java.lang.invoke.MethodHandle;
@@ -44,8 +46,8 @@ final class LodTaa {
 		boolean resized = width != this.lastW || height != this.lastH;
 		this.lastW = width;
 		this.lastH = height;
-		r0 = Math.clamp(r0, 0, height - 1);
-		r1 = Math.clamp(r1, r0, height - 1);
+		r0 = Clamp.clamp(r0, 0, height - 1);
+		r1 = Clamp.clamp(r1, r0, height - 1);
 		int made;
 		try {
 			made = (int) HISTORY.invokeExact(this.ctx, enc, colorTex, this.prevDrawn ? r0 : 0, this.prevDrawn ? r1 - r0 + 1 : 0);

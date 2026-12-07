@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.Clamp;
+
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import java.io.IOException;
@@ -175,7 +177,7 @@ public final class Lod {
 		float reach = activeReach;
 		if (reach <= 0 || type != FogType.ATMOSPHERIC) return;
 		// as the game sets it for a render distance of the reach: a fade over its last tenth (4..64 blocks)
-		fog.renderDistanceStart = LodConfig.FOG_START >= 0 ? (float) (reach * LodConfig.FOG_START) : reach - Math.clamp(reach / 10.0F, 4.0F, 64.0F);
+		fog.renderDistanceStart = LodConfig.FOG_START >= 0 ? (float) (reach * LodConfig.FOG_START) : reach - Clamp.clamp(reach / 10.0F, 4.0F, 64.0F);
 		fog.renderDistanceEnd = reach;
 		if (fog.environmentalEnd >= 512) {
 			// the haze stretched with the reach (unchanged up to 1024 / haze blocks, so a short reach looks exactly like the game)
@@ -799,7 +801,7 @@ public final class Lod {
 		// the quad sits at the depth of the nearest point far terrain can have (a view depth of half its horizontal distance
 		// covers the frustum's corners): early depth testing drops what real terrain hides
 		Vector4d q = this.m.transform(new Vector4d(this.forward.x * dMin * 0.5, this.forward.y * dMin * 0.5, this.forward.z * dMin * 0.5, 1));
-		MemoryUtil.memPutFloat(c + 192, (float) Math.clamp(q.z / q.w, 0, 1));
+		MemoryUtil.memPutFloat(c + 192, (float) Clamp.clamp(q.z / q.w, 0, 1));
 		MemoryUtil.memPutFloat(c + 196, LodConfig.NEAR_DETAIL ? 1 : 0);
 		MemoryUtil.memPutFloat(c + 200, (float) LodConfig.CROWN_SHADE);
 		MemoryUtil.memPutFloat(c + 204, clip.crownLevels > 0 ? 1 : 0);
@@ -1139,9 +1141,9 @@ public final class Lod {
 		r = r + (r * 0.7F - r) * boss;
 		g = g + (g * 0.6F - g) * boss;
 		b = b + (b * 0.6F - b) * boss;
-		r = Math.clamp(r - s.darknessEffectScale, 0, 1);
-		g = Math.clamp(g - s.darknessEffectScale, 0, 1);
-		b = Math.clamp(b - s.darknessEffectScale, 0, 1);
+		r = Clamp.clamp(r - s.darknessEffectScale, 0, 1);
+		g = Clamp.clamp(g - s.darknessEffectScale, 0, 1);
+		b = Clamp.clamp(b - s.darknessEffectScale, 0, 1);
 		float max = Math.max(r, Math.max(g, b));
 		if (max > 0) {
 			float inv = 1 - max;

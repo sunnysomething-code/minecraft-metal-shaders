@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.Clamp;
+
 import java.util.Optional;
 import java.util.function.Function;
 import mcopt.metal.mixin.lod.LodMaterialContextAccess;
@@ -259,7 +261,7 @@ final class LodNoise {
 			// the final density's top slide: toward -0.078125 from y 240 to 256
 			for (int k = 0; k < ny; k++) {
 				int y = y0 + k * STEP_Y;
-				float a = Math.clamp((256 - y) / 16.0F, 0.0F, 1.0F);
+				float a = Clamp.clamp((256 - y) / 16.0F, 0.0F, 1.0F);
 				if (a >= 1.0F) continue;
 				for (int col = 0; col < g * g; col++) {
 					int i = k + col * ny;
@@ -349,7 +351,7 @@ final class LodNoise {
 
 	private float slide(int y, float d) {
 		if (!this.slideTop || y < 240) return d;
-		float a = Math.clamp((256 - y) / 16.0F, 0.0F, 1.0F);
+		float a = Clamp.clamp((256 - y) / 16.0F, 0.0F, 1.0F);
 		return -0.078125F + a * (d + 0.078125F);
 	}
 
@@ -559,7 +561,7 @@ final class LodNoise {
 		int c = t.cell(), x0 = t.minX(), z0 = t.minZ(), size = t.size;
 		Holder<Biome>[] biomes = t.biome;
 		Function<BlockPos, Holder<Biome>> biomeAt = pos -> {
-			int x = Math.clamp((pos.getX() - x0) / c, 0, size - 1), z = Math.clamp((pos.getZ() - z0) / c, 0, size - 1);
+			int x = Clamp.clamp((pos.getX() - x0) / c, 0, size - 1), z = Clamp.clamp((pos.getZ() - z0) / c, 0, size - 1);
 			return biomes[z * size + x];
 		};
 		// The context's own volume only serves its prefilled lookups (ore veins, deep down, never at a surface) and the preliminary

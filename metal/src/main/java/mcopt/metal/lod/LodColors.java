@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.Clamp;
+
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -173,7 +175,7 @@ final class LodColors {
 						}
 					}
 				}
-				int reach = topRow >= h ? 0 : Math.clamp((int) Math.ceil((h - topRow) * 16.0 / h), 1, 16);
+				int reach = topRow >= h ? 0 : Clamp.clamp((int) Math.ceil((h - topRow) * 16.0 / h), 1, 16);
 				out[k >> 2] |= reach << ((k & 3) * 8);
 			}
 		} catch (Exception e) {
@@ -191,7 +193,7 @@ final class LodColors {
 	private static @Nullable BakedQuad first(List<BlockStateModelPart> parts, Direction d) {
 		for (BlockStateModelPart p : parts) {
 			List<BakedQuad> q = p.getQuads(d);
-			if (!q.isEmpty()) return q.getFirst();
+			if (!q.isEmpty()) return q.get(0);
 		}
 		for (BlockStateModelPart p : parts) {
 			for (BakedQuad q : p.getQuads(null)) if (q.direction() == d) return q;

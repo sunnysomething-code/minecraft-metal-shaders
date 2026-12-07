@@ -15,6 +15,8 @@
  */
 package mcopt.metal.shade.water;
 
+import mcopt.metal.Clamp;
+
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import mcopt.metal.shade.Shade;
@@ -100,7 +102,7 @@ public final class ShadeWater {
 	public static final boolean SSR = Boolean.parseBoolean(System.getProperty("mcopt.shade.ssr", "true"));
 	/** Preset defaults (Shade.TIER): quad-shared (half-resolution) SSR except ultra; steps 16 / 24 / 24 / 32 (TAAU integrates the per-frame step jitter). */
 	public static final boolean SSR_QUAD = Boolean.parseBoolean(System.getProperty("mcopt.shade.ssrQuad", Shade.TIER >= 3 ? "false" : "true"));
-	public static final int SSR_STEPS = Math.clamp(Integer.getInteger("mcopt.shade.ssrSteps", new int[] {16, 24, 24, 32}[Shade.TIER]), 4, 64);
+	public static final int SSR_STEPS = Clamp.clamp(Integer.getInteger("mcopt.shade.ssrSteps", new int[] {16, 24, 24, 32}[Shade.TIER]), 4, 64);
 	/**
 	 * 1.2.7 candidate 8 {@code mcopt.shade.water.ssrExact} (true; Gael: the mirrored trees and houses flicker): every pixel traces its
 	 * own mirrored ray to the pixel, without jitter, through a small pyramid of the depth copy (water.metal SHADE_SSR_HIER) instead
@@ -109,8 +111,8 @@ public final class ShadeWater {
 	 * 16-pixel intervals a ray may open. false = candidate 7's march (ssrQuad, ssrSteps, ssrLane, ssrJitterFrame apply to it only).
 	 */
 	public static final boolean SSR_EXACT = Boolean.parseBoolean(System.getProperty("mcopt.shade.water.ssrExact", "true"));
-	private static final float SSR_EXACT_THICK = Math.clamp(floatProperty("mcopt.shade.water.ssrExactThick", 2f), 0.1f, 64f);
-	private static final int SSR_EXACT_BUDGET = Math.clamp(Integer.getInteger("mcopt.shade.water.ssrExactBudget", 32), 1, 160);
+	private static final float SSR_EXACT_THICK = Clamp.clamp(floatProperty("mcopt.shade.water.ssrExactThick", 2f), 0.1f, 64f);
+	private static final int SSR_EXACT_BUDGET = Clamp.clamp(Integer.getInteger("mcopt.shade.water.ssrExactBudget", 32), 1, 160);
 	/**
 	 * 1.2.7 candidate 9 (Gael: particles mirrored as streaks from under water) {@code mcopt.shade.water.ssrThin} (true): a thing under
 	 * about half a block on screen gets no thickness in the exact march and never stands in for what a ray passed behind
@@ -125,13 +127,13 @@ public final class ShadeWater {
 	 * (ShadeWaterPano.on, live).
 	 */
 	public static final boolean PANO = Boolean.parseBoolean(System.getProperty("mcopt.shade.water.pano", "true"));
-	public static final float SSR_DIST = Math.clamp(floatProperty("mcopt.shade.ssrDist", 512f), 8f, 1024f);
-	public static final float WAVES = Math.clamp(floatProperty("mcopt.shade.waterWaves", 1f), 0f, 4f);
+	public static final float SSR_DIST = Clamp.clamp(floatProperty("mcopt.shade.ssrDist", 512f), 8f, 1024f);
+	public static final float WAVES = Clamp.clamp(floatProperty("mcopt.shade.waterWaves", 1f), 0f, 4f);
 	public static final boolean CAUSTICS = Boolean.parseBoolean(System.getProperty("mcopt.shade.caustics", "true"));
 	/** (1.2.8) The default gain of the caustics' bright lines seen from above the water (mcopt.shade.water.causticGain, live). */
 	static final float CAUSTIC_GAIN = 2.5f;
 	public static final boolean FOAM = Boolean.parseBoolean(System.getProperty("mcopt.shade.waterFoam", "true"));
-	public static final float REFLECT = Math.clamp(floatProperty("mcopt.shade.waterReflect", 1f), 0f, 2f);
+	public static final float REFLECT = Clamp.clamp(floatProperty("mcopt.shade.waterReflect", 1f), 0f, 2f);
 	public static final boolean GLOSSY = Boolean.parseBoolean(System.getProperty("mcopt.shade.glossy", "false"));
 	/**
 	 * M2 HDR: reflections read last frame's finished HDR world (ShadeResources.prevScene): SSR hit colours (clouds,
@@ -158,7 +160,7 @@ public final class ShadeWater {
 	/** Distance (blocks) beyond which the fine ripples are not sampled (faded from 0.6x of it). */
 	/** Footprint (blocks/pixel) where the pixel pattern ends (dev knob). */
 	private static final String PATTERN_FAR = System.getProperty("mcopt.shade.waterPatternFar", "0.075");
-	private static final int DETAIL_FAR = Math.clamp(Integer.getInteger("mcopt.shade.waterDetailFar",
+	private static final int DETAIL_FAR = Clamp.clamp(Integer.getInteger("mcopt.shade.waterDetailFar",
 		"m21".equals(System.getProperty("mcopt.shade.water.style", "photon")) ? 96 : 112), 32, 512); // FT1.3: ripples a little farther out (160 cost ~0.3 ms over the lake, run wpq)
 	/**
 	 * M2.1: SSR reaches the left and right screen edges: rays that leave through a side keep marching on the edge column,
@@ -183,17 +185,17 @@ public final class ShadeWater {
 	 * surface crossing lies within 1.0 step extent, while preventing wide-lake overhangs from smearing tens of blocks deep); the legacy
 	 * coarse march ({@code ssrExact=false}) keeps {@code ssrBehind=true} and {@code ssrThick=3.0}.
 	 */
-	public static final float SSR_THICK = Math.clamp(floatProperty("mcopt.shade.water.ssrThick", SSR_EXACT ? 1.5f : 3f), 0.5f, 8f);
+	public static final float SSR_THICK = Clamp.clamp(floatProperty("mcopt.shade.water.ssrThick", SSR_EXACT ? 1.5f : 3f), 0.5f, 8f);
 	public static final boolean SSR_BEHIND = Boolean.parseBoolean(System.getProperty("mcopt.shade.water.ssrBehind", String.valueOf(!SSR_EXACT)));
 	/**
 	 * 1.2.7 (water.metal SHADE_SSR_TOP): how far past the top screen edge (NDC) the march goes on against the top row, fading to
 	 * nothing there (mcopt.shade.water.ssrTop, 0.15; 0 = candidate 3: the top edge ends it; candidate 4 went 0.5 at half weight and
 	 * streaked the top row down the water when looking down at a lake).
 	 */
-	public static final float SSR_TOP = Math.clamp(floatProperty("mcopt.shade.water.ssrTop", 0.15f), 0.001f, 1f);
+	public static final float SSR_TOP = Clamp.clamp(floatProperty("mcopt.shade.water.ssrTop", 0.15f), 0.001f, 1f);
 	/** (candidate 7, water.metal SHADE_SSR_SIDE / _END) past a side edge: how far (NDC; mcopt.shade.water.ssrSide, 0.25; M2.1 1) and the weight kept there (.ssrSideEnd, 0; M2.1 0.5), a quadratic fade between. */
-	public static final float SSR_SIDE = Math.clamp(floatProperty("mcopt.shade.water.ssrSide", 0.25f), 0.001f, 1f);
-	public static final float SSR_SIDE_END = Math.clamp(floatProperty("mcopt.shade.water.ssrSideEnd", 0f), 0f, 1f);
+	public static final float SSR_SIDE = Clamp.clamp(floatProperty("mcopt.shade.water.ssrSide", 0.25f), 0.001f, 1f);
+	public static final float SSR_SIDE_END = Clamp.clamp(floatProperty("mcopt.shade.water.ssrSideEnd", 0f), 0f, 1f);
 	/** (candidate 7) the mirrored image's temporal reprojection's code (water.metal SHADE_WATER_RTR; mcopt.shade.water.rtr, startup). */
 	public static final boolean RTR = Boolean.parseBoolean(System.getProperty("mcopt.shade.water.rtr", "true"));
 	/**
@@ -219,9 +221,9 @@ public final class ShadeWater {
 	 */
 	public static final boolean SMOOTH = !"m21".equals(System.getProperty("mcopt.shade.water.style", "photon"));
 	/** The long waves' calm in clear weather at startup (mcopt.shade.water.calm, 0.05..2; 2026-11-02: read every frame, {@link #frame}). */
-	static final float CALM = Math.clamp(floatProperty("mcopt.shade.water.calm", 0.55f), 0.05f, 2f);
+	static final float CALM = Clamp.clamp(floatProperty("mcopt.shade.water.calm", 0.55f), 0.05f, 2f);
 	/** FT1.3 style photon: the fine ripples' slopes in clear weather (mcopt.shade.water.ripple, x the M2.1 detail layer; read every frame too). */
-	static final float RIPPLE = Math.clamp(floatProperty("mcopt.shade.water.ripple", 2.0f), 0f, 3f);
+	static final float RIPPLE = Clamp.clamp(floatProperty("mcopt.shade.water.ripple", 2.0f), 0f, 3f);
 	/**
 	 * M3: the sun glint's distance widening (normals averaging out across a pixel) only at grazing views; from high up the
 	 * widened glint of a low sun was a broad glow cut into bright rectangles by the terrain's shadows (false: M2.1's glint).
@@ -238,7 +240,7 @@ public final class ShadeWater {
 		String v = System.getProperty("mcopt.shade.waterShadowSoft");
 		if (v == null) return SHADOW_SOFT_DEFAULT;
 		try {
-			return Math.clamp(Float.parseFloat(v.trim()), 0f, 8f);
+			return Clamp.clamp(Float.parseFloat(v.trim()), 0f, 8f);
 		} catch (NumberFormatException e) {
 			return SHADOW_SOFT_DEFAULT;
 		}
@@ -618,7 +620,7 @@ public final class ShadeWater {
 		p.putFloat(32, Boolean.getBoolean("mcopt.shade.water.devNoPyr") ? 1f : 0f).putFloat(36, surfaceY).putFloat(40, wetness).putFloat(44, 0f);
 		// (1.1) waves, reflections and screen reflections on/off from the settings screen (ShadeSettings, live), mcopt.shade.ssrDist live,
 		// w the caustics' strength (user.caustics, 0..2; 0 = none; only with the module's code built in, mcopt.shade.caustics at startup)
-		float ssrDist = Math.clamp(mcopt.metal.shade.Live.f("mcopt.shade.ssrDist", SSR_DIST), 8f, 1024f);
+		float ssrDist = Clamp.clamp(mcopt.metal.shade.Live.f("mcopt.shade.ssrDist", SSR_DIST), 8f, 1024f);
 		boolean fast = fast(), noSsr = fast || medium(); // (1.2.9 Fast water: its uniforms off too, for the frames before its variant is ready; no pyramid then)
 		p.putFloat(48, mcopt.metal.shade.ShadeSettings.waves()).putFloat(52, mcopt.metal.shade.ShadeSettings.ssr() && !noSsr ? ssrDist : 0f)
 			.putFloat(56, mcopt.metal.shade.ShadeSettings.reflect())
@@ -662,7 +664,7 @@ public final class ShadeWater {
 			.putFloat(140, mcopt.metal.shade.Live.f("mcopt.shade.water.causticGain", CAUSTIC_GAIN, 0f, 8f));
 		// (1.2.9 far water) far: D and its band (0 = off: no fade in the near draw; OwnTerrain draws no far part)
 		float far = FAR_CODE ? mcopt.metal.shade.terrain.ShadeTerrain.waterFar() : 0f;
-		p.putFloat(144, far).putFloat(148, far > 0f ? Math.clamp(mcopt.metal.shade.Live.f("mcopt.shade.water.farBand", 24f), 1f, far - 1f) : 0f)
+		p.putFloat(144, far).putFloat(148, far > 0f ? Clamp.clamp(mcopt.metal.shade.Live.f("mcopt.shade.water.farBand", 24f), 1f, far - 1f) : 0f)
 			.putFloat(152, Integer.getInteger("mcopt.shade.water.devSsr", 0)).putFloat(156, 0f); // (z: 1.2.9 pricing, water.metal shadeSsrT dev)
 		WaterNative.params(state, MemoryUtil.memAddress(p));
 	}

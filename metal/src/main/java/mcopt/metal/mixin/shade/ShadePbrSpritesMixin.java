@@ -9,7 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.SpriteLoader;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Final;
@@ -19,12 +19,12 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 /** Data maps are loaded by ShadePbr, not stitched into the colour atlas (which would triple its size). */
 @Mixin(SpriteLoader.class)
 public class ShadePbrSpritesMixin {
-	@Shadow @Final private Identifier location;
+	@Shadow @Final private ResourceLocation location;
 
-	@ModifyVariable(method = "stitch", at = @At("HEAD"), argsOnly = true)
+	@ModifyVariable(method = "stitch(Ljava/util/List;ILjava/util/concurrent/Executor;)Lnet/minecraft/client/renderer/texture/SpriteLoader$Preparations;", at = @At("HEAD"), argsOnly = true)
 	private List<SpriteContents> mcopt$pbrMaps(List<SpriteContents> sprites) {
 		if (!location.getPath().endsWith("atlas/blocks.png")) return sprites;
-		var names = new HashSet<Identifier>();
+		var names = new HashSet<ResourceLocation>();
 		for (var s : sprites) names.add(s.name());
 		var kept = new ArrayList<SpriteContents>(sprites.size());
 		int removed = 0;

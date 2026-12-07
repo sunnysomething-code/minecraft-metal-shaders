@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.Clamp;
+
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
@@ -68,7 +70,7 @@ final class LodTrees {
 			&& !ground.is(Blocks.MOSS_BLOCK) && !ground.is(Blocks.PALE_MOSS_BLOCK)) return 0;
 		if (cell >= 16) return Math.round(p.cover * p.height * 0.85F);
 		float n = valueNoise(x / 22.0F, z / 22.0F);
-		float density = Math.clamp((p.cover - n) * 3.0F + 0.5F, 0.0F, 1.0F);
+		float density = Clamp.clamp((p.cover - n) * 3.0F + 0.5F, 0.0F, 1.0F);
 		if (density <= 0) return 0;
 		if (cell <= 2) {
 			// fine cells: separate crowns, 3 x 3 blocks on a jittered 5-block grid, a stand's density of them (gaps between trees)

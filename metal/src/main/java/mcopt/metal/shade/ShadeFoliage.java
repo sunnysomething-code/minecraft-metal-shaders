@@ -23,12 +23,11 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.block.BlockStateModelSet;
-import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.ItemBlockRenderTypes;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.RandomSource;
@@ -159,10 +158,9 @@ public final class ShadeFoliage {
 	 */
 	private static int markByModels(Pending p) {
 		Minecraft mc = Minecraft.getInstance();
-		BlockStateModelSet models = mc.getModelManager().getBlockStateModelSet();
+		var models = mc.getBlockRenderer().getBlockModelShaper();
 		if (models == null) return 0;
 		IdentityHashMap<TextureAtlasSprite, Boolean> seen = new IdentityHashMap<>();
-		List<BlockStateModelPart> parts = new ArrayList<>();
 		RandomSource random = RandomSource.create(0L);
 		Direction[] dirs = Direction.values();
 		int added = 0;
@@ -171,28 +169,21 @@ public final class ShadeFoliage {
 			for (BlockState state : block.getStateDefinition().getPossibleStates()) {
 				int k = classOfBlock(id, state);
 				if (k == 0) break; // (the class is the block's, but for a double plant's halves: both are > 0)
-				var model = models.get(state);
+				var layer = ItemBlockRenderTypes.getChunkRenderType(state);
+				if (layer == RenderType.translucent() || layer == RenderType.solid() && (k == LEAVES || k == VINE)) continue;
+				var model = models.getBlockModel(state);
 				for (long seed = 0; seed < 24; seed++) {
-					random.setSeed(seed * 0x9E3779B97F4A7C15L + 1);
-					parts.clear();
-					model.collectParts(random, parts);
-					for (BlockStateModelPart part : parts) {
-						for (int d = 0; d <= dirs.length; d++) {
-							for (BakedQuad quad : part.getQuads(d < dirs.length ? dirs[d] : null)) {
-								var info = quad.materialInfo();
-								TextureAtlasSprite sprite = info.sprite();
-								// (a rooted plant's solid quads are meshed as cutout, rootedPlant below: its solid sprites count too)
-								ChunkSectionLayer layer = info.layer();
-								if (layer == ChunkSectionLayer.TRANSLUCENT || layer == ChunkSectionLayer.SOLID && (k == LEAVES || k == VINE)) continue;
-								if (seen.put(sprite, Boolean.TRUE) != null) continue;
-								if (!sprite.atlasLocation().equals(TextureAtlas.LOCATION_BLOCKS)) continue;
-								int pad = ((mcopt.metal.mixin.AtlasDoubleSpriteAccess) sprite).mcopt$adPadding();
-								int sx = sprite.getX() + pad, sy = sprite.getY() + pad, sw = sprite.contents().width(), sh = sprite.contents().height();
-								int cx = Math.min(p.w - 1, (sx + sw / 2) / p.cell), cy = Math.min(p.h - 1, (sy + sh / 2) / p.cell);
-								if (p.classes[cy * p.w + cx] != 0) continue; // (known by name)
-								mark(p.classes, p.w, p.h, p.cell, sx, sy, sw, sh, k);
-								added++;
-							}
+					for (int d = 0; d <= dirs.length; d++) {
+						random.setSeed(seed * 0x9E3779B97F4A7C15L + 1);
+						for (BakedQuad quad : model.getQuads(state, d < dirs.length ? dirs[d] : null, random)) {
+							TextureAtlasSprite sprite = quad.getSprite();
+							if (seen.put(sprite, Boolean.TRUE) != null) continue;
+							if (!sprite.atlasLocation().equals(TextureAtlas.LOCATION_BLOCKS)) continue;
+							int sx = sprite.getX(), sy = sprite.getY(), sw = sprite.contents().width(), sh = sprite.contents().height();
+							int cx = Math.min(p.w - 1, (sx + sw / 2) / p.cell), cy = Math.min(p.h - 1, (sy + sh / 2) / p.cell);
+							if (p.classes[cy * p.w + cx] != 0) continue; // (known by name)
+							mark(p.classes, p.w, p.h, p.cell, sx, sy, sw, sh, k);
+							added++;
 						}
 					}
 				}

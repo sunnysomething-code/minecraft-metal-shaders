@@ -15,6 +15,8 @@
  */
 package mcopt.metal.shade;
 
+import mcopt.metal.Clamp;
+
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.textures.GpuTexture;
@@ -666,7 +668,7 @@ public final class ShadePost {
 		// at native the same image (mcopt.shade.bloomScale, live; 0 = the width in pixels, FT2.6)
 		float bloomShift = n > 0 && mcopt.metal.shade.vl.VlConfig.live("mcopt.shade.bloomScale", 1f) > 0.5f
 			? Math.max(0f, (float) (Math.log(1964.0 / Math.max(bloomHeight, 1)) / Math.log(2.0))) : 0f;
-		if (n > 4) n = Math.clamp(n - Math.round(bloomShift), 4, n);
+		if (n > 4) n = Clamp.clamp(n - Math.round(bloomShift), 4, n);
 		if (n > 0) {
 			downParams.clear();
 			downParams.putFloat(srcU).putFloat(srcV).putFloat(mcopt.metal.shade.dims.ShadeXdr.hotThreshold()).putFloat(0f).flip(); // z: M3.3 XDR skip

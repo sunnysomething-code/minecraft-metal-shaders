@@ -85,8 +85,8 @@ def core = tasks.register('compileBackportCore', JavaCompile) {
 	source bindings.map { it.dir('java') }
 	source fileTree('src/main/java') {
 		include 'mcopt/metal/bindings/**', 'mcopt/metal/blaze/**', 'mcopt/metal/compat/dh/**',
-			'mcopt/metal/shade/ShaderSources.java', 'mcopt/metal/shade/dh/DhShaderSources.java',
-			'mcopt/metal/MetalShaderRegistry.java', 'mcopt/metal/MetalBackend.java', 'mcopt/metal/MetalSurface.java', 'mcopt/metal/FrameWait.java',
+			'mcopt/metal/shade/ShaderSources.java', 'mcopt/metal/shade/PbrPixels.java', 'mcopt/metal/mixin/shade/ShadePbrSpritesMixin.java', 'mcopt/metal/shade/dh/DhShaderSources.java',
+			'mcopt/metal/rec/*.java', 'mcopt/metal/Clamp.java', 'mcopt/metal/Native.java', 'mcopt/metal/FrameCapture.java', 'mcopt/metal/MetalShaderRegistry.java', 'mcopt/metal/MetalBackend.java', 'mcopt/metal/MetalSurface.java', 'mcopt/metal/FrameWait.java',
 			'mcopt/metal/mixin/GlfwWindowMixin.java', 'mcopt/metal/mixin/FlipFrameMixin.java',
 			'mcopt/metal/mixin/FramerateLimiterMixin.java', 'mcopt/metal/mixin/blaze/**',
 			'mcopt/metal/mixin/shade/ShadeWindowAccessor.java'

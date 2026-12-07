@@ -9,6 +9,8 @@
  */
 package mcopt.metal.shade.water;
 
+import mcopt.metal.Clamp;
+
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
@@ -68,7 +70,7 @@ public final class ShadeWaterPano {
 			int captures = ShadeWater.captures();
 			sinceWater = captures != lastCaptures ? 0 : Math.min(sinceWater + 1, 1 << 20);
 			lastCaptures = captures;
-			int every = sinceWater < 600 ? Math.clamp((int) mcopt.metal.shade.Live.f("mcopt.shade.water.reflPanoEvery", 3f, 1f, 60f), 1, 60) : 12;
+			int every = sinceWater < 600 ? Clamp.clamp((int) mcopt.metal.shade.Live.f("mcopt.shade.water.reflPanoEvery", 3f, 1f, 60f), 1, 60) : 12;
 			// (2.0.1 opt) when the camera is still and the panorama is already warmed up, throttle updates (the view hasn't panned)
 			var taa = mcopt.metal.shade.taa.ShadeTaa.current();
 			if (frames >= 3 && taa != null && taa.still() && every < 20) every = 20;

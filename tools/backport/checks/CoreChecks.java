@@ -73,6 +73,14 @@ public final class CoreChecks {
 		int[] compare = {0, 4, 2, 6, 1, 5, 3, 7};
 		for (int i = 0; i < 8; i++) check(ClipDepth.compare(0x200 + i) == compare[i], "depth compare");
 		check(ClipDepth.clearValue(-1) == 1 && ClipDepth.clearValue(2) == 0 && ClipDepth.clearValue(0.25) == 0.75, "depth clear");
+		check(mcopt.metal.Clamp.clamp(Long.MAX_VALUE, -10, 10) == 10, "integral clamp");
+		check(Float.isNaN(mcopt.metal.Clamp.clamp(Float.NaN, 0f, 1f)), "NaN clamp");
+		check(Double.doubleToRawLongBits(mcopt.metal.Clamp.clamp(-0.0, 0.0, 1.0)) == Double.doubleToRawLongBits(+0.0), "signed zero clamp");
+		int[] spec = {0x0080e94a, 0x40004030, 0x20002010, 0x80006018};
+		int filtered = mcopt.metal.shade.PbrPixels.mip(spec, 2, 2, false)[0];
+		check((filtered >>> 8 & 255) == 233 && (filtered >>> 24) == 56, "labPBR material ID and filtered emission");
+		int flat = 0xffff8080;
+		check(mcopt.metal.shade.PbrPixels.mip(new int[]{flat, flat, flat}, 3, 1, true)[0] == flat, "labPBR flat normal");
 		distantHorizons();
 		MixinTargets.verify(Path.of(args[0]));
 		System.out.println("Passed projection, depth, DH packed layout and game bytecode checks on Java " + Runtime.version());

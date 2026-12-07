@@ -15,6 +15,8 @@
  */
 package mcopt.metal.shade.weather;
 
+import mcopt.metal.Clamp;
+
 import java.nio.ByteBuffer;
 import java.util.Locale;
 import mcopt.metal.shade.Live;
@@ -88,9 +90,9 @@ public final class ShadeWeather {
 	/** The 2x2 quad shares one reflection ray (each lane marches a quarter of it): default except ultra. */
 	public static final boolean PUDDLE_QUAD = flag("mcopt.shade.puddleQuad", Shade.TIER < 3);
 	/** March steps per ray (quad-shared: split over 4 lanes) + 3 bisection steps. */
-	public static final int PUDDLE_STEPS = Math.clamp(Integer.getInteger("mcopt.shade.puddleSteps", PUDDLE_QUAD ? new int[] {12, 12, 20, 24}[Shade.TIER]
+	public static final int PUDDLE_STEPS = Clamp.clamp(Integer.getInteger("mcopt.shade.puddleSteps", PUDDLE_QUAD ? new int[] {12, 12, 20, 24}[Shade.TIER]
 		: new int[] {8, 10, 14, 20}[Shade.TIER]), 4, 64);
-	public static final float PUDDLE_DIST = Math.clamp(floatFlag("mcopt.shade.puddleDist", 64f), 8f, 256f);
+	public static final float PUDDLE_DIST = Clamp.clamp(floatFlag("mcopt.shade.puddleDist", 64f), 8f, 256f);
 	public static final boolean RIPPLES = flag("mcopt.shade.ripples", true);
 	/** Raindrop grids: 2 (quality, ultra) or 1 with faster drops (performance, balanced: about half the cost). */
 	public static final int RIPPLE_LAYERS = Integer.getInteger("mcopt.shade.rippleLayers", Shade.TIER >= 2 ? 2 : 1) >= 2 ? 2 : 1;
@@ -137,7 +139,7 @@ public final class ShadeWeather {
 	/** HDR only: the terrain reads the tint map through ShadeResources (no reader in LDR, so no tint pass either). */
 	public static final boolean COLOR_SHADOWS = ON && Shade.SHADOWS && mcopt.metal.shade.ShadeConfig.HDR && flag("mcopt.shade.colorShadows", true);
 	public static final int COLOR_SHADOW_RES = Integer.getInteger("mcopt.shade.colorShadowRes", Shade.TIER >= 3 ? 2048 : 1024) >= 2048 ? 2048 : 1024;
-	public static final float TIME_SCALE = Math.clamp(floatFlag("mcopt.shade.weatherTime", 1f), 0.1f, 100f);
+	public static final float TIME_SCALE = Clamp.clamp(floatFlag("mcopt.shade.weatherTime", 1f), 0.1f, 100f);
 	public static final float FORCE_WET = floatFlag("mcopt.shade.wetness", -1f);
 	public static final float FORCE_SNOW = floatFlag("mcopt.shade.snowAmount", -1f);
 	/**
@@ -233,14 +235,14 @@ public final class ShadeWeather {
 		}
 		if (snowLine() && !Float.isNaN(line)) {
 			// within 400 blocks of the camera (+-1e4 = everywhere / nowhere), eased over ~1.5 s: no jump at a biome's border
-			float lo = camY - 400f, hi = camY + 400f, lt = Math.clamp(line, lo, hi);
+			float lo = camY - 400f, hi = camY + 400f, lt = Clamp.clamp(line, lo, hi);
 			float k = snap ? 1f : 1f - (float) Math.exp(-dt / 1.5f);
 			if (snowTarget > 0f) {
-				float v = Math.clamp(snowFloor, lo, hi);
+				float v = Clamp.clamp(snowFloor, lo, hi);
 				snowFloor = v + (lt - v) * k;
 			}
 			if (rainTarget > 0f) {
-				float v = Math.clamp(rainTop, lo, hi);
+				float v = Clamp.clamp(rainTop, lo, hi);
 				rainTop = v + (lt - v) * k;
 			}
 		}

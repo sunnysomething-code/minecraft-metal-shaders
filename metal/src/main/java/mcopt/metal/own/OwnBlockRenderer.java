@@ -1,5 +1,7 @@
 package mcopt.metal.own;
 
+import mcopt.metal.Clamp;
+
 import com.mojang.blaze3d.vertex.QuadInstance;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -93,7 +95,7 @@ final class OwnBlockRenderer {
 		if (!this.parts.isEmpty()) {
 			try {
 				Vec3 offset = blockState.getOffset(pos);
-				if (this.ambientOcclusion && blockState.getLightEmission() == 0 && this.parts.getFirst().useAmbientOcclusion()) {
+				if (this.ambientOcclusion && blockState.getLightEmission() == 0 && this.parts.get(0).useAmbientOcclusion()) {
 					this.tesselateAmbientOcclusion(output, x + (float) offset.x, y + (float) offset.y, z + (float) offset.z, level, blockState, pos);
 				} else {
 					this.tesselateFlat(output, x + (float) offset.x, y + (float) offset.y, z + (float) offset.z, level, blockState, pos);
@@ -436,7 +438,7 @@ final class OwnBlockRenderer {
 			for (int v = 0; v < 4; v++) {
 				int[] wv = w[v];
 				float w01 = s[wv[0]] * s[wv[1]], w23 = s[wv[2]] * s[wv[3]], w45 = s[wv[4]] * s[wv[5]], w67 = s[wv[6]] * s[wv[7]];
-				out.setColor(remap[v], ARGB.gray(Math.clamp(tempShade1 * w01 + tempShade2 * w23 + tempShade3 * w45 + tempShade4 * w67, 0.0F, 1.0F)));
+				out.setColor(remap[v], ARGB.gray(Clamp.clamp(tempShade1 * w01 + tempShade2 * w23 + tempShade3 * w45 + tempShade4 * w67, 0.0F, 1.0F)));
 				out.setLightCoords(remap[v], LightCoordsUtil.smoothWeightedBlend(tc1, tc2, tc3, tc4, w01, w23, w45, w67));
 			}
 		} else {
@@ -541,7 +543,7 @@ final class OwnBlockRenderer {
 			for (int v = 0; v < 4; v++) {
 				int[] wv = w[v];
 				float w01 = s[wv[0]] * s[wv[1]], w23 = s[wv[2]] * s[wv[3]], w45 = s[wv[4]] * s[wv[5]], w67 = s[wv[6]] * s[wv[7]];
-				out.setColor(remap[v], ARGB.gray(Math.clamp(tempShade1 * w01 + tempShade2 * w23 + tempShade3 * w45 + tempShade4 * w67, 0.0F, 1.0F)));
+				out.setColor(remap[v], ARGB.gray(Clamp.clamp(tempShade1 * w01 + tempShade2 * w23 + tempShade3 * w45 + tempShade4 * w67, 0.0F, 1.0F)));
 				out.setLightCoords(remap[v], LightCoordsUtil.smoothWeightedBlend(tc1, tc2, tc3, tc4, w01, w23, w45, w67));
 			}
 		} else {

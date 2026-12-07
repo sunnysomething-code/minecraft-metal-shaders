@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.Clamp;
+
 import static mcopt.metal.bindings.MetalLibrary.bind;
 
 import java.io.BufferedWriter;
@@ -279,7 +281,7 @@ final class LodSeam {
 	/** Crops (full resolution, 768 x 432) of frames flash-5 .. flash+3 around the flash's centroid, with its marks beside. */
 	private void crop(long frame, int cx, int cy, int px) {
 		int cw = Math.min(768, this.w), ch = Math.min(432, this.h);
-		int x0 = Math.clamp(cx - cw / 2, 0, this.w - cw), y0 = Math.clamp(cy - ch / 2, 0, this.h - ch);
+		int x0 = Clamp.clamp(cx - cw / 2, 0, this.w - cw), y0 = Clamp.clamp(cy - ch / 2, 0, this.h - ch);
 		List<int[]> imgs = new ArrayList<>();
 		List<Long> ids = new ArrayList<>();
 		for (long k = frame - 5; k <= frame + 3; k++) {

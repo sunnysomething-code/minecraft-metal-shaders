@@ -70,7 +70,7 @@ final class MetalSurface implements AutoCloseable {
 	private final MetalSubmission frames;
 	private final GlfwMetalView view;
 	private boolean vsync, paced;
-	private int width, height, refreshFrames;
+	private int width, height, refreshFrames, paceFrames, loggedDisplay;
 
 	MetalSurface(long ctx, long glfwWindow) {
 		this.ctx = ctx;
@@ -112,15 +112,22 @@ final class MetalSurface implements AutoCloseable {
 			int hz = MetalCalls.mc_layer_refresh_hz(layer);
 			if (hz > 0) FrameWait.setVsync(true, hz);
 		}
+		if (paced && PACE_FOLLOW && (paceFrames++ & 255) == 0) {
+			int display = Native.paceDisplay();
+			if (display != 0 && display != loggedDisplay) {
+				System.out.println("[mcopt] metal: frames paced to the refreshes of display " + Integer.toUnsignedString(display));
+				loggedDisplay = display;
+			}
+		}
 		long drawable = 0;
 		if (texture != 0 && (!paced || MetalCalls.mc_pace(PACE_MARGIN_S) != 0)) {
 			if (!direct && "acquire".equals(PRESENT_MODE)) {
-				MetalCalls.mc_present_queued_acquire(encoder(), layer, texture, -1);
+				Native.presentQueuedAcquire(encoder(), layer, texture, -1);
 			} else {
 				drawable = MetalCalls.mc_layer_next(layer);
 				if (drawable != 0) {
-					if (!direct && QUEUED) MetalCalls.mc_present_queued(encoder(), drawable, texture);
-					else MetalCalls.mc_present(encoder(), drawable, texture);
+					if (!direct && QUEUED) Native.presentQueued(encoder(), drawable, texture);
+					else Native.present(encoder(), drawable, texture);
 					if (direct) FrameWait.markPresentedVsync(true);
 				}
 			}

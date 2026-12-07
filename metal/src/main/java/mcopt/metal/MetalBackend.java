@@ -25,7 +25,7 @@ public final class MetalBackend {
 			try (var stack = MemoryStack.stackPush()) {
 				var name = stack.calloc(256);
 				var error = stack.calloc(1024);
-				context = MetalCalls.mc_create(MemoryUtil.memAddress(name), name.remaining(), MemoryUtil.memAddress(error), error.remaining());
+				context = Native.create(MemoryUtil.memAddress(name), name.remaining(), MemoryUtil.memAddress(error), error.remaining());
 				if (context == 0) throw new IllegalStateException("Cannot open Metal device: " + MemoryUtil.memUTF8(MemoryUtil.memAddress(error)));
 				System.out.println("[mcopt] Metal device: " + MemoryUtil.memUTF8(MemoryUtil.memAddress(name)));
 			}
@@ -59,6 +59,7 @@ public final class MetalBackend {
 	}
 
 	public static void present(MetalAttachments target) {
+		if (mcopt.metal.rec.Rec.ON) mcopt.metal.rec.Rec.frame(context, encoder(), target.color(), target.width(), target.height());
 		long next = MetalCalls.mc_blaze_retain(target.color());
 		MetalCalls.mc_release(presentTexture);
 		presentTexture = next;

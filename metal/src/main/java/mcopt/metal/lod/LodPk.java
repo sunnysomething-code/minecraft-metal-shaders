@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.Clamp;
+
 import org.joml.Matrix4f;
 import org.lwjgl.system.MemoryUtil;
 
@@ -511,7 +513,7 @@ final class LodPk {
 		this.estDemand = demand;
 		if (onLists) {
 			// (the model against what the lists rebuild: its correction)
-			if (since >= WARM_S && demand > 0.05) this.demandScale += (Math.clamp(this.rebuildRate / demand, 0.25, 4.0) - this.demandScale) * 0.002;
+			if (since >= WARM_S && demand > 0.05) this.demandScale += (Clamp.clamp(this.rebuildRate / demand, 0.25, 4.0) - this.demandScale) * 0.002;
 			costL = since < WARM_S || this.tLists <= 0 ? -1 : this.tLists;
 		} else {
 			costL = this.tDraw + demand * this.demandScale * this.cSector;

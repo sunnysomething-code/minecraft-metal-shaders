@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.Clamp;
+
 import org.lwjgl.system.MemoryUtil;
 
 /**
@@ -504,17 +506,17 @@ final class LodClip {
 	static final int GEOM_PLANT_SHIFT = 22, GEOM_PLANT_BITS = 3 << GEOM_PLANT_SHIFT;
 
 	static int plantBits(int blocks) {
-		return Math.clamp(blocks, 0, 3) << GEOM_PLANT_SHIFT;
+		return Clamp.clamp(blocks, 0, 3) << GEOM_PLANT_SHIFT;
 	}
 
 	/** A plant's words: its lowest and top block's palette numbers and height; its color, the game's offset (Vec3) as nibbles. */
 	static int plantWordA(int lower, int upper, int blocks) {
-		return (lower & 1023) | (upper & 1023) << 10 | (Math.clamp(blocks, 1, 3) - 1) << 20;
+		return (lower & 1023) | (upper & 1023) << 10 | (Clamp.clamp(blocks, 1, 3) - 1) << 20;
 	}
 
 	static int plantWordB(int color, double ox, double oy, double oz) {
-		int nx = (int) Math.clamp(Math.round((ox + 0.25) * 30), 0, 15), nz = (int) Math.clamp(Math.round((oz + 0.25) * 30), 0, 15);
-		int ny = (int) Math.clamp(Math.round(-oy * 60), 0, 15);
+		int nx = (int) Clamp.clamp(Math.round((ox + 0.25) * 30), 0, 15), nz = (int) Clamp.clamp(Math.round((oz + 0.25) * 30), 0, 15);
+		int ny = (int) Clamp.clamp(Math.round(-oy * 60), 0, 15);
 		return rgb565(color) | nx << 16 | nz << 20 | ny << 24;
 	}
 
@@ -524,7 +526,7 @@ final class LodClip {
 
 	/** A crown floating over its ground: the geometry word (its top, thickness) and the crown word (the ground's y and color). */
 	static int crownGeomWord(int crownTopY, int thickness, boolean wet) {
-		return geomWord(crownTopY, wet) | GEOM_CROWN | Math.clamp(thickness, 1, 63) << 15;
+		return geomWord(crownTopY, wet) | GEOM_CROWN | Clamp.clamp(thickness, 1, 63) << 15;
 	}
 
 	static int crownWord(int groundY, int groundColor) {

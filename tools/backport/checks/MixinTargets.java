@@ -49,7 +49,7 @@ final class MixinTargets {
 						CoreChecks.check(vanilla.methods.stream().anyMatch(v -> v.name.equals(name) && v.desc.equals(m.desc)), name + m.desc);
 						checked++;
 					}
-					if (!(a.desc.endsWith("/Inject;") || a.desc.endsWith("/Redirect;"))) continue;
+					if (!(a.desc.endsWith("/Inject;") || a.desc.endsWith("/Redirect;") || a.desc.endsWith("/ModifyVariable;"))) continue;
 					for (Object selector : (List<?>)value(a, "method")) {
 						var methods = vanilla.methods.stream().filter(v -> selector.equals(v.name + v.desc) || selector.equals(v.name)).toList();
 						CoreChecks.check(methods.size() == 1, vanilla.name + "." + selector);

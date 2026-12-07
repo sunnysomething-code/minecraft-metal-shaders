@@ -15,6 +15,8 @@
  */
 package mcopt.metal.shade.water;
 
+import mcopt.metal.Clamp;
+
 import java.nio.ByteBuffer;
 import mcopt.metal.shade.Live;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -204,7 +206,7 @@ public final class WaterOpenScan {
 				float g = QUART_X[qi] == qx && QUART_Z[qi] == qz ? GAIN[qi] : -1f;
 				if (g < 0f) g = lake;
 				float blocks = DIST[k] * (2f / 3f);
-				float t = Math.clamp((blocks - 4f) / (fetch - 4f), 0f, 1f);
+				float t = Clamp.clamp((blocks - 4f) / (fetch - 4f), 0f, 1f);
 				TMP[k] = t * t * (3f - 2f * t) * g; // smoothstep(4, fetch, distance to land) x the biome's gain
 			}
 		}
@@ -240,9 +242,9 @@ public final class WaterOpenScan {
 			for (int i = 0; i < N; i++) {
 				int k = i + N * j, t = (((ox + i) & (N - 1)) + N * ((oz + j) & (N - 1))) * 4;
 				byte s = WIN[k];
-				bytes.put(t, (byte) Math.round(Math.clamp(OPEN[k], 0f, 1f) * 255f));
+				bytes.put(t, (byte) Math.round(Clamp.clamp(OPEN[k], 0f, 1f) * 255f));
 				bytes.put(t + 1, (byte) (s == WATER ? 255 : s == UNKNOWN ? 128 : 0)); // (for a look at the map: the water found)
-				bytes.put(t + 2, (byte) Math.round(Math.clamp(DIST[k] * (2f / 3f) / 64f, 0f, 1f) * 255f)); // the distance to land (64 blocks = 1)
+				bytes.put(t + 2, (byte) Math.round(Clamp.clamp(DIST[k] * (2f / 3f) / 64f, 0f, 1f) * 255f)); // the distance to land (64 blocks = 1)
 				bytes.put(t + 3, (byte) 255);
 			}
 		}

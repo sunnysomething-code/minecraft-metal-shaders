@@ -9,6 +9,8 @@
  */
 package mcopt.metal.shade;
 
+import mcopt.metal.Clamp;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -73,8 +75,8 @@ public final class ShadeResolution {
 		int c = choice();
 		if (c == 0 || outHeight <= 0) return 0f;
 		if (c < 0) return 1f;
-		if (c <= 100) return Math.clamp(c / 100f, MIN_SCALE, 1f);
-		return Math.clamp((float) c / outHeight, MIN_SCALE, 1f);
+		if (c <= 100) return Clamp.clamp(c / 100f, MIN_SCALE, 1f);
+		return Clamp.clamp((float) c / outHeight, MIN_SCALE, 1f);
 	}
 
 	/** Whether the player fixed a resolution (not auto). */

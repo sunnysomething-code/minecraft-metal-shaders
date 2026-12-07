@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.Clamp;
+
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -204,7 +206,7 @@ final class LodForest {
 		for (int gz = 0; gz < 6; gz++) {
 			for (int gx = 0; gx < 6; gx++) {
 				int lx = -4 + gx * 24 / 5, lz = -4 + gz * 24 / 5;
-				int i = Math.clamp(lz, 0, 15) * 16 + Math.clamp(lx, 0, 15);
+				int i = Clamp.clamp(lz, 0, 15) * 16 + Clamp.clamp(lx, 0, 15);
 				Holder<Biome> b = s.biomes.getBiome(chunkX * 16 + lx, g.height()[i], chunkZ * 16 + lz);
 				if (!seen.add(b)) continue;
 				List<net.minecraft.core.HolderSet<PlacedFeature>> steps = this.generator.getBiomeGenerationSettings(b).features();

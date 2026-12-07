@@ -1,5 +1,7 @@
 package mcopt.metal.own;
 
+import mcopt.metal.Clamp;
+
 import com.mojang.blaze3d.vertex.MeshData;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -293,7 +295,7 @@ public final class OwnMeshVerify {
 					default -> {
 					}
 				}
-				int bx = Math.clamp((int) Math.floor(cx), 0, 15), by = Math.clamp((int) Math.floor(cy), 0, 15), bz = Math.clamp((int) Math.floor(cz), 0, 15);
+				int bx = Clamp.clamp((int) Math.floor(cx), 0, 15), by = Clamp.clamp((int) Math.floor(cy), 0, 15), bz = Clamp.clamp((int) Math.floor(cz), 0, 15);
 				int m = grid[by << 8 | bz << 4 | bx] & 15;
 				float mid = (ylo + yhi) * 0.5F + 1e-4F;
 				for (int v = 0; v < 4; v++) if (MemoryUtil.memGetFloat(a + (long) v * OwnTerrain.VERTEX_BYTES + 4) > mid) m |= 16 << v;

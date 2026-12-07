@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.Clamp;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
@@ -291,7 +293,7 @@ final class LodField {
 		Path f = this.file(key);
 		try {
 			Files.createDirectories(f.getParent());
-			Path tmp = f.resolveSibling(f.getFileName() + ".tmp" + Thread.currentThread().threadId());
+			Path tmp = f.resolveSibling(f.getFileName() + ".tmp" + Thread.currentThread().getId());
 			try (DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(new BufferedOutputStream(Files.newOutputStream(tmp)),
 				new Deflater(Deflater.BEST_SPEED), 65536))) {
 				out.writeInt(FORMAT);
@@ -549,7 +551,7 @@ final class LodField {
 					|| lodTopState != null && (lodTopState.is(net.minecraft.tags.BlockTags.LEAVES) || lodTopState.is(net.minecraft.tags.BlockTags.LOGS));
 				if (!tree && !wet) {
 					int dy = real - lodTop;
-					this.dyHist[Math.clamp(dy + 8, 0, 16)]++;
+					this.dyHist[Clamp.clamp(dy + 8, 0, 16)]++;
 					if (Math.abs(dy) > 1 && this.groundLogged < 30) {
 						this.groundLogged++;
 						System.out.printf("mcopt-lod: verify: ground at %d,%d: real %d (%s), far terrain %d (%s)%n", x, z, real, realTop, lodTop, lodTopState);
