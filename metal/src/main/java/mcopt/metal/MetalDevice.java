@@ -17,13 +17,11 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
 import com.mojang.renderpearl.backend.api.GpuDeviceBackend;
-import com.mojang.renderpearl.backend.api.GpuSurfaceBackend;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
@@ -95,10 +93,7 @@ final class MetalDevice implements GpuDeviceBackend {
 		return true;
 	}
 
-	@Override
-	public GpuSurfaceBackend createSurface(long windowHandle, BooleanSupplier isIconified) {
-		return new MetalSurface(this.ctx, this.encoder, windowHandle);
-	}
+	// The 1.20.1 GLFW entry point owns the surface (MetalBackend).
 
 	@Override
 	public CommandEncoderBackend createCommandEncoder() {

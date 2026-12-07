@@ -102,8 +102,11 @@ public final class ShadeOutput {
 	public static void apply() {
 		if (taauMode()) return;
 		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-		((mcopt.metal.mixin.shade.ShadeWindowAccessor) (Object) mc.getWindow()).mcopt$refreshFramebufferSize();
-		mc.framebufferSizeChanged();
+		var window = mc.getWindow();
+		int[] width = new int[1], height = new int[1];
+		org.lwjgl.glfw.GLFW.glfwGetFramebufferSize(window.getWindow(), width, height);
+		((mcopt.metal.mixin.shade.ShadeWindowAccessor)(Object)window)
+			.mcopt$onFramebufferResize(window.getWindow(), width[0], height[0]);
 	}
 
 	/**

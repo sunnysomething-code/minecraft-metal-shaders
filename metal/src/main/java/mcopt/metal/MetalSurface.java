@@ -1,18 +1,14 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.device.GpuSurface;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
-import com.mojang.renderpearl.backend.api.GpuSurfaceBackend;
-import java.util.Collection;
-import java.util.List;
+import mcopt.metal.bindings.MetalCalls;
 import mcopt.metal.blaze.GlfwMetalView;
+import mcopt.metal.blaze.MetalSubmission;
 
 /**
  * A CAMetalLayer on the GLFW window. The drawable is fetched at blit time rather than frame start: holding it for
  * the whole frame only adds latency and can stall on a drawable the display hasn't released yet.
  */
-final class MetalSurface implements GpuSurfaceBackend {
+final class MetalSurface implements AutoCloseable {
 	/** With vsync off, present only the last frame that makes each refresh (see mc_pace); -Dmcopt.metal.pace=false presents every frame. */
 	private static final boolean PACE = Boolean.parseBoolean(System.getProperty("mcopt.metal.pace", "true"));
 	/** How long before a refresh a finished frame has to reach the compositor to be shown on it. */
@@ -65,103 +61,81 @@ final class MetalSurface implements GpuSurfaceBackend {
 			return 0.0;
 		}
 	}
-	private boolean paced, vsync;
-	/** (1.1.1) the display whose refreshes the pacer follows, as last logged (PACE_FOLLOW), and a frame counter for the check. */
-	private int loggedDisplay, paceFrames, refreshFrames;
-	private final long ctx;
-	private final MetalEncoder encoder;
+	private static final String PRESENT_MODE = System.getProperty("mcopt.metal.presentQueue", "");
+	private static final boolean QUEUED = "true".equals(PRESENT_MODE) || "acquire".equals(PRESENT_MODE);
+	private static final int MAX_IN_FLIGHT = Integer.getInteger("mcopt.metal.inFlight", 2);
+	private static final int VSYNC_IN_FLIGHT = Integer.getInteger("mcopt.metal.vsyncInFlight", -1);
+
+	private final long ctx, layer;
+	private final MetalSubmission frames;
 	private final GlfwMetalView view;
-	private final long layer;
+	private boolean vsync, paced;
+	private int width, height, refreshFrames;
 
-	MetalSurface(long ctx, MetalEncoder encoder, long window) {
+	MetalSurface(long ctx, long glfwWindow) {
 		this.ctx = ctx;
-		this.encoder = encoder;
-		this.view = new GlfwMetalView(window);
-		this.layer = this.view.layer();
+		this.view = new GlfwMetalView(glfwWindow);
+		try {
+			layer = view.layer();
+			frames = new MetalSubmission(ctx, MAX_IN_FLIGHT);
+		} catch (RuntimeException | Error failure) {
+			view.close();
+			throw failure;
+		}
 	}
 
-	@Override
-	public void configure(GpuSurface.Configuration config) {
-		boolean vsync = config.presentMode() == GpuSurface.PresentMode.FIFO;
+	long layer() { return layer; }
+	long encoder() { return frames.encoder(); }
+
+	void configure(int width, int height, boolean vsync) {
+		if (width <= 0 || height <= 0) return; // GLFW reports zero when minimized.
+		if (this.width == width && this.height == height && this.vsync == vsync) return;
+		this.width = width;
+		this.height = height;
 		this.vsync = vsync;
-		this.paced = !vsync && PACE;
-		if (PACE_ADAPT) Native.paceAdapt(this.paced ? 1 : 0);
-		if (PACE_FOLLOW) Native.paceFollow(1);
-		if (PACE_MIN_RATIO > 0.0) Native.paceMinRatio(this.paced ? PACE_MIN_RATIO : 0.0);
-		if (PRESENT_FRESH_ACQUIRE) Native.presentFreshAcquire(1);
-		// native shading's XDR output (mcopt.shade.xdr): decided before the layer's format is set; a constant false without shading
-		if (mcopt.metal.shade.Shade.ENABLED) mcopt.metal.shade.dims.ShadeXdr.configure(this.layer);
-		Native.layerConfigure(this.ctx, this.layer, config.width(), config.height(), (vsync || PACE_SYNC && this.paced ? 1 : 0) | DRAWABLES << 8);
-		boolean directVsync = vsync && VSYNC_DIRECT;
-		FrameWait.setVsync(directVsync, directVsync ? Native.layerRefreshHz(this.layer) : 0);
+		paced = !vsync && PACE;
+		if (PACE_ADAPT) MetalCalls.mc_pace_adapt(paced ? 1 : 0);
+		if (PACE_FOLLOW) MetalCalls.mc_pace_follow(1);
+		if (PACE_MIN_RATIO > 0) MetalCalls.mc_pace_min_ratio(paced ? PACE_MIN_RATIO : 0);
+		if (PRESENT_FRESH_ACQUIRE) MetalCalls.mc_present_fresh_acquire(1);
+		MetalCalls.mc_layer_configure(ctx, layer, width, height, (vsync || PACE_SYNC && paced ? 1 : 0) | DRAWABLES << 8);
+		boolean direct = vsync && VSYNC_DIRECT;
+		FrameWait.setVsync(direct, direct ? MetalCalls.mc_layer_refresh_hz(layer) : 0);
 	}
 
-	@Override
-	public boolean isSuboptimal() {
-		return false;
-	}
-
-	@Override
-	public void acquireNextTexture() {
+	/** The Texture is borrowed through this call. Acquisition stays at the end of the frame. */
+	void swap(long texture) {
+		boolean direct = vsync && VSYNC_DIRECT;
 		FrameWait.markPresentedVsync(false);
-	}
-
-	@Override
-	public void blitFromTexture(CommandEncoderBackend commandEncoder, GpuTextureView textureView) {
-		// mcopt.rec hook: the opt-in recorder (-Dmcopt.rec, mcopt.metal.rec) takes the finished frame, GUI included. Rec.ON is a constant false without it.
-		if (mcopt.metal.rec.Rec.ON) mcopt.metal.rec.Rec.frame(this.encoder, textureView);
-		boolean directVsync = this.vsync && VSYNC_DIRECT;
-		if (directVsync && (this.refreshFrames++ & 255) == 0) {
-			int hz = Native.layerRefreshHz(this.layer);
+		if (direct && (refreshFrames++ & 255) == 0) {
+			int hz = MetalCalls.mc_layer_refresh_hz(layer);
 			if (hz > 0) FrameWait.setVsync(true, hz);
 		}
-		if (this.paced && PACE_FOLLOW && (this.paceFrames++ & 255) == 0) {
-			int display = Native.paceDisplay();
-			if (display != 0 && display != this.loggedDisplay) {
-				System.out.println("[mcopt] metal: frames paced to the refreshes of display " + Integer.toUnsignedString(display));
-				this.loggedDisplay = display;
+		long drawable = 0;
+		if (texture != 0 && (!paced || MetalCalls.mc_pace(PACE_MARGIN_S) != 0)) {
+			if (!direct && "acquire".equals(PRESENT_MODE)) {
+				MetalCalls.mc_present_queued_acquire(encoder(), layer, texture, -1);
+			} else {
+				drawable = MetalCalls.mc_layer_next(layer);
+				if (drawable != 0) {
+					if (!direct && QUEUED) MetalCalls.mc_present_queued(encoder(), drawable, texture);
+					else MetalCalls.mc_present(encoder(), drawable, texture);
+					if (direct) FrameWait.markPresentedVsync(true);
+				}
 			}
 		}
-		long t0 = WaitStats.ON ? System.nanoTime() : 0;
-		if (this.paced && !Native.pace(PACE_MARGIN_S)) {
-			if (WaitStats.ON) WaitStats.wait(WaitStats.PACE, System.nanoTime() - t0, 0);
-			return;
-		}
-		long t1 = WaitStats.ON ? System.nanoTime() : 0;
-		if (WaitStats.ON && this.paced) WaitStats.wait(WaitStats.PACE, t1 - t0, 0);
-		if (MetalEncoder.PRESENT_ACQUIRE && !directVsync) {
-			this.encoder.presentAcquire(this.layer, textureView); // no nextDrawable here: the present side acquires it
-			return;
-		}
-		MetalEvents.Operation event = MetalEvents.begin("nextDrawable", -1, 0);
-		long drawable;
-		try {
-			drawable = Native.layerNext(this.layer);
-		} finally {
-			MetalEvents.end(event);
-		}
-		if (WaitStats.ON) WaitStats.wait(WaitStats.DRAWABLE, System.nanoTime() - t1, 0);
-		if (drawable == 0) return; // no drawable (window hidden): skip the frame's present
-		this.encoder.presentTexture(drawable, textureView, directVsync);
-		this.encoder.afterGpuFinishes(() -> Native.release(drawable));
-		if (directVsync) FrameWait.markPresentedVsync(true);
-	}
-
-	@Override
-	public void present() {
-		// The present was scheduled on the frame's command buffer in blitFromTexture and happens when it's committed.
-		if (this.vsync && VSYNC_DIRECT) FrameWait.paceVsync();
-	}
-
-	@Override
-	public Collection<GpuSurface.PresentMode> supportedPresentModes() {
-		return List.of(GpuSurface.PresentMode.IMMEDIATE, GpuSurface.PresentMode.FIFO);
+		int limit = direct && VSYNC_IN_FLIGHT >= 0 ? Math.min(MAX_IN_FLIGHT, VSYNC_IN_FLIGHT) : MAX_IN_FLIGHT;
+		frames.submit(drawable, limit);
+		if (direct) FrameWait.paceVsync();
 	}
 
 	@Override
 	public void close() {
-		FrameWait.setVsync(false, 0);
-		this.encoder.waitIdle();
-		this.view.close();
+		try {
+			frames.close();
+		} finally {
+			FrameWait.setVsync(false, 0);
+			view.close();
+		}
 	}
 }

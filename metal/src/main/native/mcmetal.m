@@ -450,6 +450,7 @@ static int cpuAhead;  // opt-in (-Dmcopt.cpu.cmdAhead, mc_cpu_flags bit 1)
 
 Enc *mc_enc_new(Ctx *ctx) {
 	Enc *enc = calloc(1, sizeof(Enc));
+	if (!enc) return NULL;
 	enc->ctx = ctx;
 	return enc;
 }
@@ -2175,4 +2176,41 @@ void mc_layer_detach(CAMetalLayer *layer) {
 		pqLayer = nil;
 	}
 	if (paceLayer == layer) paceLayer = nil;
+}
+
+// Release the encoder's borrowed attachment references before Blaze3D destroys or resizes a target.
+// Already encoded work retains its resources until the GPU has finished.
+void mc_blaze_forget_target(Enc *enc, id<MTLTexture> color, id<MTLTexture> depth) {
+	int matches = depth && enc->depth == depth;
+	for (int i = 0; i < enc->colorCount; i++) matches |= (enc->colors[i] == color);
+	if (!matches) return;
+	endRender(enc);
+	memset(enc->colors, 0, sizeof(enc->colors));
+	enc->colorCount = 0;
+	enc->depth = nil;
+	if (enc->cpuPassDesc) {
+		for (int i = 0; i < enc->cpuPassColors; i++) enc->cpuPassDesc.colorAttachments[i].texture = nil;
+		enc->cpuPassDesc.depthAttachment.texture = nil;
+	}
+}
+
+// The caller has retired all submitted work. cmdAhead may still be making an unused command buffer.
+void mc_blaze_encoder_free(Enc *enc) {
+	if (!enc) return;
+	if (!mc_enc_empty(enc)) {
+		id<MTLCommandBuffer> last = mc_enc_commit(enc);
+		[last waitUntilCompleted];
+		[last release];
+	}
+	if (enc->cpuNextPending) dispatch_semaphore_wait(enc->cpuNextReady, DISPATCH_TIME_FOREVER);
+	[enc->cpuNext release];
+	if (enc->cpuNextReady) dispatch_release(enc->cpuNextReady);
+	[enc->cpuPassDesc release];
+	for (int i = 0; i < 512; i++) [enc->sampleEnc[i] release];
+	free(enc);
+}
+
+int mc_blaze_command_status(id<MTLCommandBuffer> command) {
+	if (command.status == MTLCommandBufferStatusError) NSLog(@"mcopt Metal command failed: %@", command.error);
+	return (int)command.status;
 }

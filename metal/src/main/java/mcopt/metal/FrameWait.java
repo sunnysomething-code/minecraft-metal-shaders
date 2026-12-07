@@ -71,7 +71,7 @@ public final class FrameWait {
 		if (lastVsyncEndNs != 0) {
 			long remaining = (lastVsyncEndNs + minPeriod) - now;
 			if (remaining > 0 && remaining < minPeriod) {
-				Native.sleepPrecise(remaining);
+				mcopt.metal.bindings.MetalCalls.mc_sleep_precise(remaining);
 				now = System.nanoTime();
 			}
 		}
@@ -84,6 +84,6 @@ public final class FrameWait {
 	}
 
 	public static void sleep(long nanos) {
-		Native.sleepPrecise(nanos);
+		mcopt.metal.bindings.MetalCalls.mc_sleep_precise(nanos);
 	}
 }

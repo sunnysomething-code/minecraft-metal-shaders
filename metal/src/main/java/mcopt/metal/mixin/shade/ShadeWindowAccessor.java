@@ -22,9 +22,6 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 /** (2026-10-09) The window's own framebuffer refresh, for the output resolution's runtime changes (ShadeOutput.apply). */
 @Mixin(Window.class)
 public interface ShadeWindowAccessor {
-	@Invoker("refreshFramebufferSize")
-	void mcopt$refreshFramebufferSize();
-
 	@Invoker("onFramebufferResize")
-	void mcopt$onFramebufferResize(int newWidth, int newHeight);
+	void mcopt$onFramebufferResize(long window, int width, int height);
 }

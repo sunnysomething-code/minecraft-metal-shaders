@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+package mcopt.metal.blaze;
+
+import mcopt.metal.bindings.MetalCalls;
+
+/** Single-render-thread, ordered retirement of upstream Metal command buffers and acquired drawables. */
+public final class MetalSubmission implements AutoCloseable {
+	private final long[] commands, drawables;
+	private long encoder;
+	private int first, count;
+
+	public MetalSubmission(long context, int maxInFlight) {
+		if (context == 0 || maxInFlight < 0) throw new IllegalArgumentException("Invalid Metal submission queue");
+		commands = new long[Math.addExact(maxInFlight, 1)];
+		drawables = new long[commands.length];
+		encoder = MetalCalls.mc_enc_new(context);
+		if (encoder == 0) throw new OutOfMemoryError("Cannot allocate Metal encoder");
+	}
+
+	public long encoder() {
+		if (encoder == 0) throw new IllegalStateException("Metal encoder is closed");
+		return encoder;
+	}
+
+	/** Takes ownership of the retained drawable that was passed to mc_present, or zero for a headless/queued frame. */
+	public void submit(long drawable, int limit) {
+		if (limit < 0 || limit >= commands.length) throw new IllegalArgumentException("Invalid in-flight limit");
+		int tail = (first + count) % commands.length;
+		long command = MetalCalls.mc_enc_commit(encoder());
+		if (command == 0) {
+			MetalCalls.mc_release(drawable);
+			throw new IllegalStateException("Metal command buffer submission failed");
+		}
+		commands[tail] = command;
+		drawables[tail] = drawable;
+		count++;
+		while (count > limit) retire();
+	}
+
+	private void retire() {
+		long command = commands[first];
+		MetalCalls.mc_cmd_wait(command);
+		MetalCalls.mc_release(drawables[first]);
+		drawables[first] = 0;
+		commands[first] = 0;
+		first = (first + 1) % commands.length;
+		count--;
+		// MTLCommandBufferStatusError is complete for scheduling purposes, but its output is invalid.
+		int status = MetalCalls.mc_blaze_command_status(command);
+		MetalCalls.mc_release(command);
+		if (status == 5) throw new IllegalStateException("Metal reported a GPU command buffer error");
+	}
+
+	public void drain() {
+		if (MetalCalls.mc_enc_empty(encoder()) == 0) submit(0, commands.length - 1);
+		while (count > 0) retire();
+	}
+
+	@Override
+	public void close() {
+		if (encoder == 0) return;
+		try {
+			drain();
+		} finally {
+			// Release every retained command and drawable even if an earlier submission failed.
+			while (count > 0) {
+				MetalCalls.mc_cmd_wait(commands[first]);
+				MetalCalls.mc_release(drawables[first]);
+				MetalCalls.mc_release(commands[first]);
+				first = (first + 1) % commands.length;
+				count--;
+			}
+			MetalCalls.mc_blaze_encoder_free(encoder);
+			encoder = 0;
+		}
+	}
+}

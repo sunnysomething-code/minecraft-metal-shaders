@@ -77,3 +77,44 @@ jar {
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 17
 }
+
+// Isolate target-facing checks so JNI and mapped bytecode can be tested while other engine adapters are being ported.
+// The release build above still compiles sourceSets.main in its entirety.
+def core = tasks.register('compileBackportCore', JavaCompile) {
+	dependsOn generateBindings
+	source bindings.map { it.dir('java') }
+	source fileTree('src/main/java') {
+		include 'mcopt/metal/bindings/**', 'mcopt/metal/blaze/**', 'mcopt/metal/compat/dh/**',
+			'mcopt/metal/MetalBackend.java', 'mcopt/metal/MetalSurface.java', 'mcopt/metal/FrameWait.java',
+			'mcopt/metal/mixin/GlfwWindowMixin.java', 'mcopt/metal/mixin/FlipFrameMixin.java',
+			'mcopt/metal/mixin/FramerateLimiterMixin.java', 'mcopt/metal/mixin/blaze/**',
+			'mcopt/metal/mixin/shade/ShadeWindowAccessor.java'
+	}
+	classpath = sourceSets.main.compileClasspath
+	destinationDirectory = layout.buildDirectory.dir('backport/core-classes')
+	options.compilerArgs.add('-proc:none')
+}
+
+def compileChecks = tasks.register('compileBackportChecks', JavaCompile) {
+	dependsOn core
+	source rootProject.fileTree('tools/backport/checks') { include '*.java' }
+	classpath = files(core.flatMap { it.destinationDirectory }) + sourceSets.main.compileClasspath
+	destinationDirectory = layout.buildDirectory.dir('backport/check-classes')
+	options.compilerArgs.add('-proc:none')
+}
+
+['verifyBackportCore': 'CoreChecks', 'verifyBackportGpu': 'GpuChecks'].each { taskName, entry ->
+	tasks.register(taskName, JavaExec) {
+		group = 'verification'
+		dependsOn compileChecks
+		classpath = files(compileChecks.flatMap { it.destinationDirectory }, core.flatMap { it.destinationDirectory }) + sourceSets.main.compileClasspath
+		mainClass = entry
+		def java17 = providers.gradleProperty('backportJava17')
+		if (java17.present) executable = java17.get()
+		if (entry == 'CoreChecks') args core.get().destinationDirectory.get().asFile
+		else {
+			dependsOn 'compileNative'
+			classpath += files(layout.buildDirectory.dir('natives'))
+		}
+	}
+}
