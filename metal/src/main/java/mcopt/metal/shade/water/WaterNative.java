@@ -15,37 +15,26 @@
  */
 package mcopt.metal.shade.water;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
-import java.lang.invoke.MethodHandle;
-import mcopt.metal.MetalBridge;
+import static mcopt.metal.bindings.MetalLibrary.bind;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import java.lang.invoke.MethodHandle;
+
 
 /** Downcalls into native/mcwater.m (linked into libmcmetal; pointers cross as longs, like Native). */
 final class WaterNative {
-	private static final Linker LINKER = Linker.nativeLinker();
-	private static final MethodHandle NEW = fn("mc_water_new", false, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle PARAMS = fn("mc_water_params", true, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle BIND = fn("mc_water_bind", true, null, JAVA_LONG);
-	private static final MethodHandle CAPTURE = fn("mc_water_capture", false, JAVA_INT, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle WAVES = fn("mc_water_waves", false, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle WAVES_DETAIL = fn("mc_water_waves_detail", false, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle WAVES_SWELL = fn("mc_water_waves_swell", false, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle SET_HZ = fn("mc_water_set_hz", false, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle SET_PYR = fn("mc_water_set_pyr", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle WAVES_DONE = fn("mc_water_waves_done", false, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle WAVES_KEEP = fn("mc_water_waves_keep", true, null, JAVA_LONG);
+	private static final MethodHandle NEW = bind("mc_water_new", long.class, long.class);
+	private static final MethodHandle PARAMS = bind("mc_water_params", void.class, long.class, long.class);
+	private static final MethodHandle BIND = bind("mc_water_bind", void.class, long.class);
+	private static final MethodHandle CAPTURE = bind("mc_water_capture", int.class, long.class, long.class);
+	private static final MethodHandle WAVES = bind("mc_water_waves", long.class, long.class, long.class, int.class);
+	private static final MethodHandle WAVES_DETAIL = bind("mc_water_waves_detail", long.class, long.class, long.class, int.class);
+	private static final MethodHandle WAVES_SWELL = bind("mc_water_waves_swell", long.class, long.class, long.class, int.class);
+	private static final MethodHandle SET_HZ = bind("mc_water_set_hz", void.class, long.class, long.class);
+	private static final MethodHandle SET_PYR = bind("mc_water_set_pyr", void.class, long.class, long.class, long.class);
+	private static final MethodHandle WAVES_DONE = bind("mc_water_waves_done", void.class, long.class, long.class);
+	private static final MethodHandle WAVES_KEEP = bind("mc_water_waves_keep", void.class, long.class);
 
 	private WaterNative() {
-	}
-
-	private static MethodHandle fn(String name, boolean critical, MemoryLayout result, MemoryLayout... args) {
-		FunctionDescriptor d = result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args);
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-		return critical ? LINKER.downcallHandle(symbol, d, Linker.Option.critical(false)) : LINKER.downcallHandle(symbol, d);
 	}
 
 	private static RuntimeException rethrow(Throwable t) {

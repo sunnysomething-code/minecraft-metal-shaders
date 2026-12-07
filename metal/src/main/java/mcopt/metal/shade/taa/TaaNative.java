@@ -15,33 +15,22 @@
  */
 package mcopt.metal.shade.taa;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
-import java.lang.invoke.MethodHandle;
-import mcopt.metal.MetalBridge;
+import static mcopt.metal.bindings.MetalLibrary.bind;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import java.lang.invoke.MethodHandle;
+
 
 /** Downcalls into native/mctaa.m (linked into libmcmetal with the backend; pointers cross as longs). */
 final class TaaNative {
-	private static final Linker LINKER = Linker.nativeLinker();
-	private static final MethodHandle NEW = fn("mc_taa_new", false, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle RESIZE = fn("mc_taa_resize", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
-	private static final MethodHandle RESOLVE = fn("mc_taa_resolve", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle MOVERS = fn("mc_taa_movers", false, null, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle HISTORY = fn("mc_taa_history", true, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle HISTORY_DEPTH = fn("mc_taa_history_depth", true, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle FREE = fn("mc_taa_free", false, null, JAVA_LONG);
+	private static final MethodHandle NEW = bind("mc_taa_new", long.class, long.class, long.class, int.class, long.class, int.class);
+	private static final MethodHandle RESIZE = bind("mc_taa_resize", int.class, long.class, long.class, int.class, int.class);
+	private static final MethodHandle RESOLVE = bind("mc_taa_resolve", void.class, long.class, long.class, long.class, long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle MOVERS = bind("mc_taa_movers", void.class, long.class, long.class, int.class);
+	private static final MethodHandle HISTORY = bind("mc_taa_history", long.class, long.class);
+	private static final MethodHandle HISTORY_DEPTH = bind("mc_taa_history_depth", long.class, long.class);
+	private static final MethodHandle FREE = bind("mc_taa_free", void.class, long.class);
 
 	private TaaNative() {
-	}
-
-	private static MethodHandle fn(String name, boolean critical, MemoryLayout result, MemoryLayout... args) {
-		FunctionDescriptor d = result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args);
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-		return critical ? LINKER.downcallHandle(symbol, d, Linker.Option.critical(false)) : LINKER.downcallHandle(symbol, d);
 	}
 
 	private static RuntimeException rethrow(Throwable t) {

@@ -10,7 +10,6 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
-import java.lang.foreign.SymbolLookup;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -27,11 +26,6 @@ public final class MetalBridge {
 	}
 
 	private MetalBridge() {
-	}
-
-	/** libmcmetal as loaded by the backend; mcpack.m's functions live in the same image. */
-	public static SymbolLookup library() {
-		return Native.lookup();
 	}
 
 	/** A Metal context without a window, for headless checks (no game, no surface). */

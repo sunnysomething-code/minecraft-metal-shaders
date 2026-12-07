@@ -1,0 +1,22 @@
+# Metal Shaders on Fabric 1.20.1
+
+Development branch `backport/fabric-1.20.1`. The source baseline is GaelQuinta/minecraft-metal-shaders v2.0.1-alpha, commit `471a0eb0a39d0a0667df297e8c32388ac4ae83bd`. See the validation and feature records below before installing a build.
+
+## Porting order
+
+1. Resolve the official 1.20.1 client and mappings, Fabric Renderer API and Distant Horizons for this game version. Compile against the real classes.
+2. Connect GLFW/Cocoa and the native Metal device, then adapt buffers, textures, upload and command ownership. Translate legacy projection/depth at the engine boundary.
+3. Port Blaze3D draw dispatch, terrain, entity and GUI passes and frame ordering. Fit the upstream shader, resource reload and settings paths to those entry points.
+4. Bind the 1.20.1 Distant Horizons render definition to the same targets and scene state. Exercise FRAPI and modded renderers against a supplied pack manifest.
+5. Validate native symbols, shader and pipeline variants and production remapping on macOS ARM64. In-game tests require separate permission.
+
+Full renderer integration is in progress. There is no verified installable build.
+
+## First checkpoint
+
+- **Compile verified** — official mappings resolved and Loom generated the 1.20.1 source locally. The optional FPS HUD compiles and remaps separately. Its JAR contains only the HUD.
+- **Compile verified** — the Java 17 API declarations for 314 original native entry points match the pinned C/Objective-C definitions and produce JNI headers. The C/Objective-C wrappers compile in the same translation unit as each implementation on macOS. Actual macOS compilation is pending.
+- **Implemented but unverified** — GLFW/Cocoa child view hosting and teardown, conversion from OpenGL clip depth, and DH 3.4.0 terrain buffers, vertex layout, camera-relative uniforms and indexed draw encoding. Full game and DH dispatch are pending.
+- **Blocked** — full target Java compilation currently reaches missing RenderPearl interfaces in AtlasDouble, MetalDevice, MetalEncoder and MetalRenderPass. The release build still includes every main source. It has not produced a shader JAR.
+- The upstream release JAR with SHA-256 `e0c7c14faba7249dfe902daecbc1507b6cb3ac1ec3b80fd9d6ae05cebfd69cb3` assembled 39 standalone shader source variants. This is a baseline, not a compilation of the target renderer.
+- Scratch research in the existing Cloud workspace is under `/workspace/work`. It includes the SHA-1-verified game client and mappings, Loom-generated sources, the DH jar and selected decompilations. These files are excluded from the repository.

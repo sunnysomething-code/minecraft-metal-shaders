@@ -1,10 +1,9 @@
 package mcopt.metal.lod;
 
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
 import java.io.BufferedWriter;
 import java.io.IOException;
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,15 +12,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import mcopt.metal.MetalBridge;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * The far terrain's transition probe, -Dmcopt.lod.seam=DIR (instrumentation, off by default; nothing of it runs without the
@@ -56,11 +52,10 @@ final class LodSeam {
 	private double nextZ = Double.NaN;
 	static final int FRAME_BYTES = 64 + 3 * 64 + 3 * 16 + 16 + 16 + 16 + 16;
 
-	private static final Linker LINKER = Linker.nativeLinker();
-	private static final MethodHandle NEW = fn("mcl_seam_new", JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle BUFFER = fn("mcl_seam_buffer", JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle PROBE = fn("mcl_seam_probe", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
+	private static final MethodHandle NEW = bind("mcl_seam_new", long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle BUFFER = bind("mcl_seam_buffer", long.class, long.class, long.class);
+	private static final MethodHandle PROBE = bind("mcl_seam_probe", int.class, long.class, long.class, long.class, long.class, long.class, int.class, long.class,
+		long.class, long.class, long.class, int.class, int.class);
 
 	private final long ctx, seam;
 	private final long frameBuf = MemoryUtil.nmemCalloc(1, FRAME_BYTES);
@@ -118,11 +113,6 @@ final class LodSeam {
 		}
 		for (int i = 0; i < RING; i++) this.vp[i] = new Matrix4f();
 		System.out.printf("mcopt-lod seam: probe on, writing %s (change > %d, back <= %d)%n", DIR, CHANGE, BACK);
-	}
-
-	private static MethodHandle fn(String name, MemoryLayout result, MemoryLayout... args) {
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-		return LINKER.downcallHandle(symbol, result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args));
 	}
 
 	private static double[] parseStripZ(String s) {

@@ -1,15 +1,12 @@
 package mcopt.metal.rec;
 
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
-import java.lang.foreign.MemorySegment;
-import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
@@ -28,8 +25,6 @@ import net.minecraft.client.player.LocalPlayer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * The recorder behind Rec (only built with -Dmcopt.rec=OUT.mp4). Options:
@@ -95,24 +90,23 @@ final class Recorder {
 	private static final int PARAMS_BYTES = 64;
 	private static final int SLOT_READY = 2;
 
-	private static final Linker LINKER = Linker.nativeLinker();
-	private static final MethodHandle NEW = fn("mcr_new", JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle TAKE = fn("mcr_take", JAVA_INT, JAVA_LONG);
-	private static final MethodHandle UNTAKE = fn("mcr_untake", null, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle CAPTURE = fn("mcr_capture", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT,
-		JAVA_INT);
-	private static final MethodHandle WAIT = fn("mcr_wait", JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle STATE = fn("mcr_state", JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle FRAME = fn("mcr_frame", JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle CONTENTS = fn("mcr_contents", JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle RELEASE = fn("mcr_release", null, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle BUSY = fn("mcr_busy", JAVA_INT, JAVA_LONG);
-	private static final MethodHandle VT_OPEN = fn("mcr_vt_open", JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle VT_CAPTURE = fn("mcr_vt_capture", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT,
-		JAVA_INT);
-	private static final MethodHandle VT_STATS = fn("mcr_vt_stats", null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle VT_CLOSE = fn("mcr_vt_close", JAVA_INT, JAVA_LONG);
+	private static final MethodHandle NEW = bind("mcr_new", long.class, long.class, long.class, int.class, long.class, long.class, int.class);
+	private static final MethodHandle TAKE = bind("mcr_take", int.class, long.class);
+	private static final MethodHandle UNTAKE = bind("mcr_untake", void.class, long.class, int.class);
+	private static final MethodHandle CAPTURE = bind("mcr_capture", int.class, long.class, long.class, long.class, int.class, long.class, long.class, int.class, int.class,
+		int.class);
+	private static final MethodHandle WAIT = bind("mcr_wait", int.class, long.class, int.class);
+	private static final MethodHandle STATE = bind("mcr_state", int.class, long.class, int.class);
+	private static final MethodHandle FRAME = bind("mcr_frame", long.class, long.class, int.class);
+	private static final MethodHandle CONTENTS = bind("mcr_contents", long.class, long.class, int.class);
+	private static final MethodHandle RELEASE = bind("mcr_release", void.class, long.class, int.class);
+	private static final MethodHandle BUSY = bind("mcr_busy", int.class, long.class);
+	private static final MethodHandle VT_OPEN = bind("mcr_vt_open", long.class, long.class, long.class, int.class, int.class, int.class, long.class, int.class, long.class,
+		long.class, long.class, long.class, int.class);
+	private static final MethodHandle VT_CAPTURE = bind("mcr_vt_capture", int.class, long.class, long.class, long.class, long.class, long.class, int.class, int.class,
+		int.class);
+	private static final MethodHandle VT_STATS = bind("mcr_vt_stats", void.class, long.class, long.class);
+	private static final MethodHandle VT_CLOSE = bind("mcr_vt_close", int.class, long.class);
 
 	private enum State { WAIT, REC, DONE }
 
@@ -239,11 +233,6 @@ final class Recorder {
 		System.out.printf("mcopt-rec: recorder ready, %s %dx%d at %s fps (%s %s), start %s, stop %s%s%n", out, this.outW, this.outH, fpsArg(), NULL ? "NOT ENCODED" : CODEC, BITRATE,
 			START, STOP.isEmpty() ? (DURATION > 0 ? DURATION + " s" : "at exit") : STOP + (DURATION > 0 ? " or after " + DURATION + " s" : ""),
 			PROBE_NS > 0 ? ", PROBE every " + PROBE_NS / 1_000_000 + " ms (measurement only)" : "");
-	}
-
-	private static MethodHandle fn(String name, MemoryLayout result, MemoryLayout... args) {
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-		return LINKER.downcallHandle(symbol, result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args));
 	}
 
 	private static RuntimeException rethrow(Throwable t) {
@@ -559,7 +548,7 @@ final class Recorder {
 				String line = this.meta.getAndSet(slot, null);
 				if (ok) {
 					long addr = (long) CONTENTS.invokeExact(this.rec, slot);
-					MemorySegment.copy(MemorySegment.ofAddress(addr).reinterpret(this.slotBytes), ValueLayout.JAVA_BYTE, 0, cur, 0, this.slotBytes);
+					org.lwjgl.system.MemoryUtil.memByteBuffer(addr, this.slotBytes).get(cur, 0, this.slotBytes);
 				}
 				RELEASE.invokeExact(this.rec, slot);
 				if (!ok) {

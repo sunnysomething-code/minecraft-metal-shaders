@@ -198,8 +198,8 @@ public final class FastPalette {
 		if (!(container.get("palette") instanceof ListTag list)) return null;
 		List<Holder<Biome>> palette = new ArrayList<>(list.size());
 		for (Tag entry : list) {
-			if (!(entry instanceof StringTag(String name))) return null;
-			Identifier id = identifier(name);
+			if (!(entry instanceof StringTag string)) return null;
+			Identifier id = identifier(string.getAsString());
 			if (id == null) return null;
 			Optional<Holder.Reference<Biome>> holder = registry.get(id);
 			if (holder.isEmpty()) return null;
@@ -218,12 +218,12 @@ public final class FastPalette {
 	}
 
 	private static BlockState blockState(Tag entry) {
-		if (entry instanceof StringTag(String name)) {
-			Block block = block(name);
+		if (entry instanceof StringTag string) {
+			Block block = block(string.getAsString());
 			return block == null ? null : block.defaultBlockState();
 		}
-		if (!(entry instanceof CompoundTag tag) || !(tag.get("id") instanceof StringTag(String name))) return null;
-		Block block = block(name);
+		if (!(entry instanceof CompoundTag tag) || !(tag.get("id") instanceof StringTag name)) return null;
+		Block block = block(name.getAsString());
 		if (block == null) return null;
 		StateDefinition<Block, BlockState> definition = block.getStateDefinition();
 		BlockState state = block.defaultBlockState();
@@ -232,7 +232,7 @@ public final class FastPalette {
 		if (properties == null) return state;
 		if (!(properties instanceof CompoundTag values)) return null;
 		for (Property<?> property : definition.getProperties()) {
-			if (values.get(property.getName()) instanceof StringTag(String value)) state = with(state, property, value);
+			if (values.get(property.getName()) instanceof StringTag value) state = with(state, property, value.getAsString());
 		}
 		return state;
 	}

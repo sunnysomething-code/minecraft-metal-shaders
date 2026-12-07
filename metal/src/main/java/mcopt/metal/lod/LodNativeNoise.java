@@ -1,11 +1,8 @@
 package mcopt.metal.lod;
 
-import java.lang.foreign.Arena;
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
-import java.lang.foreign.MemorySegment;
-import java.lang.foreign.ValueLayout;
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
+import static org.lwjgl.system.MemoryUtil.memAddress;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -16,7 +13,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
-import mcopt.metal.MetalBridge;
 import net.minecraft.world.level.levelgen.densityfunction.DensityBuffer;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
@@ -30,10 +26,6 @@ import net.minecraft.world.level.levelgen.densityfunction.op.LerpFunction;
 import net.minecraft.world.level.levelgen.synth.NoiseStack;
 import org.jspecify.annotations.Nullable;
 
-import static java.lang.foreign.ValueLayout.JAVA_DOUBLE;
-import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * -Dmcopt.lod.nativeNoise=neon|java|vector (default off): the far terrain's density sampling with the game's hottest noise
@@ -386,22 +378,15 @@ final class LodNativeNoise {
 	// ---- lodnoise.c ----
 
 	static final class Natives {
-		private static final Linker LINKER = Linker.nativeLinker();
-		private static final MethodHandle NEW = fn("mcn_stack_new", false, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-		private static final MethodHandle VOLUME = fn("mcn_stack_volume", false, null, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT,
-			JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_DOUBLE, JAVA_DOUBLE, JAVA_FLOAT, JAVA_INT, JAVA_INT);
-		private static final MethodHandle BLENDED = fn("mcn_blended_volume", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT,
-			JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_DOUBLE, JAVA_DOUBLE, JAVA_DOUBLE, JAVA_DOUBLE, JAVA_INT);
+		private static final MethodHandle NEW = bind("mcn_stack_new", long.class, int.class, int.class, long.class, long.class, long.class);
+		private static final MethodHandle VOLUME = bind("mcn_stack_volume", void.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class,
+			int.class, int.class, int.class, int.class, double.class, double.class, float.class, int.class, int.class);
+		private static final MethodHandle BLENDED = bind("mcn_blended_volume", void.class, long.class, long.class, long.class, long.class, int.class, int.class, int.class,
+			int.class, int.class, int.class, int.class, int.class, int.class, double.class, double.class, double.class, double.class, int.class);
 		// points take well under a microsecond: linked critical (no thread-state transition)
-		private static final MethodHandle POINT = fn("mcn_stack_point", true, JAVA_FLOAT, JAVA_LONG, JAVA_DOUBLE, JAVA_DOUBLE, JAVA_DOUBLE);
-		private static final MethodHandle BLENDED_POINT = fn("mcn_blended_point", true, JAVA_FLOAT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT,
-			JAVA_DOUBLE, JAVA_DOUBLE, JAVA_DOUBLE, JAVA_DOUBLE);
-
-		private static MethodHandle fn(String name, boolean critical, MemoryLayout result, MemoryLayout... args) {
-			FunctionDescriptor d = result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args);
-			var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-			return critical ? LINKER.downcallHandle(symbol, d, Linker.Option.critical(false)) : LINKER.downcallHandle(symbol, d);
-		}
+		private static final MethodHandle POINT = bind("mcn_stack_point", float.class, long.class, double.class, double.class, double.class);
+		private static final MethodHandle BLENDED_POINT = bind("mcn_blended_point", float.class, long.class, long.class, long.class, int.class, int.class, int.class,
+			double.class, double.class, double.class, double.class);
 
 		private static RuntimeException rethrow(Throwable t) {
 			if (t instanceof RuntimeException r) return r;
@@ -411,55 +396,61 @@ final class LodNativeNoise {
 
 		/** lodnoise.c's copy of the stack (kept for the session: a few hundred KB for the overworld's stacks). */
 		static void attach(LodNoiseKernels.Stack s) {
-			try (Arena a = Arena.ofConfined()) {
-				MemorySegment perms = a.allocate(256L * s.n), params = a.allocate(8L * 5 * s.n, 8), amps = a.allocate(4L * s.n, 4);
+			// BufferUtils owns the direct backing storage. Keep all three buffers reachable until C has copied them.
+			var perms = org.lwjgl.BufferUtils.createByteBuffer(Math.multiplyExact(256, s.n));
+			var params = org.lwjgl.BufferUtils.createDoubleBuffer(Math.multiplyExact(5, s.n));
+			var amps = org.lwjgl.BufferUtils.createFloatBuffer(s.n);
+			try {
 				for (int i = 0; i < s.n; i++) {
-					for (int k = 0; k < 256; k++) perms.set(ValueLayout.JAVA_BYTE, 256L * i + k, (byte) s.perm[256 * i + k]);
-					params.setAtIndex(JAVA_DOUBLE, 5L * i, s.ox[i]);
-					params.setAtIndex(JAVA_DOUBLE, 5L * i + 1, s.oy[i]);
-					params.setAtIndex(JAVA_DOUBLE, 5L * i + 2, s.oz[i]);
-					params.setAtIndex(JAVA_DOUBLE, 5L * i + 3, s.fudge[i]);
-					params.setAtIndex(JAVA_DOUBLE, 5L * i + 4, s.freq[i]);
-					amps.setAtIndex(JAVA_FLOAT, i, s.amp[i]);
+					for (int k = 0; k < 256; k++) perms.put(256 * i + k, (byte) s.perm[256 * i + k]);
+					params.put(5 * i, s.ox[i]).put(5 * i + 1, s.oy[i]).put(5 * i + 2, s.oz[i]);
+					params.put(5 * i + 3, s.fudge[i]).put(5 * i + 4, s.freq[i]);
+					amps.put(i, s.amp[i]);
 				}
-				s.handle = (long) NEW.invokeExact(s.n, s.smeared ? 1 : 0, perms.address(), params.address(), amps.address());
+				s.handle = (long) NEW.invokeExact(s.n, s.smeared ? 1 : 0, memAddress(perms), memAddress(params), memAddress(amps));
 			} catch (Throwable t) {
 				throw rethrow(t);
 			}
+			java.lang.ref.Reference.reachabilityFence(perms);
+			java.lang.ref.Reference.reachabilityFence(params);
+			java.lang.ref.Reference.reachabilityFence(amps);
 			if (s.handle == 0) throw new IllegalStateException("mcn_stack_new failed");
 		}
 
 		/** Per thread: the native side writes here, then the values are copied into the buffer's array. */
-		private static final ThreadLocal<MemorySegment[]> OUT = ThreadLocal.withInitial(() -> new MemorySegment[1]);
+		private static final ThreadLocal<java.nio.FloatBuffer> OUT = new ThreadLocal<>();
 
-		private static MemorySegment out(int n) {
-			MemorySegment[] h = OUT.get();
-			if (h[0] == null || h[0].byteSize() < 4L * n) h[0] = Arena.ofAuto().allocate(4L * Math.max(n, 65536), 16);
-			return h[0];
+		private static java.nio.FloatBuffer out(int n) {
+			var buffer = OUT.get();
+			if (buffer == null || buffer.capacity() < n) {
+				buffer = org.lwjgl.BufferUtils.createFloatBuffer(Math.max(n, 65536));
+				OUT.set(buffer);
+			}
+			return buffer;
 		}
 
 		static void stackVolume(LodNoiseKernels.Stack s, float[] dst, DensityVolume v, double xz, double y) {
 			int n = v.size();
-			MemorySegment o = out(n);
+			var o = out(n);
 			try {
-				VOLUME.invokeExact(s.handle, o.address(), v.sizeX(), v.sizeY(), v.sizeZ(), v.minBlockX(), v.minBlockY(), v.minBlockZ(), v.stepBlockX(),
+				VOLUME.invokeExact(s.handle, memAddress(o), v.sizeX(), v.sizeY(), v.sizeZ(), v.minBlockX(), v.minBlockY(), v.minBlockZ(), v.stepBlockX(),
 					v.stepBlockY(), v.stepBlockZ(), xz, y, 1.0F, 1, 1);
 			} catch (Throwable t) {
 				throw rethrow(t);
 			}
-			MemorySegment.copy(o, JAVA_FLOAT, 0, dst, 0, n);
+			o.get(0, dst, 0, n);
 		}
 
 		static void blendedVolume(Blend b, float[] dst, DensityVolume v) {
 			int n = v.size();
-			MemorySegment o = out(n);
+			var o = out(n);
 			try {
-				BLENDED.invokeExact(b.main.handle, b.lo.handle, b.hi.handle, o.address(), v.sizeX(), v.sizeY(), v.sizeZ(), v.minBlockX(), v.minBlockY(),
+				BLENDED.invokeExact(b.main.handle, b.lo.handle, b.hi.handle, memAddress(o), v.sizeX(), v.sizeY(), v.sizeZ(), v.minBlockX(), v.minBlockY(),
 					v.minBlockZ(), v.stepBlockX(), v.stepBlockY(), v.stepBlockZ(), b.mainXz, b.mainY, b.limitXz, b.limitY, 1);
 			} catch (Throwable t) {
 				throw rethrow(t);
 			}
-			MemorySegment.copy(o, JAVA_FLOAT, 0, dst, 0, n);
+			o.get(0, dst, 0, n);
 		}
 
 		static float stackPoint(LodNoiseKernels.Stack s, double x, double y, double z) {

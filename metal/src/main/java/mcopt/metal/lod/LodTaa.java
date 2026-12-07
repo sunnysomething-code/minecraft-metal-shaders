@@ -1,14 +1,11 @@
 package mcopt.metal.lod;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
 import java.lang.invoke.MethodHandle;
-import mcopt.metal.MetalBridge;
 import org.joml.Matrix4f;
 import org.lwjgl.system.MemoryUtil;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * -Dmcopt.lod.taa=ALPHA (e.g. 0.1): the far terrain's own temporal filter, against shimmer (thin far features, a spruce tier's
@@ -26,8 +23,8 @@ final class LodTaa {
 	/** -Dmcopt.lod.taaGrow=G: the clamp box grown by G of its own size (default 0.25). */
 	static final float GROW = Float.parseFloat(System.getProperty("mcopt.lod.taaGrow", "0.25"));
 	private static final int FRAME_BYTES = 96;
-	private static final MethodHandle HISTORY = fn("mcl_seam_taa_history", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
-	private static final MethodHandle SET = fn("mcl_seam_taa_set", null, JAVA_LONG, JAVA_INT);
+	private static final MethodHandle HISTORY = bind("mcl_seam_taa_history", int.class, long.class, long.class, long.class, int.class, int.class);
+	private static final MethodHandle SET = bind("mcl_seam_taa_set", void.class, long.class, int.class);
 
 	private final long ctx;
 	private final long frameBuf = MemoryUtil.nmemCalloc(1, FRAME_BYTES);
@@ -40,11 +37,6 @@ final class LodTaa {
 	LodTaa(long ctx) {
 		this.ctx = ctx;
 		System.out.printf("mcopt-lod: far terrain temporal filter on (alpha %.2f, box growth %.2f)%n", ALPHA, GROW);
-	}
-
-	private static MethodHandle fn(String name, java.lang.foreign.MemoryLayout result, java.lang.foreign.MemoryLayout... args) {
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-		return Linker.nativeLinker().downcallHandle(symbol, result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args));
 	}
 
 	/** Top of the level: the previous frame's far band (rows r0..r1 of last frame) into the history. */

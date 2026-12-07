@@ -15,19 +15,14 @@
  */
 package mcopt.metal.shade.dims;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
 import java.lang.invoke.MethodHandle;
 import java.nio.ByteBuffer;
-import mcopt.metal.MetalBridge;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
-import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * XDR / EDR output (bible E23; native side mcxdr.m, which documents the frame). Decided once, when the game first configures
@@ -38,7 +33,6 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  * mcopt.shade.xdrPeak), so the brightness slider never makes highlights jump. Render thread only.
  */
 public final class ShadeXdr {
-	private static final Linker LINKER = Linker.nativeLinker();
 	private static @Nullable MethodHandle enable, isOn, supported, headroom, frame, pso2, pass2, systemInfo, e5, fullFrame;
 	private static boolean decided, on, confirmed, edrHere = true;
 	private static long layer;
@@ -57,24 +51,18 @@ public final class ShadeXdr {
 	private ShadeXdr() {
 	}
 
-	private static MethodHandle fn(String name, MemoryLayout result, MemoryLayout... args) {
-		FunctionDescriptor d = result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args);
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-		return LINKER.downcallHandle(symbol, d);
-	}
-
 	private static void link() {
 		if (enable != null) return;
-		enable = fn("mc_xdr_enable", null, JAVA_INT);
-		isOn = fn("mc_xdr_on", JAVA_INT);
-		supported = fn("mc_xdr_supported", JAVA_INT);
-		headroom = fn("mc_xdr_headroom", JAVA_FLOAT, JAVA_LONG, JAVA_INT);
-		frame = fn("mc_xdr_frame", null, JAVA_LONG, JAVA_LONG);
-		fullFrame = fn("mc_xdr_full_frame", null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_FLOAT, JAVA_FLOAT);
-		pso2 = fn("mc_xdr_pso2", JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT);
-		pass2 = fn("mc_xdr_pass2", null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG);
-		systemInfo = fn("mc_system_info", null, JAVA_LONG, JAVA_LONG, JAVA_INT);
-		e5 = fn("mc_xdr_e5", null, JAVA_INT);
+		enable = bind("mc_xdr_enable", void.class, int.class);
+		isOn = bind("mc_xdr_on", int.class);
+		supported = bind("mc_xdr_supported", int.class);
+		headroom = bind("mc_xdr_headroom", float.class, long.class, int.class);
+		frame = bind("mc_xdr_frame", void.class, long.class, long.class);
+		fullFrame = bind("mc_xdr_full_frame", void.class, long.class, long.class, long.class, float.class, float.class);
+		pso2 = bind("mc_xdr_pso2", long.class, long.class, long.class, long.class, long.class, int.class, int.class, long.class, int.class);
+		pass2 = bind("mc_xdr_pass2", void.class, long.class, long.class, long.class, long.class, long.class, int.class, long.class, int.class, long.class);
+		systemInfo = bind("mc_system_info", void.class, long.class, long.class, int.class);
+		e5 = bind("mc_xdr_e5", void.class, int.class);
 	}
 
 	/** MetalSurface.configure, before the layer's format is set (every configure; the decision is taken the first time). */

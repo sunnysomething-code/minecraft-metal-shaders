@@ -2,7 +2,7 @@
 	"required": true,
 	"package": "mcopt.metal.shade.shadow.mixin",
 	"plugin": "mcopt.metal.shade.shadow.mixin.ShadowMixinPlugin",
-	"compatibilityLevel": "JAVA_25",
+	"compatibilityLevel": "JAVA_17",
 	"client": ["ShadowLevelRendererMixin", "EntityBlobShadowMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

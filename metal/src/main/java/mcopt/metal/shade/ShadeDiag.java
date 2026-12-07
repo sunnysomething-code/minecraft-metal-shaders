@@ -15,15 +15,14 @@
  */
 package mcopt.metal.shade;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
 import java.lang.invoke.MethodHandle;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /**
  * (1.2.5, Gael 2026-10-18: "se calienta mucho... cada cierto tiempo se pone lento y empiezan a dar tirones", which no bench run
@@ -115,8 +114,7 @@ public final class ShadeDiag {
 		if (!linked) {
 			linked = true;
 			try {
-				var symbol = mcopt.metal.MetalBridge.library().find("mc_thermal_state");
-				if (symbol.isPresent()) thermal = Linker.nativeLinker().downcallHandle(symbol.get(), FunctionDescriptor.of(JAVA_INT));
+				thermal = bind("mc_thermal_state", int.class);
 			} catch (Throwable t) {
 				thermal = null;
 			}

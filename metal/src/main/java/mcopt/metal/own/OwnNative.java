@@ -1,71 +1,60 @@
 package mcopt.metal.own;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
 import java.lang.invoke.MethodHandle;
-import mcopt.metal.MetalBridge;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /** Downcalls into mcown.m. Pointers cross as longs, as everywhere in the backend. */
 final class OwnNative {
-	private static final Linker LINKER = Linker.nativeLinker();
 
-	private static final MethodHandle TL_RESTART = fn("mc_tl_restart", false, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle NEW = fn("mco_new", false, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle BUFFER = fn("mco_buffer", false, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle CONTENTS = fn("mco_contents", true, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle RELEASE = fn("mco_release", false, null, JAVA_LONG);
-	private static final MethodHandle CULL = fn("mco_cull", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle OCC = fn("mco_occ", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle DRAW = fn("mco_draw", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle QUADS_A = fn("mco_quads_a", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle QUADS_B = fn("mco_quads_b", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG);
+	private static final MethodHandle TL_RESTART = bind("mc_tl_restart", int.class, long.class, int.class);
+	private static final MethodHandle NEW = bind("mco_new", long.class, long.class, long.class, int.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle BUFFER = bind("mco_buffer", long.class, long.class, long.class, int.class);
+	private static final MethodHandle CONTENTS = bind("mco_contents", long.class, long.class);
+	private static final MethodHandle RELEASE = bind("mco_release", void.class, long.class);
+	private static final MethodHandle CULL = bind("mco_cull", void.class, long.class, long.class, long.class, int.class, long.class, long.class, long.class, long.class,
+		long.class, int.class, long.class, long.class, long.class, int.class, long.class, int.class);
+	private static final MethodHandle OCC = bind("mco_occ", int.class, long.class, long.class, long.class, int.class, long.class, long.class, long.class, long.class,
+		long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle DRAW = bind("mco_draw", int.class, long.class, long.class, int.class, long.class, int.class, long.class, long.class,
+		long.class, long.class, long.class, long.class, long.class, long.class, long.class, long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle QUADS_A = bind("mco_quads_a", void.class, long.class, long.class, long.class, int.class, long.class, long.class, long.class,
+		long.class, long.class, int.class, long.class, long.class, long.class);
+	private static final MethodHandle QUADS_B = bind("mco_quads_b", int.class, long.class, long.class, long.class, int.class, long.class, long.class, long.class,
+		long.class, long.class, long.class, long.class, long.class, long.class, long.class, long.class);
 
-	private static final MethodHandle SOLID_OCC = fn("mco_solid_occ", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle QSTATS = fn("mco_qstats", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle QUADS_PRE = fn("mco_quads_pre", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle GPUTIME = fn("mco_set_gputime", false, null, JAVA_INT);
-	private static final MethodHandle QREC_VERIFY = fn("mco_qrec_verify", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle HIZ_TILED = fn("mco_set_hiz_tiled", false, null, JAVA_INT);
-	private static final MethodHandle SPLIT = fn("mco_split", false, JAVA_INT, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle FRAG_OCC = fn("mco_frag_occ", false, JAVA_INT, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle FRAG_MASKS = fn("mco_frag_masks", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle LAST_COMPUTE_GROUP = fn("mc_last_compute_group", false, JAVA_INT);
-	private static final MethodHandle FRAG_FACE = fn("mco_frag_face", false, null, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle ORACLE = fn("mco_oracle", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle SET_VCOUNT = fn("mco_set_vcount", false, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle ORACLE_TEST = fn("mco_oracle_test", false, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle FRAG_TIE_RING = fn("mco_frag_tie_ring", false, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle FRAG_CLEAR = fn("mco_frag_clear", false, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle FRAG_TIE_VERIFY = fn("mco_frag_tie_verify", false, null, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle FRAG_UOCC_BUFFERS = fn("mco_frag_uocc_buffers", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle FRAG_A1_EXACT = fn("mco_frag_a1_exact", false, null, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle FRAG_EXACT_MASK = fn("mco_frag_exact_mask", false, null, JAVA_LONG, JAVA_INT, JAVA_INT);
-	private static final MethodHandle FRAG_EXACT_TELEMETRY = fn("mco_frag_exact_telemetry", false, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle FRAG_UOCC = fn("mco_frag_uocc", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle FRAG_CULL = fn("mco_frag_cull", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
+	private static final MethodHandle SOLID_OCC = bind("mco_solid_occ", void.class, long.class, long.class, long.class, int.class, long.class, int.class, int.class, int.class);
+	private static final MethodHandle QSTATS = bind("mco_qstats", int.class, long.class, long.class, long.class, int.class, long.class, long.class, long.class, long.class,
+		long.class, long.class, int.class);
+	private static final MethodHandle QUADS_PRE = bind("mco_quads_pre", void.class, long.class, long.class, long.class, int.class, long.class, long.class, long.class,
+		long.class, long.class, long.class, long.class);
+	private static final MethodHandle GPUTIME = bind("mco_set_gputime", void.class, int.class);
+	private static final MethodHandle QREC_VERIFY = bind("mco_qrec_verify", void.class, long.class, long.class, long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle HIZ_TILED = bind("mco_set_hiz_tiled", void.class, int.class);
+	private static final MethodHandle SPLIT = bind("mco_split", int.class, long.class, long.class);
+	private static final MethodHandle FRAG_OCC = bind("mco_frag_occ", int.class, long.class, long.class);
+	private static final MethodHandle FRAG_MASKS = bind("mco_frag_masks", void.class, long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle LAST_COMPUTE_GROUP = bind("mc_last_compute_group", int.class);
+	private static final MethodHandle FRAG_FACE = bind("mco_frag_face", void.class, long.class, long.class, int.class);
+	private static final MethodHandle ORACLE = bind("mco_oracle", void.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle SET_VCOUNT = bind("mco_set_vcount", void.class, long.class, long.class);
+	private static final MethodHandle ORACLE_TEST = bind("mco_oracle_test", void.class, long.class, long.class);
+	private static final MethodHandle FRAG_TIE_RING = bind("mco_frag_tie_ring", void.class, long.class, long.class);
+	private static final MethodHandle FRAG_CLEAR = bind("mco_frag_clear", void.class, long.class, long.class);
+	private static final MethodHandle FRAG_TIE_VERIFY = bind("mco_frag_tie_verify", void.class, long.class, long.class, int.class);
+	private static final MethodHandle FRAG_UOCC_BUFFERS = bind("mco_frag_uocc_buffers", void.class, long.class, long.class, long.class, long.class, long.class);
+	private static final MethodHandle FRAG_A1_EXACT = bind("mco_frag_a1_exact", void.class, long.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle FRAG_EXACT_MASK = bind("mco_frag_exact_mask", void.class, long.class, int.class, int.class);
+	private static final MethodHandle FRAG_EXACT_TELEMETRY = bind("mco_frag_exact_telemetry", void.class, long.class, long.class);
+	private static final MethodHandle FRAG_UOCC = bind("mco_frag_uocc", int.class, long.class, long.class, long.class, int.class, long.class, int.class, long.class,
+		long.class, long.class, long.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle FRAG_CULL = bind("mco_frag_cull", void.class, long.class, long.class, long.class, int.class, long.class, int.class, long.class,
+		long.class, long.class, long.class, long.class, int.class, int.class, int.class, long.class, long.class, long.class, int.class);
 
 	private OwnNative() {
-	}
-
-	private static MethodHandle fn(String name, boolean critical, MemoryLayout result, MemoryLayout... args) {
-		FunctionDescriptor d = result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args);
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-		return critical ? LINKER.downcallHandle(symbol, d, Linker.Option.critical(false)) : LINKER.downcallHandle(symbol, d);
 	}
 
 	private static RuntimeException rethrow(Throwable t) {
@@ -177,17 +166,17 @@ final class OwnNative {
 	}
 
 	/** The frag variants' classified cull (mcown.m mco_frag_cull). */
-	private static final MethodHandle PRE_COMMIT = fn("mco_pre_commit", false, null, JAVA_LONG);
-	private static final MethodHandle TL_A1SPLIT_REQ = fn("mco_tl_a1split_req", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle TL_A1SPLIT_WRITTEN = fn("mco_tl_a1split_written", false, JAVA_INT, JAVA_LONG);
-	private static final MethodHandle TL_A1SPLIT_TEST = fn("mco_tl_a1split_test", false, null, JAVA_INT);
-	private static final MethodHandle VGROUP_FAIL_TEST = fn("mco_vgroup_fail_test", false, null, JAVA_INT, JAVA_INT);
-	private static final MethodHandle VGROUP_STATS = fn("mco_vgroup_stats", false, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle TL_RESTART_OK = fn("mc_tl_restart_ok", false, JAVA_INT, JAVA_LONG);
-	private static final MethodHandle ANIM_COPY_MIPS = fn("mco_anim_copy_mips", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle ANIM_BLIT_MIPS = fn("mco_anim_blit_mips", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle ANIM_KERNEL_READY = fn("mco_anim_kernel_ready", false, JAVA_INT, JAVA_LONG);
-	private static final MethodHandle ANIM_COPY = fn("mco_anim_copy", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT);
+	private static final MethodHandle PRE_COMMIT = bind("mco_pre_commit", void.class, long.class);
+	private static final MethodHandle TL_A1SPLIT_REQ = bind("mco_tl_a1split_req", int.class, long.class, long.class, int.class, int.class, int.class);
+	private static final MethodHandle TL_A1SPLIT_WRITTEN = bind("mco_tl_a1split_written", int.class, long.class);
+	private static final MethodHandle TL_A1SPLIT_TEST = bind("mco_tl_a1split_test", void.class, int.class);
+	private static final MethodHandle VGROUP_FAIL_TEST = bind("mco_vgroup_fail_test", void.class, int.class, int.class);
+	private static final MethodHandle VGROUP_STATS = bind("mco_vgroup_stats", void.class, long.class, long.class);
+	private static final MethodHandle TL_RESTART_OK = bind("mc_tl_restart_ok", int.class, long.class);
+	private static final MethodHandle ANIM_COPY_MIPS = bind("mco_anim_copy_mips", int.class, long.class, long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle ANIM_BLIT_MIPS = bind("mco_anim_blit_mips", int.class, long.class, long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle ANIM_KERNEL_READY = bind("mco_anim_kernel_ready", int.class, long.class);
+	private static final MethodHandle ANIM_COPY = bind("mco_anim_copy", int.class, long.class, long.class, long.class, long.class, int.class, long.class, int.class, int.class, int.class);
 
 	/** AnimOnePass's copies as blits (mcown.m mco_anim_blit_mips): same rects as animCopyMips, one blit encoder, no ShaderWrite needed. */
 	/** AnimOnePass's preflight: whether the compute copy's kernel is available (mcown.m mco_anim_kernel_ready). */

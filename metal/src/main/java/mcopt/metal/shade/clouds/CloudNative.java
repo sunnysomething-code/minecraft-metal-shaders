@@ -15,38 +15,27 @@
  */
 package mcopt.metal.shade.clouds;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
-import java.lang.invoke.MethodHandle;
-import mcopt.metal.MetalBridge;
+import static mcopt.metal.bindings.MetalLibrary.bind;
 
-import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import java.lang.invoke.MethodHandle;
+
 
 /** Downcalls into native/mcclouds.m (pointers cross as longs). */
 final class CloudNative {
-	private static final Linker LINKER = Linker.nativeLinker();
-	private static final MethodHandle NEW = fn("mc_clouds_new", JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle SIZE = fn("mc_clouds_size", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle RENDER = fn("mc_clouds_render", null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
-	private static final MethodHandle OUTPUTS = fn("mc_clouds_outputs", null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle TIMES = fn("mc_clouds_times", null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle FREE = fn("mc_clouds_free", null, JAVA_LONG);
-	private static final MethodHandle VANILLA = fn("mc_clouds_vanilla", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
-	private static final MethodHandle OVER = fn("mc_clouds_over", null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle WARM = fn("mc_clouds_warm", JAVA_INT, JAVA_LONG, JAVA_LONG);
+	private static final MethodHandle NEW = bind("mc_clouds_new", long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle SIZE = bind("mc_clouds_size", int.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle RENDER = bind("mc_clouds_render", void.class, long.class, long.class, long.class, int.class, int.class);
+	private static final MethodHandle OUTPUTS = bind("mc_clouds_outputs", void.class, long.class, long.class);
+	private static final MethodHandle TIMES = bind("mc_clouds_times", void.class, long.class, long.class);
+	private static final MethodHandle FREE = bind("mc_clouds_free", void.class, long.class);
+	private static final MethodHandle VANILLA = bind("mc_clouds_vanilla", int.class, long.class, long.class, long.class, int.class, int.class);
+	private static final MethodHandle OVER = bind("mc_clouds_over", void.class, long.class, long.class, long.class, long.class, int.class, int.class, int.class);
+	private static final MethodHandle WARM = bind("mc_clouds_warm", int.class, long.class, long.class);
 	// (v12-opt) the specialized march and resolves (clouds.metal CLOUD_FC_*)
-	private static final MethodHandle LEAN = fn("mc_clouds_lean", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_FLOAT);
-	private static final MethodHandle WARM_LEAN = fn("mc_clouds_warm_lean", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_FLOAT);
+	private static final MethodHandle LEAN = bind("mc_clouds_lean", int.class, long.class, long.class, int.class, int.class, float.class);
+	private static final MethodHandle WARM_LEAN = bind("mc_clouds_warm_lean", int.class, long.class, long.class, int.class, int.class, float.class);
 
 	private CloudNative() {
-	}
-
-	private static MethodHandle fn(String name, MemoryLayout ret, MemoryLayout... args) {
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("libmcmetal has no " + name));
-		return LINKER.downcallHandle(symbol, ret == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(ret, args));
 	}
 
 	private static RuntimeException rethrow(Throwable t) {

@@ -1,7 +1,7 @@
 {
 	"required": true,
 	"package": "mcopt.metal.mixin",
-	"compatibilityLevel": "JAVA_25",
+	"compatibilityLevel": "JAVA_17",
 	"client": ["FramerateLimiterMixin", "PreferredGraphicsApiMixin", "AnimFramesResidentMixin", "LightmapDoubleMixin", "AtlasDoubleMixin", "AtlasDoubleAtlasAccess", "AtlasDoubleTextureAccess", "AtlasDoubleSpriteAccess", "AtlasDoubleStateAccess"],
 	"injectors": { "defaultRequire": 1 }
 }

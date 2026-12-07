@@ -1,12 +1,13 @@
 plugins {
-	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
 }
 
 version = '0.3.0-alpha.2'
 
 dependencies {
 	minecraft "com.mojang:minecraft:${minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${loader_version}"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${loader_version}"
 }
 
 processResources {
@@ -14,7 +15,7 @@ processResources {
 	filesMatching('fabric.mod.json') { expand 'version': version }
 }
 
-tasks.withType(JavaCompile).configureEach { it.options.release = 25 }
+tasks.withType(JavaCompile).configureEach { it.options.release = 17 }
 
 // Apache-2.0 asks for LICENSE and NOTICE in every copy.
 jar {

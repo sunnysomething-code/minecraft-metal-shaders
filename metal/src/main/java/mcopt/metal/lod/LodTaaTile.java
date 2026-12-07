@@ -1,10 +1,9 @@
 package mcopt.metal.lod;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
-import mcopt.metal.MetalBridge;
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
@@ -12,8 +11,6 @@ import org.joml.Vector4d;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * -Dmcopt.lod.taaTile=ALPHA (e.g. 0.1), or =empty: the far terrain's temporal filter as a tile function dispatched inside the
@@ -35,8 +32,8 @@ final class LodTaaTile {
 	static final int DEBUG = Integer.getInteger("mcopt.lod.taaTileDebug", 0);
 	static final float GROW = Float.parseFloat(System.getProperty("mcopt.lod.taaGrow", "0.25"));
 	private static final int FRAME_BYTES = 9 * 16;
-	private static final MethodHandle NEW = fn("mcl_seam_new", JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle TILE = fn("mcl_seam_tile", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT);
+	private static final MethodHandle NEW = bind("mcl_seam_new", long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle TILE = bind("mcl_seam_tile", int.class, long.class, long.class, long.class, int.class, long.class, int.class);
 
 	private final long seam;
 	private final long frameBuf = MemoryUtil.nmemCalloc(1, FRAME_BYTES), err = MemoryUtil.nmemCalloc(1, 1024);
@@ -69,11 +66,6 @@ final class LodTaaTile {
 			throw t instanceof RuntimeException r ? r : new IllegalStateException(t);
 		}
 		System.out.printf("mcopt-lod: far terrain tile filter on (%s, box growth %.2f)%n", EMPTY ? "empty dispatch" : "alpha " + ALPHA, GROW);
-	}
-
-	private static MethodHandle fn(String name, java.lang.foreign.MemoryLayout result, java.lang.foreign.MemoryLayout... args) {
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-		return Linker.nativeLinker().downcallHandle(symbol, result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args));
 	}
 
 	private void ray(double nx, double ny, Vector3d out) {

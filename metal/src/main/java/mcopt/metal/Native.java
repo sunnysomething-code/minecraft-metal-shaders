@@ -1,154 +1,114 @@
 package mcopt.metal;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
-import java.lang.foreign.SymbolLookup;
-import java.lang.foreign.Arena;
-import java.lang.invoke.MethodHandle;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import static mcopt.metal.bindings.MetalLibrary.bind;
 
-import static java.lang.foreign.ValueLayout.JAVA_DOUBLE;
-import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import java.lang.invoke.MethodHandle;
+
 
 /**
- * Downcalls into libmcmetal.dylib. Every pointer crosses as a long (arm64 passes both in x registers).
- * Encoder calls are linked "critical": no thread-state transition, so a draw costs a few nanoseconds of glue.
+ * Typed Java 17 calls into libmcmetal.dylib. Metal objects and native addresses cross as longs on ARM64.
  */
 final class Native {
-	private static final Linker LINKER = Linker.nativeLinker();
-	private static final SymbolLookup LIB = SymbolLookup.libraryLookup(extract(), Arena.global());
 
-	private static final MethodHandle CREATE = fn("mc_create", false, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle MAX_BUFFER_LENGTH = fn("mc_max_buffer_length", true, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle RELEASE = fn("mc_release", false, null, JAVA_LONG);
-	private static final MethodHandle BUFFER_NEW = fn("mc_buffer_new", false, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle BUFFER_PRIVATE = fn("mc_buffer_private", false, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle BUFFER_CONTENTS = fn("mc_buffer_contents", true, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle TEXTURE_NEW = fn("mc_texture_new", false, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle TEXTURE_VIEW = fn("mc_texture_view", false, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
-	private static final MethodHandle TEXTURE_BUFFER = fn("mc_texture_buffer", false, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle TEXTURE_BUFFER_ALIGNMENT = fn("mc_texture_buffer_alignment", true, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle SAMPLER_NEW = fn("mc_sampler_new", false, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_FLOAT);
-	private static final MethodHandle LIBRARY_NEW = fn("mc_library_new", false, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle PIPELINE_NEW = fn("mc_pipeline_new", false, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle DEPTH_STATE_NEW = fn("mc_depth_state_new", false, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
-	private static final MethodHandle ENC_NEW = fn("mc_enc_new", false, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle ENC_COMMIT = fn("mc_enc_commit", false, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle CMD_WAIT = fn("mc_cmd_wait", false, null, JAVA_LONG);
-	private static final MethodHandle CMD_DONE = fn("mc_cmd_done", true, JAVA_INT, JAVA_LONG);
-	private static final MethodHandle ENC_EMPTY = fn("mc_enc_empty", true, JAVA_INT, JAVA_LONG);
-	private static final MethodHandle CMD_GPU_END = fn("mc_cmd_gpu_end", false, JAVA_DOUBLE, JAVA_LONG);
-	private static final MethodHandle CMD_GPU_START = fn("mc_cmd_gpu_start", false, JAVA_DOUBLE, JAVA_LONG);
-	private static final MethodHandle HOST_SECONDS = fn("mc_host_seconds", false, JAVA_DOUBLE);
-	private static final MethodHandle CADENCE_PRESENT = fn("mc_cadence_present", false, null, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle CADENCE_HANDLER = fn("mc_cadence_handler", false, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle CADENCE_PRESENTED = fn("mc_cadence_presented", false, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle CMD_GPU_US = fn("mc_cmd_gpu_us", false, JAVA_DOUBLE, JAVA_LONG);
-	private static final MethodHandle DIAG_ENABLE = fn("mc_diag_enable", false, null, JAVA_DOUBLE);
-	private static final MethodHandle GPUCOUNT_ENABLE = fn("mc_gpucount_enable", false, null, JAVA_LONG, JAVA_INT, JAVA_INT);  // -Dmcopt.metal.gpuCount (mcmetal.m, GPU counting)
-	private static final MethodHandle GPUCOUNT_LABEL = fn("mc_gpucount_label", false, null, JAVA_LONG);
-	private static final MethodHandle CPU_FLAGS = fn("mc_cpu_flags", false, null, JAVA_INT);
-	private static final MethodHandle POOL_ADD = fn("mc_pool_add", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle POOL_TAKE = fn("mc_pool_take", false, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle BUFFER_LENGTH = fn("mc_buffer_length", true, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle PROFILE_BEGIN = fn("mc_profile_begin", false, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle RP_LOG = fn("mc_set_rp_log", false, null, JAVA_INT);
-	private static final MethodHandle PROFILE_END = fn("mc_profile_end", false, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle PROFILE_READ = fn("mc_profile_read", false, null, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG);
-	private static final MethodHandle PROFILE_READ_ABS = fn("mc_profile_read_abs", false, null, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG);
-	private static final MethodHandle PROFILE_COUNT = fn("mc_profile_count", true, JAVA_INT, JAVA_LONG);
-	private static final MethodHandle DEVICE_ALLOCATED = fn("mc_device_allocated", false, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle PASS_TEST = fn("mc_pass_test", false, null, JAVA_LONG, JAVA_INT, JAVA_INT);
-	private static final MethodHandle TEXTURE_RESIDENT = fn("mc_texture_resident", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle ENC_COUNTERS = fn("mc_enc_counters", true, null, JAVA_LONG);
-	private static final MethodHandle PROFILE_LABELS = fn("mc_profile_labels", false, null, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
-	private static final MethodHandle BLIT_BUFFER = fn("mc_blit_buffer", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle BLIT_FILL = fn("mc_blit_fill", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle BLIT_BUFFER_TO_TEXTURE = fn("mc_blit_buffer_to_texture", false, null,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle BLIT_TEXTURE_TO_BUFFER = fn("mc_blit_texture_to_buffer", false, null,
-		JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle BLIT_TEXTURE_TO_TEXTURE = fn("mc_blit_texture_to_texture", false, null,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle RENDER_BEGIN = fn("mc_render_begin", false, JAVA_INT,
-		JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_FLOAT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle DISCARD = fn("mc_discard", true, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle R_PIPELINE = fn("mc_r_pipeline", true, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_FLOAT, JAVA_FLOAT, JAVA_INT);
-	private static final MethodHandle R_BUFFER = fn("mc_r_buffer", true, null, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle R_VERTEX_BUFFER = fn("mc_r_vertex_buffer", true, null, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle R_BYTES = fn("mc_r_bytes", true, null, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle R_TEXTURE = fn("mc_r_texture", true, null, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle R_SCISSOR = fn("mc_r_scissor", true, null, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle R_INDEX = fn("mc_r_index", true, null, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle R_USE = fn("mc_r_use", true, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle GPU_ADDRESS = fn("mc_buffer_gpu_address", true, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle PRE_BLIT_BUFFER = fn("mc_pre_blit_buffer", true, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle PRE_FILL = fn("mc_pre_fill", true, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle RENDER_RESUME = fn("mc_render_resume", false, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle R_DRAW = fn("mc_r_draw", true, null, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle R_DRAW_INDEXED = fn("mc_r_draw_indexed", true, null, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle R_MULTI_DRAW_INDEXED = fn("mc_r_multi_draw_indexed", true, null, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle R_MULTI_DRAW_INDEXED_SEPARATE = fn("mc_r_multi_draw_indexed_separate", true, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle R_MULTI_DRAW = fn("mc_r_multi_draw", true, null, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle R_MULTI_DRAW_SEPARATE = fn("mc_r_multi_draw_separate", true, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle R_DRAW_INDEXED_INDIRECT = fn("mc_r_draw_indexed_indirect", true, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle R_DRAW_INDIRECT = fn("mc_r_draw_indirect", true, null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle R_DEBUG_PUSH = fn("mc_r_debug_push", false, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle R_DEBUG_POP = fn("mc_r_debug_pop", true, null, JAVA_LONG);
-	private static final MethodHandle R_LABEL = fn("mc_r_label", false, null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle CLEAR_RECT = fn("mc_clear_rect", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG,
-		JAVA_FLOAT, JAVA_FLOAT, JAVA_FLOAT, JAVA_FLOAT, JAVA_FLOAT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle LAYER_CONFIGURE = fn("mc_layer_configure", false, null, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle LAYER_NEXT = fn("mc_layer_next", false, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle LAYER_REFRESH_HZ = fn("mc_layer_refresh_hz", false, JAVA_INT, JAVA_LONG);
-	private static final MethodHandle PRESENT = fn("mc_present", false, null, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle PRESENT_QUEUED = fn("mc_present_queued", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle PRESENT_SKIPPED = fn("mc_present_skipped", false, JAVA_LONG);
-	private static final MethodHandle PRESENT_QUEUED_ACQUIRE = fn("mc_present_queued_acquire", false, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle PRESENT_DROPPED = fn("mc_present_dropped", false, JAVA_LONG);
-	private static final MethodHandle PRESENT_FRESH_ACQUIRE = fn("mc_present_fresh_acquire", false, null, JAVA_INT);
-	private static final MethodHandle PACE_ADAPT = fn("mc_pace_adapt", false, null, JAVA_INT);
-	private static final MethodHandle PACE_FOLLOW = fn("mc_pace_follow", false, null, JAVA_INT);
-	private static final MethodHandle PACE_MIN_RATIO = fn("mc_pace_min_ratio", false, null, JAVA_DOUBLE);
-	private static final MethodHandle PACE_DISPLAY = fn("mc_pace_display", false, JAVA_INT);
-	private static final MethodHandle MATH_MODE = fn("mc_math_mode", false, null, JAVA_INT);
-	private static final MethodHandle PACE_EXTRA_MS = fn("mc_pace_extra_ms", false, JAVA_DOUBLE);
-	private static final MethodHandle PACE = fn("mc_pace", false, JAVA_INT, JAVA_DOUBLE);
-	private static final MethodHandle SLEEP_PRECISE = fn("mc_sleep_precise", false, null, JAVA_LONG);
+	private static final MethodHandle CREATE = bind("mc_create", long.class, long.class, int.class, long.class, int.class);
+	private static final MethodHandle MAX_BUFFER_LENGTH = bind("mc_max_buffer_length", long.class, long.class);
+	private static final MethodHandle RELEASE = bind("mc_release", void.class, long.class);
+	private static final MethodHandle BUFFER_NEW = bind("mc_buffer_new", long.class, long.class, long.class);
+	private static final MethodHandle BUFFER_PRIVATE = bind("mc_buffer_private", long.class, long.class, long.class, long.class);
+	private static final MethodHandle BUFFER_CONTENTS = bind("mc_buffer_contents", long.class, long.class);
+	private static final MethodHandle TEXTURE_NEW = bind("mc_texture_new", long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle TEXTURE_VIEW = bind("mc_texture_view", long.class, long.class, int.class, int.class);
+	private static final MethodHandle TEXTURE_BUFFER = bind("mc_texture_buffer", long.class, long.class, long.class, int.class, long.class, long.class, int.class);
+	private static final MethodHandle TEXTURE_BUFFER_ALIGNMENT = bind("mc_texture_buffer_alignment", long.class, long.class, int.class);
+	private static final MethodHandle SAMPLER_NEW = bind("mc_sampler_new", long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class, float.class);
+	private static final MethodHandle LIBRARY_NEW = bind("mc_library_new", long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle PIPELINE_NEW = bind("mc_pipeline_new", long.class, long.class, long.class, long.class, long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle DEPTH_STATE_NEW = bind("mc_depth_state_new", long.class, long.class, int.class, int.class);
+	private static final MethodHandle ENC_NEW = bind("mc_enc_new", long.class, long.class);
+	private static final MethodHandle ENC_COMMIT = bind("mc_enc_commit", long.class, long.class);
+	private static final MethodHandle CMD_WAIT = bind("mc_cmd_wait", void.class, long.class);
+	private static final MethodHandle CMD_DONE = bind("mc_cmd_done", int.class, long.class);
+	private static final MethodHandle ENC_EMPTY = bind("mc_enc_empty", int.class, long.class);
+	private static final MethodHandle CMD_GPU_END = bind("mc_cmd_gpu_end", double.class, long.class);
+	private static final MethodHandle CMD_GPU_START = bind("mc_cmd_gpu_start", double.class, long.class);
+	private static final MethodHandle HOST_SECONDS = bind("mc_host_seconds", double.class);
+	private static final MethodHandle CADENCE_PRESENT = bind("mc_cadence_present", void.class, long.class, int.class);
+	private static final MethodHandle CADENCE_HANDLER = bind("mc_cadence_handler", long.class, int.class);
+	private static final MethodHandle CADENCE_PRESENTED = bind("mc_cadence_presented", long.class, int.class);
+	private static final MethodHandle CMD_GPU_US = bind("mc_cmd_gpu_us", double.class, long.class);
+	private static final MethodHandle DIAG_ENABLE = bind("mc_diag_enable", void.class, double.class);
+	private static final MethodHandle GPUCOUNT_ENABLE = bind("mc_gpucount_enable", void.class, long.class, int.class, int.class);  // -Dmcopt.metal.gpuCount (mcmetal.m, GPU counting)
+	private static final MethodHandle GPUCOUNT_LABEL = bind("mc_gpucount_label", void.class, long.class);
+	private static final MethodHandle CPU_FLAGS = bind("mc_cpu_flags", void.class, int.class);
+	private static final MethodHandle POOL_ADD = bind("mc_pool_add", int.class, long.class, long.class, int.class);
+	private static final MethodHandle POOL_TAKE = bind("mc_pool_take", long.class, long.class, long.class);
+	private static final MethodHandle BUFFER_LENGTH = bind("mc_buffer_length", long.class, long.class);
+	private static final MethodHandle PROFILE_BEGIN = bind("mc_profile_begin", int.class, long.class, int.class);
+	private static final MethodHandle RP_LOG = bind("mc_set_rp_log", void.class, int.class);
+	private static final MethodHandle PROFILE_END = bind("mc_profile_end", long.class, long.class, long.class);
+	private static final MethodHandle PROFILE_READ = bind("mc_profile_read", void.class, long.class, long.class, int.class, long.class);
+	private static final MethodHandle PROFILE_READ_ABS = bind("mc_profile_read_abs", void.class, long.class, long.class, int.class, long.class);
+	private static final MethodHandle PROFILE_COUNT = bind("mc_profile_count", int.class, long.class);
+	private static final MethodHandle DEVICE_ALLOCATED = bind("mc_device_allocated", long.class, long.class);
+	private static final MethodHandle PASS_TEST = bind("mc_pass_test", void.class, long.class, int.class, int.class);
+	private static final MethodHandle TEXTURE_RESIDENT = bind("mc_texture_resident", int.class, long.class, long.class, int.class);
+	private static final MethodHandle ENC_COUNTERS = bind("mc_enc_counters", void.class, long.class);
+	private static final MethodHandle PROFILE_LABELS = bind("mc_profile_labels", void.class, long.class, long.class, int.class, int.class);
+	private static final MethodHandle BLIT_BUFFER = bind("mc_blit_buffer", void.class, long.class, long.class, long.class, long.class, long.class, long.class);
+	private static final MethodHandle BLIT_FILL = bind("mc_blit_fill", void.class, long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle BLIT_BUFFER_TO_TEXTURE = bind("mc_blit_buffer_to_texture", void.class,
+		long.class, long.class, long.class, int.class, int.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle BLIT_TEXTURE_TO_BUFFER = bind("mc_blit_texture_to_buffer", void.class,
+		long.class, long.class, int.class, int.class, int.class, int.class, int.class, long.class, long.class, int.class);
+	private static final MethodHandle BLIT_TEXTURE_TO_TEXTURE = bind("mc_blit_texture_to_texture", void.class,
+		long.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle RENDER_BEGIN = bind("mc_render_begin", int.class,
+		long.class, int.class, long.class, long.class, long.class, int.class, float.class, int.class, int.class);
+	private static final MethodHandle DISCARD = bind("mc_discard", void.class, long.class, long.class);
+	private static final MethodHandle R_PIPELINE = bind("mc_r_pipeline", void.class, long.class, long.class, long.class, int.class, int.class, float.class, float.class, int.class);
+	private static final MethodHandle R_BUFFER = bind("mc_r_buffer", void.class, long.class, int.class, long.class, long.class);
+	private static final MethodHandle R_VERTEX_BUFFER = bind("mc_r_vertex_buffer", void.class, long.class, int.class, long.class, long.class);
+	private static final MethodHandle R_BYTES = bind("mc_r_bytes", void.class, long.class, int.class, long.class, int.class);
+	private static final MethodHandle R_TEXTURE = bind("mc_r_texture", void.class, long.class, int.class, long.class, long.class);
+	private static final MethodHandle R_SCISSOR = bind("mc_r_scissor", void.class, long.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle R_INDEX = bind("mc_r_index", void.class, long.class, long.class, int.class);
+	private static final MethodHandle R_USE = bind("mc_r_use", void.class, long.class, long.class);
+	private static final MethodHandle GPU_ADDRESS = bind("mc_buffer_gpu_address", long.class, long.class);
+	private static final MethodHandle PRE_BLIT_BUFFER = bind("mc_pre_blit_buffer", void.class, long.class, long.class, long.class, long.class, long.class, long.class);
+	private static final MethodHandle PRE_FILL = bind("mc_pre_fill", void.class, long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle RENDER_RESUME = bind("mc_render_resume", void.class, long.class, long.class);
+	private static final MethodHandle R_DRAW = bind("mc_r_draw", void.class, long.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle R_DRAW_INDEXED = bind("mc_r_draw_indexed", void.class, long.class, int.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle R_MULTI_DRAW_INDEXED = bind("mc_r_multi_draw_indexed", void.class, long.class, long.class, int.class, int.class, int.class);
+	private static final MethodHandle R_MULTI_DRAW_INDEXED_SEPARATE = bind("mc_r_multi_draw_indexed_separate", void.class, long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle R_MULTI_DRAW = bind("mc_r_multi_draw", void.class, long.class, long.class, int.class, int.class, int.class);
+	private static final MethodHandle R_MULTI_DRAW_SEPARATE = bind("mc_r_multi_draw_separate", void.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle R_DRAW_INDEXED_INDIRECT = bind("mc_r_draw_indexed_indirect", void.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle R_DRAW_INDIRECT = bind("mc_r_draw_indirect", void.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle R_DEBUG_PUSH = bind("mc_r_debug_push", void.class, long.class, long.class);
+	private static final MethodHandle R_DEBUG_POP = bind("mc_r_debug_pop", void.class, long.class);
+	private static final MethodHandle R_LABEL = bind("mc_r_label", void.class, long.class, long.class);
+	private static final MethodHandle CLEAR_RECT = bind("mc_clear_rect", void.class, long.class, long.class, long.class,
+		float.class, float.class, float.class, float.class, float.class, int.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle LAYER_CONFIGURE = bind("mc_layer_configure", void.class, long.class, long.class, int.class, int.class, int.class);
+	private static final MethodHandle LAYER_NEXT = bind("mc_layer_next", long.class, long.class);
+	private static final MethodHandle LAYER_REFRESH_HZ = bind("mc_layer_refresh_hz", int.class, long.class);
+	private static final MethodHandle PRESENT = bind("mc_present", void.class, long.class, long.class, long.class);
+	private static final MethodHandle PRESENT_QUEUED = bind("mc_present_queued", int.class, long.class, long.class, long.class);
+	private static final MethodHandle PRESENT_SKIPPED = bind("mc_present_skipped", long.class);
+	private static final MethodHandle PRESENT_QUEUED_ACQUIRE = bind("mc_present_queued_acquire", int.class, long.class, long.class, long.class, long.class);
+	private static final MethodHandle PRESENT_DROPPED = bind("mc_present_dropped", long.class);
+	private static final MethodHandle PRESENT_FRESH_ACQUIRE = bind("mc_present_fresh_acquire", void.class, int.class);
+	private static final MethodHandle PACE_ADAPT = bind("mc_pace_adapt", void.class, int.class);
+	private static final MethodHandle PACE_FOLLOW = bind("mc_pace_follow", void.class, int.class);
+	private static final MethodHandle PACE_MIN_RATIO = bind("mc_pace_min_ratio", void.class, double.class);
+	private static final MethodHandle PACE_DISPLAY = bind("mc_pace_display", int.class);
+	private static final MethodHandle MATH_MODE = bind("mc_math_mode", void.class, int.class);
+	private static final MethodHandle PACE_EXTRA_MS = bind("mc_pace_extra_ms", double.class);
+	private static final MethodHandle PACE = bind("mc_pace", int.class, double.class);
+	private static final MethodHandle SLEEP_PRECISE = bind("mc_sleep_precise", void.class, long.class);
 
 	private Native() {
-	}
-
-	/** The loaded libmcmetal, for MetalBridge: the shaderpack runtime binds its own functions (mcpack.m) from the same image. */
-	static SymbolLookup lookup() {
-		return LIB;
-	}
-
-	private static Path extract() {
-		try (InputStream in = Native.class.getResourceAsStream("/natives/libmcmetal.dylib")) {
-			Path dir = Files.createTempDirectory("mcmetal");
-			Path lib = dir.resolve("libmcmetal.dylib");
-			Files.copy(in, lib, StandardCopyOption.REPLACE_EXISTING);
-			// (deleteOnExit runs in reverse order: the folder first would still hold the library and stay; 1.2.7, audit F1)
-			dir.toFile().deleteOnExit();
-			lib.toFile().deleteOnExit();
-			return lib;
-		} catch (IOException e) {
-			throw new IllegalStateException("can't extract libmcmetal.dylib", e);
-		}
-	}
-
-	private static MethodHandle fn(String name, boolean critical, MemoryLayout result, MemoryLayout... args) {
-		FunctionDescriptor d = result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args);
-		var symbol = LIB.find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-		return critical ? LINKER.downcallHandle(symbol, d, Linker.Option.critical(false)) : LINKER.downcallHandle(symbol, d);
 	}
 
 	// The wrappers below exist only to turn invokeExact's Throwable into unchecked exceptions.
@@ -181,10 +141,10 @@ final class Native {
 	static double cmdGpuMicros(long cmd) { try { return (double) CMD_GPU_US.invokeExact(cmd); } catch (Throwable t) { throw rethrow(t); } }
 	static void diagEnable(double thresholdMs) { try { DIAG_ENABLE.invokeExact(thresholdMs); } catch (Throwable t) { throw rethrow(t); } }
 	static void gpuCountEnable(String path, int every, boolean groups) {
-		try (Arena a = Arena.ofConfined()) { GPUCOUNT_ENABLE.invokeExact(a.allocateFrom(path).address(), every, groups ? 1 : 0); } catch (Throwable t) { throw rethrow(t); }
+		try (var stack = org.lwjgl.system.MemoryStack.stackPush()) { GPUCOUNT_ENABLE.invokeExact(org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8(path)), every, groups ? 1 : 0); } catch (Throwable t) { throw rethrow(t); }
 	}
 	static void gpuCountLabel(String name) {
-		try (Arena a = Arena.ofConfined()) { GPUCOUNT_LABEL.invokeExact(a.allocateFrom(name).address()); } catch (Throwable t) { throw rethrow(t); }
+		try (var stack = org.lwjgl.system.MemoryStack.stackPush()) { GPUCOUNT_LABEL.invokeExact(org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8(name))); } catch (Throwable t) { throw rethrow(t); }
 	}
 	static void cpuFlags(int flags) { try { CPU_FLAGS.invokeExact(flags); } catch (Throwable t) { throw rethrow(t); } }
 	static boolean poolAdd(long ctx, long size, int delayMs) { try { return (int) POOL_ADD.invokeExact(ctx, size, delayMs) != 0; } catch (Throwable t) { throw rethrow(t); } }

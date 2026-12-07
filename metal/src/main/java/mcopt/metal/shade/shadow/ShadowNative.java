@@ -1,62 +1,51 @@
 // Copyright 2026 mcopt-shade contributors. Licensed under the Apache License, Version 2.0 (LICENSE).
 package mcopt.metal.shade.shadow;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
 import java.lang.invoke.MethodHandle;
-import mcopt.metal.MetalBridge;
 
-import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
-/** Downcalls into mcshadow.m (in libmcmetal, found through MetalBridge.library()). Pointers cross as longs. */
+/** Downcalls into mcshadow.m (in libmcmetal). Pointers cross as longs. */
 final class ShadowNative {
-	private static final Linker LINKER = Linker.nativeLinker();
 
-	private static final MethodHandle NEW = fn("mc_shadow_new", JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle FREE = fn("mc_shadow_free", null, JAVA_LONG);
-	private static final MethodHandle TEXTURE = fn("mc_shadow_texture", JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle COMPARE_SAMPLER = fn("mc_shadow_compare_sampler", JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle RENDER = fn("mc_shadow_render", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_FLOAT, JAVA_FLOAT);
-	private static final MethodHandle ENT_RECORD = fn("mc_shadow_entity_record", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG,
-		JAVA_FLOAT);
-	private static final MethodHandle ENT_INIT = fn("mc_shadow_entity_init", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle ENT_COMMIT = fn("mc_shadow_entity_commit", null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle ENT_RESET = fn("mc_shadow_entity_reset", null, JAVA_LONG);
-	private static final MethodHandle ENT_SHIFT = fn("mc_shadow_entity_shift", null, JAVA_LONG, JAVA_FLOAT, JAVA_FLOAT, JAVA_FLOAT, JAVA_INT);
-	private static final MethodHandle ENT_COUNT = fn("mc_shadow_entity_count", JAVA_INT, JAVA_LONG);
-	private static final MethodHandle BIND = fn("mc_shadow_bind", null, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
-	private static final MethodHandle TINT_INIT = fn("mc_shadow_tint_init", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle TINT_TEXTURE = fn("mc_shadow_tint_texture", JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle TINT_RENDER = fn("mc_shadow_tint_render", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT);
+	private static final MethodHandle NEW = bind("mc_shadow_new", long.class, long.class, long.class, int.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle FREE = bind("mc_shadow_free", void.class, long.class);
+	private static final MethodHandle TEXTURE = bind("mc_shadow_texture", long.class, long.class);
+	private static final MethodHandle COMPARE_SAMPLER = bind("mc_shadow_compare_sampler", long.class, long.class);
+	private static final MethodHandle RENDER = bind("mc_shadow_render", int.class, long.class, long.class, int.class, long.class, int.class, long.class, long.class,
+		long.class, long.class, long.class, int.class, long.class, float.class, float.class);
+	private static final MethodHandle ENT_RECORD = bind("mc_shadow_entity_record", int.class, long.class, long.class, long.class, int.class, int.class, int.class, long.class,
+		float.class);
+	private static final MethodHandle ENT_INIT = bind("mc_shadow_entity_init", int.class, long.class, long.class, int.class);
+	private static final MethodHandle ENT_COMMIT = bind("mc_shadow_entity_commit", void.class, long.class, long.class);
+	private static final MethodHandle ENT_RESET = bind("mc_shadow_entity_reset", void.class, long.class);
+	private static final MethodHandle ENT_SHIFT = bind("mc_shadow_entity_shift", void.class, long.class, float.class, float.class, float.class, int.class);
+	private static final MethodHandle ENT_COUNT = bind("mc_shadow_entity_count", int.class, long.class);
+	private static final MethodHandle BIND = bind("mc_shadow_bind", void.class, long.class, long.class, int.class, int.class);
+	private static final MethodHandle TINT_INIT = bind("mc_shadow_tint_init", int.class, long.class, int.class, long.class, int.class);
+	private static final MethodHandle TINT_TEXTURE = bind("mc_shadow_tint_texture", long.class, long.class);
+	private static final MethodHandle TINT_RENDER = bind("mc_shadow_tint_render", int.class, long.class, long.class, long.class, int.class, long.class, long.class,
+		long.class, long.class, long.class, int.class, long.class, long.class, int.class);
 	// M3.3: far cascade spread (second map, swap), the shadow passes' GPU timers, the lite tint map
-	private static final MethodHandle RENDER_EX = fn("mc_shadow_render_ex", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_FLOAT, JAVA_FLOAT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG);
+	private static final MethodHandle RENDER_EX = bind("mc_shadow_render_ex", int.class, long.class, long.class, int.class, long.class, int.class, long.class, long.class,
+		long.class, long.class, long.class, int.class, long.class, float.class, float.class, int.class, int.class, int.class, long.class);
 	// v12: mcopt's own terrain as casters (mc_shadow_own_init with own's library; the per-cascade draw goes with renderEx)
-	private static final MethodHandle OWN_INIT = fn("mc_shadow_own_init", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle OWN_LIBRARY = fn("mco_library", JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle SPREAD_INIT = fn("mc_shadow_spread_init", JAVA_INT, JAVA_LONG);
-	private static final MethodHandle SWAP = fn("mc_shadow_swap", null, JAVA_LONG);
-	private static final MethodHandle TIMES_FRAME = fn("mc_shadow_times_frame", JAVA_INT, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle TIMES = fn("mc_shadow_times", null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle TINT_LITE_INIT = fn("mc_shadow_tint_lite_init", JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle TINT_RENDER_EX = fn("mc_shadow_tint_render_ex", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG);
+	private static final MethodHandle OWN_INIT = bind("mc_shadow_own_init", int.class, long.class, long.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle OWN_LIBRARY = bind("mco_library", long.class, long.class);
+	private static final MethodHandle SPREAD_INIT = bind("mc_shadow_spread_init", int.class, long.class);
+	private static final MethodHandle SWAP = bind("mc_shadow_swap", void.class, long.class);
+	private static final MethodHandle TIMES_FRAME = bind("mc_shadow_times_frame", int.class, long.class, long.class);
+	private static final MethodHandle TIMES = bind("mc_shadow_times", void.class, long.class, long.class);
+	private static final MethodHandle TINT_LITE_INIT = bind("mc_shadow_tint_lite_init", long.class, long.class, int.class);
+	private static final MethodHandle TINT_RENDER_EX = bind("mc_shadow_tint_render_ex", int.class, long.class, long.class, long.class, int.class, long.class, long.class,
+		long.class, long.class, long.class, int.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, long.class);
 	// v12: own terrain's translucent units as coloured-shadow casters (the draw goes with tintRenderEx), the rectangles it leaves
-	private static final MethodHandle OWN_TINT_INIT = fn("mc_shadow_own_tint_init", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle OWN_TINT_RECT = fn("mc_shadow_own_tint_rect", null, JAVA_LONG, JAVA_INT, JAVA_LONG);
-	private static final MethodHandle DEBUG = fn("mc_shadow_debug", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT);
+	private static final MethodHandle OWN_TINT_INIT = bind("mc_shadow_own_tint_init", int.class, long.class, long.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle OWN_TINT_RECT = bind("mc_shadow_own_tint_rect", void.class, long.class, int.class, long.class);
+	private static final MethodHandle DEBUG = bind("mc_shadow_debug", int.class, long.class, long.class, long.class, int.class, int.class, int.class, int.class, long.class, int.class);
 
 	private ShadowNative() {
-	}
-
-	private static MethodHandle fn(String name, MemoryLayout ret, MemoryLayout... args) {
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("libmcmetal has no " + name));
-		return LINKER.downcallHandle(symbol, ret == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(ret, args));
 	}
 
 	/** v12: own's shadow pipelines from its library (mco_library(own)); 0 = ready. */

@@ -1,9 +1,8 @@
 package mcopt.metal.own;
 
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
 import com.mojang.renderpearl.api.textures.GpuSampler;
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
 import java.lang.invoke.MethodHandle;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -14,8 +13,6 @@ import mcopt.metal.MetalBridge;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * The own renderer's side of the frame capture (mcopt.metal.FrameCapture, -Dmcopt.own.capture; off by default: every hook in
@@ -33,17 +30,11 @@ final class OwnCapture {
 	private static int segment;
 	private static long lastSerialFull = -1;
 
-	private static final Linker LINKER = Linker.nativeLinker();
-	private static final MethodHandle ENC_STATE = ON ? fn("mcc_enc_state", null, JAVA_LONG, JAVA_LONG) : null;
-	private static final MethodHandle BYTES = ON ? fn("mcc_bytes", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG) : null;
-	private static final MethodHandle SPLIT_COPY = ON ? fn("mcc_split_copy", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG) : null;
+	private static final MethodHandle ENC_STATE = ON ? bind("mcc_enc_state", void.class, long.class, long.class) : null;
+	private static final MethodHandle BYTES = ON ? bind("mcc_bytes", int.class, long.class, long.class, int.class, long.class) : null;
+	private static final MethodHandle SPLIT_COPY = ON ? bind("mcc_split_copy", int.class, long.class, int.class, long.class, long.class) : null;
 
 	private OwnCapture() {
-	}
-
-	private static MethodHandle fn(String name, MemoryLayout result, MemoryLayout... args) {
-		FunctionDescriptor d = result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args);
-		return LINKER.downcallHandle(MetalBridge.library().find(name).orElseThrow(), d);
 	}
 
 	private static RuntimeException rethrow(Throwable t) {

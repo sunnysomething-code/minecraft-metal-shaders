@@ -1116,26 +1116,22 @@ public final class OwnTerrain {
 	/** The queued events (publish, clear, release, resort), in order. Render thread. */
 	private void processEvents() {
 		for (Object e; (e = this.events.poll()) != null; ) {
-			switch (e) {
-				case Publish p -> {
-					if (mcopt.metal.FrameLog.ON) mcopt.metal.FrameLog.event(mcopt.metal.FrameLog.PUBLISH);
-					this.publish(p);
-				}
-				case Clear c -> {
-					if (mcopt.metal.FrameLog.ON) mcopt.metal.FrameLog.event(mcopt.metal.FrameLog.CLEAR);
-					this.setSlot(c.slot, null, 0, 0, 0, 0);
-					this.compiled[c.slot] = 0;
-					this.seamSerial++;
-				}
-				case Release r -> {
-					if (mcopt.metal.FrameLog.ON) mcopt.metal.FrameLog.event(mcopt.metal.FrameLog.RELEASE);
-					this.release(r.mesh);
-				}
-				case Resort r -> {
-					if (mcopt.metal.FrameLog.ON) mcopt.metal.FrameLog.event(mcopt.metal.FrameLog.RESORT);
-					this.resort(r);
-				}
-				default -> throw new IllegalStateException();
+			if (e instanceof Publish p) {
+				if (mcopt.metal.FrameLog.ON) mcopt.metal.FrameLog.event(mcopt.metal.FrameLog.PUBLISH);
+				this.publish(p);
+			} else if (e instanceof Clear c) {
+				if (mcopt.metal.FrameLog.ON) mcopt.metal.FrameLog.event(mcopt.metal.FrameLog.CLEAR);
+				this.setSlot(c.slot, null, 0, 0, 0, 0);
+				this.compiled[c.slot] = 0;
+				this.seamSerial++;
+			} else if (e instanceof Release r) {
+				if (mcopt.metal.FrameLog.ON) mcopt.metal.FrameLog.event(mcopt.metal.FrameLog.RELEASE);
+				this.release(r.mesh);
+			} else if (e instanceof Resort r) {
+				if (mcopt.metal.FrameLog.ON) mcopt.metal.FrameLog.event(mcopt.metal.FrameLog.RESORT);
+				this.resort(r);
+			} else {
+				throw new IllegalStateException("Unknown terrain event " + e);
 			}
 		}
 	}

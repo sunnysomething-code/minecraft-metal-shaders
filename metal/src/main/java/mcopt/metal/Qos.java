@@ -1,13 +1,11 @@
 package mcopt.metal;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.invoke.MethodHandle;
+import mcopt.metal.bindings.MetalCalls;
+
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /**
  * Thread QoS roles, on by default (measured on the test Macs): the render thread user-interactive and the integrated
@@ -18,7 +16,6 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
  */
 public final class Qos {
 	private static final Map<String, Integer> LEVELS = new HashMap<>();
-	private static MethodHandle setSelf;
 
 	/**
 	 * -Dmcopt.qos=on|off: the measured default set, render user-interactive and server user-initiated (measured:
@@ -69,14 +66,7 @@ public final class Qos {
 		Integer cls = LEVELS.get(role);
 		if (cls == null) return;
 		try {
-			synchronized (Qos.class) {
-				if (setSelf == null) {
-					Linker linker = Linker.nativeLinker();
-					setSelf = linker.downcallHandle(linker.defaultLookup().find("pthread_set_qos_class_self_np").orElseThrow(),
-						FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT));
-				}
-			}
-			int rc = (int) setSelf.invokeExact((int) cls, 0);
+			int rc = MetalCalls.mc_compile_thread_qos(cls);
 			if (rc != 0 || Boolean.getBoolean("mcopt.qos.log")) System.out.println("mcopt: QoS 0x" + Integer.toHexString(cls) + " for " + role + " (" + Thread.currentThread().getName() + "): " + rc);
 		} catch (Throwable t) {
 			System.err.println("mcopt: QoS for " + role + ": " + t);

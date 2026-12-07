@@ -15,42 +15,32 @@
  */
 package mcopt.metal.shade.light;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
-import java.lang.invoke.MethodHandle;
-import mcopt.metal.MetalBridge;
+import static mcopt.metal.bindings.MetalLibrary.bind;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import java.lang.invoke.MethodHandle;
+
 
 /** Downcalls into native/mcdynlight.m (pointers cross as longs). */
 final class DynLightNative {
-	private static final Linker LINKER = Linker.nativeLinker();
-	private static final MethodHandle NEW = fn("mc_dl_new", JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle IRR = fn("mc_dl_irr", null, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
-	private static final MethodHandle CONTENTS = fn("mc_dl_contents", JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle SLOT = fn("mc_dl_slot", null, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle BIND = fn("mc_dl_bind", null, JAVA_LONG);
-	private static final MethodHandle VIS = fn("mc_dl_vis", null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
-	private static final MethodHandle OCCUPANCY = fn("mc_dl_occupancy", null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle FALLBACK = fn("mc_dl_fallback", JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle HAS_FLOOD = fn("mc_dl_has_flood", JAVA_INT, JAVA_LONG);
+	private static final MethodHandle NEW = bind("mc_dl_new", long.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle IRR = bind("mc_dl_irr", void.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle CONTENTS = bind("mc_dl_contents", long.class, long.class, int.class);
+	private static final MethodHandle SLOT = bind("mc_dl_slot", void.class, long.class, int.class);
+	private static final MethodHandle BIND = bind("mc_dl_bind", void.class, long.class);
+	private static final MethodHandle VIS = bind("mc_dl_vis", void.class, long.class, long.class, long.class, int.class, int.class);
+	private static final MethodHandle OCCUPANCY = bind("mc_dl_occupancy", void.class, long.class, long.class);
+	private static final MethodHandle FALLBACK = bind("mc_dl_fallback", int.class, long.class, int.class);
+	private static final MethodHandle HAS_FLOOD = bind("mc_dl_has_flood", int.class, long.class);
 	// (1.2.8) the coloured light volume (mcdynlight.m mc_cl_*, ColorLights)
-	private static final MethodHandle CL_NEW = fn("mc_cl_new", JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT,
-		JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle CL_FALLBACK = fn("mc_cl_fallback", JAVA_INT, JAVA_LONG);
-	private static final MethodHandle CL_IDS = fn("mc_cl_ids", JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle CL_LIST = fn("mc_cl_list", JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle CL_HEADER = fn("mc_cl_header", null, JAVA_LONG, JAVA_LONG);
-	private static final MethodHandle CL_FRAME = fn("mc_cl_frame", null, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
+	private static final MethodHandle CL_NEW = bind("mc_cl_new", long.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class,
+		long.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle CL_FALLBACK = bind("mc_cl_fallback", int.class, long.class);
+	private static final MethodHandle CL_IDS = bind("mc_cl_ids", long.class, long.class);
+	private static final MethodHandle CL_LIST = bind("mc_cl_list", long.class, long.class, int.class);
+	private static final MethodHandle CL_HEADER = bind("mc_cl_header", void.class, long.class, long.class);
+	private static final MethodHandle CL_FRAME = bind("mc_cl_frame", void.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class);
 
 	private DynLightNative() {
-	}
-
-	private static MethodHandle fn(String name, MemoryLayout ret, MemoryLayout... args) {
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("libmcmetal has no " + name));
-		return LINKER.downcallHandle(symbol, ret == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(ret, args));
 	}
 
 	private static RuntimeException rethrow(Throwable t) {

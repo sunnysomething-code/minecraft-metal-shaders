@@ -2,7 +2,7 @@
 	"required": true,
 	"package": "mcopt.metal.mixin.edge",
 	"plugin": "mcopt.metal.mixin.edge.EdgeMixinPlugin",
-	"compatibilityLevel": "JAVA_25",
+	"compatibilityLevel": "JAVA_17",
 	"mixins": ["GenSignalMixin"],
 	"client": ["FramerateCapMixin"],
 	"injectors": { "defaultRequire": 1 }

@@ -1,15 +1,12 @@
 package mcopt.metal.lod;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
-import mcopt.metal.MetalBridge;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * -Dmcopt.lod.publish=gpu: staged tile words go to the clipmap through the GPU (mcopt/lod/seam.metal seam_publish), in the
@@ -24,9 +21,9 @@ final class LodPublish {
 	/** Tiles a frame publishes at most (LodMesh holds the rest for the next frame). */
 	static final int CAP = 32;
 	private static final int TILE_WORDS = 4096 * 7, TILE_BYTES = 32, FRAME_BYTES = 16;
-	private static final MethodHandle NEW = fn("mcl_seam_new", JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
-	private static final MethodHandle PUBLISH = fn("mcl_seam_publish", null, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG,
-		JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
+	private static final MethodHandle NEW = bind("mcl_seam_new", long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle PUBLISH = bind("mcl_seam_publish", void.class, long.class, long.class, long.class, int.class, long.class, long.class, long.class,
+		long.class, long.class, long.class, int.class);
 
 	private final long seam;
 	private final long[] staging = new long[RING], tiles = new long[RING];
@@ -58,11 +55,6 @@ final class LodPublish {
 			this.tiles[i] = LodNative.buffer(ctx, (long) CAP * TILE_BYTES);
 		}
 		System.out.println("mcopt-lod: tile words published by the GPU (hazard-tracked clipmap)");
-	}
-
-	private static MethodHandle fn(String name, java.lang.foreign.MemoryLayout result, java.lang.foreign.MemoryLayout... args) {
-		var symbol = MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-		return Linker.nativeLinker().downcallHandle(symbol, result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args));
 	}
 
 	/** Start of a frame's installs: this frame's staging slot (written by the CPU now, read by this frame's GPU work only). */

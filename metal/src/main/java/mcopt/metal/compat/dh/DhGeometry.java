@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: Apache-2.0
+package mcopt.metal.compat.dh;
+
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
+import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiTerrainBufferContainer;
+import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
+import com.seibel.distanthorizons.api.objects.util.IDhApiReadOnlyList;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.IntBuffer;
+import mcopt.metal.bindings.MetalCalls;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+
+/** Geometry owned by one DH render definition on one Metal device. Draw into an already configured terrain pass. */
+public final class DhGeometry implements AutoCloseable {
+	private static final int VERTEX_SLOT = 27; // mcmetal's vertex-buffer base
+	public static final int STRIDE = 16; // POS_META_COLOR_MATERIAL_NORMAL_TEXTURE
+	private final long context;
+	private long sharedIndices;
+	private int sharedQuads;
+	private boolean closed;
+
+	public DhGeometry(long context) {
+		if (context == 0) throw new IllegalArgumentException("Missing Metal device");
+		this.context = context;
+	}
+
+	/** mc_pipeline_new vertex layout prefix for the unchanged dh_terrain.vs.metal. */
+	public static void writeLayout(IntBuffer descriptor) {
+		descriptor.put(1).put(VERTEX_SLOT).put(STRIDE).put(0);
+		descriptor.put(5);
+		attribute(descriptor, 0, 0, 14);  // UShort3: xyz
+		attribute(descriptor, 1, 6, 49);  // UShort: light and micro-offset
+		attribute(descriptor, 2, 8, 9);   // UChar4Normalized: RGBA
+		attribute(descriptor, 4, 13, 45); // UChar: face, byte 12 holds the material
+		attribute(descriptor, 5, 14, 49); // UShort: texture tile
+	}
+
+	private static void attribute(IntBuffer desc, int location, int offset, int format) {
+		desc.put(location).put(VERTEX_SLOT).put(offset).put(format);
+	}
+
+	public Buffer createBuffer() {
+		return new Buffer();
+	}
+
+	private long allocate(int bytes) {
+		long buffer = MetalCalls.mcl_shared_tracked_buffer(context, bytes);
+		if (buffer == 0) throw new OutOfMemoryError("Metal could not allocate " + bytes + " bytes of DH geometry");
+		return buffer;
+	}
+
+	private long upload(ByteBuffer source) {
+		int bytes = source.remaining();
+		if (bytes == 0) return 0;
+		long buffer = allocate(bytes);
+		try {
+			long address = MetalCalls.mc_buffer_contents(buffer);
+			if (source.isDirect()) {
+				MemoryUtil.memCopy(MemoryUtil.memAddress(source), address, bytes);
+			} else {
+				MemoryUtil.memByteBuffer(address, bytes).put(source.duplicate());
+			}
+			return buffer;
+		} catch (RuntimeException | Error failure) {
+			MetalCalls.mcl_release(buffer);
+			throw failure;
+		}
+	}
+
+	// Render thread only. DH omits per-mesh index uploads in single-IBO mode.
+	private long sharedIndexBuffer(int quads) {
+		if (quads <= sharedQuads) return sharedIndices;
+		int capacity = Math.max(quads, Math.min(Integer.MAX_VALUE / 24, sharedQuads + sharedQuads / 2));
+		int bytes = Math.multiplyExact(capacity, 6 * Integer.BYTES);
+		long buffer = allocate(bytes);
+		try {
+			var indices = MemoryUtil.memByteBuffer(MetalCalls.mc_buffer_contents(buffer), bytes).order(ByteOrder.nativeOrder()).asIntBuffer();
+			for (int q = 0; q < capacity; q++) {
+				int v = q * 4;
+				indices.put(v).put(v + 1).put(v + 2).put(v + 2).put(v + 3).put(v);
+			}
+		} catch (RuntimeException | Error failure) {
+			MetalCalls.mcl_release(buffer);
+			throw failure;
+		}
+		MetalCalls.mcl_release(sharedIndices);
+		sharedIndices = buffer;
+		sharedQuads = capacity;
+		return buffer;
+	}
+
+	public final class Buffer implements IDhApiVertexBufferWrapper {
+		private long vertices, indices;
+		private int vertexCount, indexedVertices;
+		private boolean released;
+
+		private Buffer() {}
+
+		private void checkOpen() {
+			if (released) throw new IllegalStateException("DH buffer has been released");
+		}
+
+		@Override
+		public synchronized void uploadVertexBuffer(ByteBuffer source, int count) {
+			checkOpen();
+			if (count < 0 || count % 4 != 0 || source.remaining() != Math.multiplyExact(count, STRIDE))
+				throw new IllegalArgumentException("Invalid DH terrain vertex data");
+			long next = upload(source);
+			MetalCalls.mcl_release(vertices);
+			vertices = next;
+			vertexCount = count;
+		}
+
+		@Override
+		public synchronized void uploadIndexBuffer(ByteBuffer source, int count) {
+			checkOpen();
+			if (count < 0 || count % 4 != 0 || source.remaining() != Math.multiplyExact(count / 4, 6 * Integer.BYTES))
+				throw new IllegalArgumentException("Invalid DH quad index data");
+			long next = upload(source);
+			MetalCalls.mcl_release(indices);
+			indices = next;
+			indexedVertices = count;
+		}
+
+		@Override
+		public synchronized int getVertexCount() { return vertexCount; }
+
+		private synchronized void draw(long encoder) {
+			if (vertexCount == 0) return;
+			int quads = vertexCount / 4;
+			long ibo = indices != 0 && indexedVertices >= vertexCount ? indices : sharedIndexBuffer(quads);
+			MetalCalls.mc_r_vertex_buffer(encoder, VERTEX_SLOT, vertices, 0);
+			MetalCalls.mc_r_index(encoder, ibo, 1);
+			MetalCalls.mc_r_draw_indexed(encoder, quads * 6, 1, 0, 0, 0);
+		}
+
+		@Override
+		public synchronized void close() {
+			if (released) return;
+			released = true;
+			// The command buffers created by mcmetal retain encoded resources. Never rewrite uploaded storage in place.
+			MetalCalls.mcl_release(vertices);
+			MetalCalls.mcl_release(indices);
+			vertices = indices = 0;
+			vertexCount = indexedVertices = 0;
+		}
+	}
+
+	/** Bind camera-relative model offsets at the shader's unique-uniform slot. Shared cameraPos must be zero.
+	 * Distant terrain ordering comes from DH. Reverse its container order only for transparent terrain. */
+	public void draw(long encoder, int uniqueSlot, double cameraX, double cameraY, double cameraZ,
+			EDhApiTerrainRenderPass pass, IDhApiReadOnlyList<? extends IDhApiTerrainBufferContainer> containers) {
+		if (closed || encoder == 0) throw new IllegalStateException("DH terrain has no active Metal pass");
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			var model = stack.callocFloat(4);
+			long address = MemoryUtil.memAddress(model);
+			for (int i = 0, size = containers.size(); i < size; i++) {
+				var section = containers.get(pass == EDhApiTerrainRenderPass.TRANSPARENT ? size - i - 1 : i);
+				var corner = section.getMinCornerBlockPos();
+				model.put(0, (float)(corner.x - cameraX)).put(1, (float)(corner.y - cameraY)).put(2, (float)(corner.z - cameraZ));
+				MetalCalls.mc_r_bytes(encoder, uniqueSlot, address, 16);
+				var buffers = switch (pass) {
+					case OPAQUE -> section.getVboOpaqueWrappers();
+					case OPAQUE_WITHOUT_SSAO -> section.getVboWithoutSsaoWrappers();
+					case TRANSPARENT -> section.getVboTransparentWrappers();
+				};
+				for (var buffer : buffers) {
+					if (buffer != null) ((Buffer)buffer).draw(encoder);
+				}
+			}
+		}
+	}
+
+	/** Call after DH has closed its VBO wrappers and stopped issuing terrain draws. */
+	@Override
+	public void close() {
+		if (closed) return;
+		closed = true;
+		MetalCalls.mcl_release(sharedIndices);
+		sharedIndices = 0;
+		sharedQuads = 0;
+	}
+}

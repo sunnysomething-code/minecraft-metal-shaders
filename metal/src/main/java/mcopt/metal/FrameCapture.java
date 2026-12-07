@@ -1,12 +1,11 @@
 package mcopt.metal;
 
+import static mcopt.metal.bindings.MetalLibrary.bind;
+
 import java.io.BufferedWriter;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemoryLayout;
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -22,8 +21,6 @@ import java.util.Set;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * Frame capture for tools/replay (-Dmcopt.own.capture=DIR; off by default: unset, every hook in Native and OwnNative is a
@@ -79,22 +76,16 @@ public final class FrameCapture {
 	private static final Set<Long> texCaptured = new HashSet<>(), bufCaptured = new HashSet<>();
 	private static long presentTex, lastPresentTex;
 
-	private static final Linker LINKER = Linker.nativeLinker();
-	private static final MethodHandle BUFFER_INFO = ON ? fn("mcc_buffer_info", null, JAVA_LONG, JAVA_LONG) : null;
-	private static final MethodHandle TEXTURE_INFO = ON ? fn("mcc_texture_info", null, JAVA_LONG, JAVA_LONG) : null;
-	private static final MethodHandle STORE_OPEN = ON ? fn("mcc_store_open", JAVA_INT, JAVA_LONG) : null;
-	private static final MethodHandle STORE_CLOSE = ON ? fn("mcc_store_close", null) : null;
-	private static final MethodHandle SNAP = ON ? fn("mcc_snap", JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG) : null;
+	private static final MethodHandle BUFFER_INFO = ON ? bind("mcc_buffer_info", void.class, long.class, long.class) : null;
+	private static final MethodHandle TEXTURE_INFO = ON ? bind("mcc_texture_info", void.class, long.class, long.class) : null;
+	private static final MethodHandle STORE_OPEN = ON ? bind("mcc_store_open", int.class, long.class) : null;
+	private static final MethodHandle STORE_CLOSE = ON ? bind("mcc_store_close", void.class) : null;
+	private static final MethodHandle SNAP = ON ? bind("mcc_snap", long.class, long.class, long.class, long.class) : null;
 	private static final MethodHandle COPY_BUFFERS_COMPLETED = ON && !COMPLETED.equals("off")
-		? fn("mcc_copy_buffers_completed", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG) : null;
-	private static final MethodHandle COPY_OUT = ON ? fn("mcc_copy_out", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG) : null;
+		? bind("mcc_copy_buffers_completed", int.class, long.class, int.class, long.class, long.class) : null;
+	private static final MethodHandle COPY_OUT = ON ? bind("mcc_copy_out", int.class, long.class, int.class, long.class, long.class, long.class) : null;
 
 	private FrameCapture() {
-	}
-
-	private static MethodHandle fn(String name, MemoryLayout result, MemoryLayout... args) {
-		FunctionDescriptor d = result == null ? FunctionDescriptor.ofVoid(args) : FunctionDescriptor.of(result, args);
-		return LINKER.downcallHandle(Native.lookup().find(name).orElseThrow(), d);
 	}
 
 	private static RuntimeException rethrow(Throwable t) {

@@ -15,8 +15,9 @@
  */
 package mcopt.metal.shade.terrain;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
+import static mcopt.metal.bindings.MetalLibrary.bind;
+import mcopt.metal.bindings.MetalCalls;
+
 import java.lang.invoke.MethodHandle;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,8 +34,6 @@ import mcopt.metal.shade.ShadeMsl;
 import mcopt.metal.shade.ShadeRender;
 import mcopt.metal.shade.taa.ShadeTaa;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * mcopt 0.3 port (v12): native shading on mcopt's own near-terrain renderer (mcopt.metal.own), which draws the world's
@@ -105,12 +104,10 @@ public final class ShadeTerrain {
 	/** OwnTerrain's constructor, right after OwnNative.create built the library with {@link #prefix} (own: the native Own*). */
 	public static void created(long own) {
 		try {
-			Linker linker = Linker.nativeLinker();
-			MethodHandle shade = linker.downcallHandle(native_("mco_shade"), FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_INT));
-			shade.invokeExact(own, 1);
-			shadeFs = linker.downcallHandle(native_("mco_shade_fs"), FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT));
-			shadeBuilt = linker.downcallHandle(native_("mco_shade_built"), FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_LONG));
-			shadePrewarm = linker.downcallHandle(native_("mco_shade_prewarm"), FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT));
+			MetalCalls.mco_shade(own, 1);
+			shadeFs = bind("mco_shade_fs", void.class, long.class, long.class, long.class, int.class, int.class);
+			shadeBuilt = bind("mco_shade_built", void.class, long.class, long.class);
+			shadePrewarm = bind("mco_shade_prewarm", int.class, long.class, long.class, int.class, int.class);
 		} catch (Throwable t) {
 			throw new IllegalStateException("mcopt-shade: own terrain's shade slots", t);
 		}
@@ -118,9 +115,6 @@ public final class ShadeTerrain {
 		prewarm();
 	}
 
-	private static java.lang.foreign.MemorySegment native_(String name) {
-		return MetalBridge.library().find(name).orElseThrow(() -> new IllegalStateException("missing native symbol " + name));
-	}
 
 	/**
 	 * Every frame, after ShadeLean.update: this frame's shaded fragment stage for own's draws (the lean variant's libraries, built

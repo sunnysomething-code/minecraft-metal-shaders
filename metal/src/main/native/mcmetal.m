@@ -2166,3 +2166,13 @@ static void pqSubmit(void) {
 }
 
 long mc_present_skipped(void) { return atomic_load(&pqSkipped); }
+
+// A GLFW window can close before process exit. The acquire worker borrows its CAMetalLayer.
+// The caller stops submitting frames and retires the render queue before dropping the last view reference.
+void mc_layer_detach(CAMetalLayer *layer) {
+	if (pqLayer == layer) {
+		if (pqWorker) dispatch_sync(pqWorker, ^{});
+		pqLayer = nil;
+	}
+	if (paceLayer == layer) paceLayer = nil;
+}

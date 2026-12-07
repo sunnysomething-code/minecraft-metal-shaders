@@ -1,11 +1,9 @@
 package mcopt.metal.lod;
 
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.invoke.MethodHandle;
+import mcopt.metal.bindings.MetalCalls;
+
 import java.util.Locale;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /**
  * Thread QoS classes for the contention experiments (far-terrain workers vs the server's chunk generation on the same cores):
@@ -20,7 +18,6 @@ public final class LodGenQos {
 
 	static final int LOD = parse(System.getProperty("mcopt.lod.qos"));
 	public static final int WORLDGEN = parse(System.getProperty("mcopt.gen.worldgenQos"));
-	private static MethodHandle setSelf;
 	private static final ThreadLocal<Boolean> DONE = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
 	static int parse(String name) {
@@ -40,14 +37,7 @@ public final class LodGenQos {
 		if (cls == 0 || DONE.get()) return;
 		DONE.set(Boolean.TRUE);
 		try {
-			synchronized (LodGenQos.class) {
-				if (setSelf == null) {
-					Linker linker = Linker.nativeLinker();
-					setSelf = linker.downcallHandle(linker.defaultLookup().find("pthread_set_qos_class_self_np").orElseThrow(),
-						FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT));
-				}
-			}
-			int rc = (int) setSelf.invokeExact(cls, 0);
+			int rc = MetalCalls.mc_compile_thread_qos(cls);
 			System.out.println("mcopt-lod: QoS 0x" + Integer.toHexString(cls) + " for " + role + " (" + Thread.currentThread().getName() + "): " + rc);
 		} catch (Throwable t) {
 			System.out.println("mcopt-lod: QoS for " + role + ": " + t);
