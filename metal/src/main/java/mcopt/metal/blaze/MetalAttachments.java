@@ -11,10 +11,17 @@ public final class MetalAttachments implements AutoCloseable {
 	private static final int SAMPLED_RENDER_TARGET = 1 | 4;
 	private final long device, encoder;
 	private final boolean useDepth;
+	private final int colorFormat;
 	private long color, depth;
 	private int width, height;
 
 	public MetalAttachments(long device, long encoder, boolean useDepth) {
+		this(device, encoder, RGBA8_UNORM, useDepth);
+	}
+
+	public MetalAttachments(long device, long encoder, int colorFormat, boolean useDepth) {
+		if (colorFormat != RGBA8_UNORM && colorFormat != 115 && colorFormat != 92) throw new IllegalArgumentException("Unsupported color target format " + colorFormat);
+		this.colorFormat = colorFormat;
 		if (device == 0 || encoder == 0) throw new IllegalArgumentException("Missing native Metal device or encoder");
 		this.device = device;
 		this.encoder = encoder;
@@ -24,7 +31,7 @@ public final class MetalAttachments implements AutoCloseable {
 	public void resize(int w, int h) {
 		if (w < 1 || h < 1 || w > 16384 || h > 16384) throw new IllegalArgumentException("Invalid Apple GPU framebuffer size " + w + " x " + h);
 		if (w == width && h == height) return;
-		long c = texture(RGBA8_UNORM, w, h);
+		long c = texture(colorFormat, w, h);
 		long d = 0;
 		try {
 			if (useDepth) d = texture(DEPTH32_FLOAT, w, h);
@@ -45,6 +52,7 @@ public final class MetalAttachments implements AutoCloseable {
 		return texture;
 	}
 
+	public int colorFormat() { return colorFormat; }
 	public long color() { return color; }
 	public long depth() { return depth; }
 	public int width() { return width; }

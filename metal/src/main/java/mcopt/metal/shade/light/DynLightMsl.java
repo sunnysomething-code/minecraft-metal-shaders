@@ -45,8 +45,7 @@ public final class DynLightMsl {
 	/** "#define SHADE_DYNLIGHT" + dynlight.metal, or "" with the module off. */
 	public static String prelude() {
 		if (!ON) return "";
-		if (prelude == null) prelude = "#define SHADE_DYNLIGHT\n" + module() + "\n"
-			+ (COLOR ? "#define SHADE_COLOR_LIGHT\n" + ShadeMsl.resource("colorlight.metal") + "\n" : "");
+		if (prelude == null) prelude = mcopt.metal.shade.ShaderSources.dynamicLights(module(), COLOR);
 		return prelude;
 	}
 

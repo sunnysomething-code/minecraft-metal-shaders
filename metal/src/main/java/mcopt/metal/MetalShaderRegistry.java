@@ -120,7 +120,7 @@ public final class MetalShaderRegistry {
 		VARIANTS.remove(pipelineName);
 	}
 
-	static @Nullable Variant get(String pipelineName) {
+	public static @Nullable Variant get(String pipelineName) {
 		return VARIANTS.isEmpty() ? null : VARIANTS.get(pipelineName);
 	}
 

@@ -5,6 +5,10 @@ import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiTerrainBufferContainer;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
 import com.seibel.distanthorizons.api.objects.util.IDhApiReadOnlyList;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeBufferRenderEvent;
+import com.seibel.distanthorizons.api.objects.math.DhApiVec3f;
+import com.seibel.distanthorizons.core.render.RenderParam;
+import com.seibel.distanthorizons.coreapi.DependencyInjection.ApiEventInjector;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
@@ -19,6 +23,8 @@ public final class DhGeometry implements AutoCloseable {
 	private final long context;
 	private long sharedIndices;
 	private int sharedQuads;
+	private final DhApiVec3f modelOffset = new DhApiVec3f();
+	private final DhApiBeforeBufferRenderEvent.EventParam beforeBuffer = new DhApiBeforeBufferRenderEvent.EventParam();
 	private boolean closed;
 
 	public DhGeometry(long context) {
@@ -42,6 +48,7 @@ public final class DhGeometry implements AutoCloseable {
 	}
 
 	public Buffer createBuffer() {
+		if (closed) throw new IllegalStateException("DH geometry owner is closed");
 		return new Buffer();
 	}
 
@@ -150,7 +157,7 @@ public final class DhGeometry implements AutoCloseable {
 
 	/** Bind camera-relative model offsets at the shader's unique-uniform slot. Shared cameraPos must be zero.
 	 * Distant terrain ordering comes from DH. Reverse its container order only for transparent terrain. */
-	public void draw(long encoder, int uniqueSlot, double cameraX, double cameraY, double cameraZ,
+	public void draw(long encoder, int uniqueSlot, RenderParam frame,
 			EDhApiTerrainRenderPass pass, IDhApiReadOnlyList<? extends IDhApiTerrainBufferContainer> containers) {
 		if (closed || encoder == 0) throw new IllegalStateException("DH terrain has no active Metal pass");
 		try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -159,7 +166,16 @@ public final class DhGeometry implements AutoCloseable {
 			for (int i = 0, size = containers.size(); i < size; i++) {
 				var section = containers.get(pass == EDhApiTerrainRenderPass.TRANSPARENT ? size - i - 1 : i);
 				var corner = section.getMinCornerBlockPos();
-				model.put(0, (float)(corner.x - cameraX)).put(1, (float)(corner.y - cameraY)).put(2, (float)(corner.z - cameraZ));
+				modelOffset.x = (float)(corner.x - frame.exactCameraPosition.x);
+				modelOffset.y = (float)(corner.y - frame.exactCameraPosition.y);
+				modelOffset.z = (float)(corner.z - frame.exactCameraPosition.z);
+				model.put(0, modelOffset.x).put(1, modelOffset.y).put(2, modelOffset.z);
+				beforeBuffer.update(frame, modelOffset);
+				try {
+					ApiEventInjector.INSTANCE.fireAllEvents(DhApiBeforeBufferRenderEvent.class, beforeBuffer);
+				} finally {
+					beforeBuffer.clearLevelReferences();
+				}
 				MetalCalls.mc_r_bytes(encoder, uniqueSlot, address, 16);
 				var buffers = switch (pass) {
 					case OPAQUE -> section.getVboOpaqueWrappers();

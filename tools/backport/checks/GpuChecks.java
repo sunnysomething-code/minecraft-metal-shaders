@@ -6,6 +6,8 @@ import mcopt.metal.blaze.MetalAttachments;
 import mcopt.metal.blaze.MetalSubmission;
 import mcopt.metal.blaze.MetalTargets;
 import mcopt.metal.compat.dh.DhGeometry;
+import mcopt.metal.compat.dh.DhAtlas;
+import mcopt.metal.compat.dh.DhTerrainPipelines;
 import org.lwjgl.system.MemoryUtil;
 
 /** Exercises the actual JNI ABI and Metal command buffers without creating any application window. */
@@ -29,7 +31,21 @@ public final class GpuChecks {
 		     var target = new MetalAttachments(context, frames.encoder(), true);
 		     var targets = new MetalTargets(context, frames.encoder());
 		     var dh = new DhGeometry(context);
-		     var mesh = dh.createBuffer()) {
+		     var mesh = dh.createBuffer();
+		     var atlas = new DhAtlas(context, frames.encoder())) {
+			ShaderChecks.register();
+			try (var terrain = new DhTerrainPipelines(context)) {
+				for (int format : new int[]{70, 92, 115}) terrain.prepare(format);
+			}
+			atlas.tryCreateOrResize(32, 32);
+			atlas.beforeWriteToTexture();
+			ByteBuffer tile = ByteBuffer.allocate(16 * 16 * 4);
+			while (tile.hasRemaining()) tile.put((byte)200);
+			atlas.writeToTexture(tile.flip(), 16, 0, 16, 16);
+			atlas.afterWriteToTexture();
+			MetalCalls.mc_blit_texture_to_buffer(frames.encoder(), atlas.texture(), 4, 1, 0, 1, 1, readback, 0, 256);
+			frames.drain();
+			CoreChecks.check(Byte.toUnsignedInt(MemoryUtil.memGetByte(MetalCalls.mc_buffer_contents(readback))) == 200, "DH filtered mip readback");
 			for (int width : new int[]{8, 15, 1, 8}) {
 				target.resize(width, 7);
 				target.begin(true, 1, 0, 1, 1, true, 0.75);
@@ -75,7 +91,7 @@ public final class GpuChecks {
 			}
 			target.resize(3, 4);
 			frames.drain();
-			System.out.println("Passed Metal JNI allocation, replacement, clear/readback, submission and retirement.");
+			System.out.println("Passed Metal JNI framebuffer checks, DH atlas mip readback and six original DH Metal pipelines.");
 		} finally {
 			MetalCalls.mcl_release(readback);
 		}

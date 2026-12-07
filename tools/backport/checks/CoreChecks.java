@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import com.seibel.distanthorizons.api.objects.math.DhApiMat4f;
+import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
+import com.seibel.distanthorizons.api.enums.config.EDhApiDepthRange;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
@@ -42,7 +44,7 @@ public final class CoreChecks {
 		m.m00 = 1; m.m12 = 2; m.m23 = 3; m.m30 = 4; m.m33 = 1;
 		var b = ByteBuffer.allocate(160).order(ByteOrder.nativeOrder());
 		b.position(8);
-		DhUniforms.shared(b, m, -64, true, -2, 7, 1919, 1080);
+		DhUniforms.shared(b, m, -64, true, -2, 7, 1919, 1080, EDhApiDepthRange.NEG_ONE_TO_POS_ONE, EDhApiDepthDirection.FORWARD_Z);
 		check(b.position() == 8 + DhUniforms.SHARED_BYTES, "DH shared size");
 		check(b.getInt(8) == 1 && b.getFloat(12) == -64 && b.getFloat(16) == 0.01f, "DH packed scalars");
 		close(b.getFloat(20), -3185500f);
@@ -53,6 +55,15 @@ public final class CoreChecks {
 		DhUniforms.fragment(b, 17, 0.25f, 3, 22, true, false);
 		check(b.position() == 8 + DhUniforms.SHARED_BYTES + DhUniforms.FRAGMENT_BYTES, "DH fragment size");
 		check(b.getFloat(120) == 17 && b.getInt(128) == 3 && b.getInt(136) == 1 && b.getInt(140) == 0, "DH fragment ABI");
+		for (var range : EDhApiDepthRange.values()) for (var direction : EDhApiDepthDirection.values()) {
+			b.clear();
+			DhUniforms.shared(b, m, 0, false, 0, 0, 1, 1, range, direction);
+			boolean reversed = direction == EDhApiDepthDirection.REVERSE_Z;
+			close(b.getFloat(48 + 56), range == EDhApiDepthRange.ZERO_TO_POS_ONE
+				? (reversed ? 3f : -2f) : (reversed ? 2f : -1f));
+		}
+		check(mcopt.metal.compat.dh.DhAtlas.mipCount(4096, 256) == 5 && mcopt.metal.compat.dh.DhAtlas.mipCount(2, 1) == 2, "DH tile mip cap");
+
 	}
 
 	public static void main(String[] args) throws Exception {

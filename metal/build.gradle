@@ -85,7 +85,8 @@ def core = tasks.register('compileBackportCore', JavaCompile) {
 	source bindings.map { it.dir('java') }
 	source fileTree('src/main/java') {
 		include 'mcopt/metal/bindings/**', 'mcopt/metal/blaze/**', 'mcopt/metal/compat/dh/**',
-			'mcopt/metal/MetalBackend.java', 'mcopt/metal/MetalSurface.java', 'mcopt/metal/FrameWait.java',
+			'mcopt/metal/shade/ShaderSources.java', 'mcopt/metal/shade/dh/DhShaderSources.java',
+			'mcopt/metal/MetalShaderRegistry.java', 'mcopt/metal/MetalBackend.java', 'mcopt/metal/MetalSurface.java', 'mcopt/metal/FrameWait.java',
 			'mcopt/metal/mixin/GlfwWindowMixin.java', 'mcopt/metal/mixin/FlipFrameMixin.java',
 			'mcopt/metal/mixin/FramerateLimiterMixin.java', 'mcopt/metal/mixin/blaze/**',
 			'mcopt/metal/mixin/shade/ShadeWindowAccessor.java'
@@ -113,6 +114,7 @@ def compileChecks = tasks.register('compileBackportChecks', JavaCompile) {
 		if (java17.present) executable = java17.get()
 		if (entry == 'CoreChecks') args core.get().destinationDirectory.get().asFile
 		else {
+			classpath += files('src/main/resources')
 			dependsOn 'compileNative'
 			classpath += files(layout.buildDirectory.dir('natives'))
 		}
@@ -123,3 +125,13 @@ def compileChecks = tasks.register('compileBackportChecks', JavaCompile) {
 configurations { backportMacNatives }
 dependencies { backportMacNatives 'org.lwjgl:lwjgl:3.3.1:natives-macos-arm64' }
 tasks.named('verifyBackportGpu') { classpath += configurations.backportMacNatives }
+
+tasks.register('verifyBackportShaders', JavaExec) {
+	group = 'verification'
+	dependsOn compileChecks
+	classpath = files(compileChecks.flatMap { it.destinationDirectory }, core.flatMap { it.destinationDirectory }, 'src/main/resources') + sourceSets.main.compileClasspath
+	mainClass = 'ShaderChecks'
+	args layout.buildDirectory.dir('backport/dh-shaders').get().asFile
+	if (providers.gradleProperty('backportShaderReference').present) args providers.gradleProperty('backportShaderReference').get()
+	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
+}
