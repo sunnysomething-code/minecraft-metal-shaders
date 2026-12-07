@@ -23,6 +23,13 @@ public final class GpuChecks {
 		CoreChecks.close(MemoryUtil.memGetFloat(p + 4096), 0.25f);
 	}
 
+	private static void checkSampler(mcopt.metal.blaze.BlazeTexture tex) {
+		tex.parameter(10241, 9987);
+		tex.parameter(10240, 9729);
+		tex.parameter(10242, 33071);
+		CoreChecks.check(tex.sampler() != 0 && tex.sampler() == tex.sampler(), "material sampler caching");
+	}
+
 	public static void main(String[] args) {
 		long context = MetalBackend.context();
 		long readback = MetalCalls.mcl_shared_tracked_buffer(context, 8192);
@@ -33,6 +40,31 @@ public final class GpuChecks {
 		     var dh = new DhGeometry(context);
 		     var mesh = dh.createBuffer();
 		     var atlas = new DhAtlas(context, frames.encoder())) {
+			// Ordinary game image upload: cropped RGB source with row padding into the RGBA atlas, copied back synchronously.
+			int imageId = targets.newImage();
+			targets.bindTexture(imageId);
+			var gameImage = targets.currentImage();
+			gameImage.allocate(0x1908, 8, 8, 2);
+			targets.unpack.rowLength(5);
+			targets.unpack.alignment(4);
+			targets.unpack.skipPixels(1);
+			targets.unpack.skipRows(1);
+			try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
+				var src = stack.calloc(64);
+				for (int y = 0; y < 2; y++) for (int x = 0; x < 3; x++) {
+					int i = (y + 1) * 16 + (x + 1) * 3;
+					src.put(i, (byte)(10 + x)).put(i + 1, (byte)(20 + y)).put(i + 2, (byte)30);
+				}
+				gameImage.upload(1, 1, 1, 3, 2, 0x1907, 0x1401, MemoryUtil.memAddress(src), targets.unpack);
+				checkSampler(gameImage);
+				var dst = stack.calloc(64);
+				gameImage.read(frames.encoder(), frames::drain, 1, MemoryUtil.memAddress(dst), 0x1908, 0x1401, targets.pack);
+				for (int y = 0; y < 2; y++) for (int x = 0; x < 3; x++) {
+					int i = (y + 1) * 16 + (x + 1) * 4;
+					CoreChecks.check(dst.get(i) == 10 + x && dst.get(i + 1) == 20 + y && dst.get(i + 2) == 30 && dst.get(i + 3) == -1, "cropped RGB atlas upload");
+				}
+			}
+			targets.deleteImage(imageId);
 			ShaderChecks.register();
 			try (var terrain = new DhTerrainPipelines(context)) {
 				for (int format : new int[]{70, 92, 115}) terrain.prepare(format);

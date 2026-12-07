@@ -86,6 +86,7 @@ final class MetalSurface implements AutoCloseable {
 
 	long layer() { return layer; }
 	long encoder() { return frames.encoder(); }
+	void drain() { frames.drain(); }
 
 	void configure(int width, int height, boolean vsync) {
 		if (width <= 0 || height <= 0) return; // GLFW reports zero when minimized.

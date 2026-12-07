@@ -10,6 +10,9 @@ import mcopt.metal.bindings.MetalCalls;
 public final class MetalTargets implements AutoCloseable {
 	private final long context, encoder;
 	private final Map<Integer, Target> framebuffers = new HashMap<>();
+	private final Map<Integer, BlazeTexture> images = new HashMap<>();
+	private final TextureUploads uploads;
+	public final TexturePixels pack = new TexturePixels(), unpack = new TexturePixels();
 	private final Map<Integer, Long> textures = new HashMap<>();
 	private final int[] boundTextures = new int[12]; // GlStateManager.TEXTURE_COUNT
 	private int nextName = 1, activeUnit;
@@ -25,6 +28,7 @@ public final class MetalTargets implements AutoCloseable {
 	public MetalTargets(long context, long encoder) {
 		this.context = context;
 		this.encoder = encoder;
+		uploads = new TextureUploads(context, encoder);
 		defaultBuffer = new MetalAttachments(context, encoder, true);
 	}
 
@@ -91,10 +95,43 @@ public final class MetalTargets implements AutoCloseable {
 	/** RenderSystem sampler integers and RenderTarget.bindRead share this lookup. Zero unbinds the texture. */
 	public long texture(int id) {
 		if (id == 0) return 0;
+		BlazeTexture image = images.get(id);
+		if (image != null) return image.handle();
 		Long value = textures.get(id);
 		if (value == null) throw new IllegalArgumentException("Unknown Metal attachment texture " + id);
 		return value;
 	}
+
+	public int newImage() {
+		int id = name();
+		images.put(id, new BlazeTexture(context, uploads));
+		return id;
+	}
+
+	public void deleteImage(int id) {
+		var image = images.remove(id);
+		if (image == null) return;
+		for (int i = 0; i < boundTextures.length; i++) if (boundTextures[i] == id) boundTextures[i] = 0;
+		image.close();
+	}
+
+	public BlazeTexture currentImage() {
+		var image = images.get(boundTextures[activeUnit]);
+		if (image == null) throw new IllegalStateException("Texture operation needs a bound Blaze3D image");
+		return image;
+	}
+
+	public void pixelStore(int parameter, int value) {
+		switch (parameter) {
+			case 3314 -> unpack.rowLength(value); case 3315 -> unpack.skipRows(value);
+			case 3316 -> unpack.skipPixels(value); case 3317 -> unpack.alignment(value);
+			case 3330 -> pack.rowLength(value); case 3331 -> pack.skipRows(value);
+			case 3332 -> pack.skipPixels(value); case 3333 -> pack.alignment(value);
+			default -> throw new IllegalArgumentException("Unsupported pixel storage parameter " + parameter);
+		}
+	}
+
+	public void endUploads() { uploads.close(); }
 
 	public void activeTexture(int unit) {
 		if (unit < 0 || unit >= boundTextures.length) throw new IllegalArgumentException("Invalid Blaze3D texture unit " + unit);
@@ -103,7 +140,8 @@ public final class MetalTargets implements AutoCloseable {
 	public void bindTexture(int id) { bindTexture(activeUnit, id); }
 
 	public void bindTexture(int unit, int id) {
-		texture(id);
+		if (id != 0 && !images.containsKey(id) && !textures.containsKey(id))
+			throw new IllegalArgumentException("Unknown Metal texture name " + id);
 		boundTextures[unit] = id;
 	}
 
@@ -156,6 +194,9 @@ public final class MetalTargets implements AutoCloseable {
 	@Override
 	public void close() {
 		for (var target : framebuffers.values().toArray(Target[]::new)) target.close();
+		for (var image : images.values()) image.close();
+		images.clear();
+		uploads.close();
 		defaultBuffer.close();
 		Arrays.fill(boundTextures, 0);
 	}

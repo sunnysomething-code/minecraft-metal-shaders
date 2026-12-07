@@ -49,6 +49,7 @@ public final class MetalBackend {
 	public static boolean owns(long glfwWindow) { return surface != null && glfwWindow == window; }
 	public static MetalTargets targets() { return targets; }
 	public static boolean active() { return surface != null; }
+	public static void drain() { surface.drain(); }
 	public static long encoder() { return surface.encoder(); }
 	public static long layer() { return surface.layer(); }
 
@@ -67,6 +68,7 @@ public final class MetalBackend {
 		long texture = presentTexture;
 		presentTexture = 0;
 		try {
+			targets.endUploads();
 			surface.swap(texture);
 		} finally {
 			MetalCalls.mc_release(texture);
