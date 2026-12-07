@@ -38,103 +38,11 @@ public final class Profile {
 		if (applied) return;
 		applied = true;
 		applyFlags();
-		// mcopt-shade: with the shaders on, our Distant Horizons rule (tested DH versions only, far terrain off, DH's fade
-		// fixed); off, upstream's
-		if (Boolean.parseBoolean(System.getProperty("mcopt.shade"))) distantHorizons();
-		else distantHorizonsOnOpenGl();
-	}
-
-	/**
-	 * Distant Horizons. DH 3.3.x on 26.3 draws its LODs through the game's renderpearl API, which mcopt runs on Metal, so
-	 * with a tested DH version ({@link DhCompat#range()}) the Metal backend stays on and the compat mixin makes DH treat it
-	 * like Vulkan (mcopt PR #4 by CazzaCoder). It falls back to OpenGL (exactly as -Dmcopt.metal=false) when:
-	 * <ul>
-	 * <li>Iris is loaded too: DH then forces its raw-OpenGL engine, which can't run on Metal;</li>
-	 * <li>DH's own config asks for that engine ({@code renderingEngine = "OPEN_GL"} in config/DistantHorizons.toml);</li>
-	 * <li>DH's version is outside the tested range: the compat mixin isn't applied, and DH would cast the game's textures
-	 * to OpenGL's (ClassCastException MetalTexture -> GlTexture in its Lightmap mixin).</li>
-	 * </ul>
-	 * An explicit mcopt.metal (command line or config/mcopt.properties, already applied above) wins. mcopt's own far
-	 * terrain (mcopt.lod) is always turned off with DH: both would draw far terrain and both hook the fog.
-	 */
-	private static void distantHorizons() {
-		if (!DhCompat.loaded()) return;
-		String version = DhCompat.version();
-		if (Boolean.getBoolean("mcopt.lod") || System.getProperty("mcopt.lod.radius") != null) {
-			System.out.println("[mcopt] Distant Horizons " + version + " detected: mcopt.lod (far terrain) turned off, DH draws the far terrain");
+		if (DhCompat.loaded()) {
+			// Only DH owns the distant mesh when installed. Keep the player's DH settings and its native program selection.
+			System.setProperty("mcopt.lod", "false");
+			System.clearProperty("mcopt.lod.radius");
 		}
-		System.setProperty("mcopt.lod", "false");
-		System.clearProperty("mcopt.lod.radius");
-		String gl = null;
-		if (DhCompat.irisLoaded()) gl = "Iris is loaded (DH then uses its OpenGL engine)";
-		else if ("OPEN_GL".equals(DhCompat.renderingEngine(gameDir()))) gl = "its renderingEngine is OPEN_GL in config/DistantHorizons.toml";
-		else if (!DhCompat.versionSupported()) gl = "only DH " + DhCompat.range() + " is tested on Metal (-Dmcopt.dh.anyVersion=true tries it anyway)";
-		String explicit = System.getProperty("mcopt.metal");
-		if (explicit != null) {
-			// In each of the gl cases DH crashes on the Metal backend (GL engine, or the compat mixin left out), so say so.
-			System.out.println("[mcopt] Distant Horizons " + version + " detected: mcopt.metal=" + explicit + " (set explicitly)"
-				+ (gl != null && Boolean.parseBoolean(explicit) ? "; WARNING: DH will likely crash on Metal here: " + gl : ""));
-			if (gl == null && Boolean.parseBoolean(explicit)) vanillaFade();
-			return;
-		}
-		if (gl != null) {
-			System.setProperty("mcopt.metal", "false");
-			// No "-Dmcopt.metal=true overrides" hint: in every one of these cases DH would crash on Metal.
-			System.out.println("[mcopt] Distant Horizons " + version + " detected, using OpenGL: " + gl + "; mcopt's other optimizations stay on");
-		} else {
-			System.out.println("[mcopt] Distant Horizons " + version + " detected: staying on Metal (DH's Blaze3D renderer runs on mcopt's backend; -Dmcopt.metal=false for OpenGL)");
-			vanillaFade();
-		}
-	}
-
-	/**
-	 * With the shaders on (mcopt.shade) and DH on Metal: DH's vanilla fade DOUBLE_PASS (its default) out of its config file
-	 * before DH reads it ({@link DhCompat#fixVanillaFade}). -Dmcopt.shade.dh.fixFade=false, or an explicit mcopt.shade.dh.fade
-	 * (the bench's A/B of the fade modes), leaves the file alone.
-	 */
-	private static void vanillaFade() {
-		if (!Boolean.parseBoolean(System.getProperty("mcopt.shade")) || "false".equals(System.getProperty("mcopt.shade.dh.fixFade"))
-			|| System.getProperty("mcopt.shade.dh.fade") != null) return;
-		String done = DhCompat.fixVanillaFade(gameDir());
-		if (done != null) System.out.println("[mcopt] Distant Horizons: " + done);
-	}
-
-	/**
-	 * Distant Horizons draws through the Metal backend with its default Blaze3D renderer (DhRenderApiMixin), next to our own
-	 * terrain: it draws its LODs in LevelRenderer.prepareTranslucents and its fades in executeOutline / executeOit, none of
-	 * which our renderer replaces. Its OpenGL renderer can't: DH picks that one when its config says renderingEngine =
-	 * "OPEN_GL" (or when Iris is loaded, which needs Sodium and so never loads with this build), and on the Metal backend it
-	 * then stops at startup ("API doesn't match"). Then mcopt.metal defaults to false (OpenGL, exactly as -Dmcopt.metal=false;
-	 * no own renderer). An explicit mcopt.metal wins. Without DH nothing here runs.
-	 */
-	private static void distantHorizonsOnOpenGl() {
-		if (System.getProperty("mcopt.metal") != null) return;
-		String why;
-		try {
-			net.fabricmc.loader.api.FabricLoader loader = net.fabricmc.loader.api.FabricLoader.getInstance();
-			if (!loader.isModLoaded("distanthorizons")) return;
-			why = loader.isModLoaded("iris") ? "with Iris" : dhOpenGlEngine() ? "set to its OpenGL renderer" : null;
-		} catch (Throwable t) {
-			return;
-		}
-		if (why == null) return;
-		System.setProperty("mcopt.metal", "false");
-		System.out.println("[mcopt] mcopt: Distant Horizons " + why + " needs OpenGL, using OpenGL; mcopt's other optimizations stay on (-Dmcopt.metal=true overrides)");
-	}
-
-	/** config/DistantHorizons.toml says renderingEngine = "OPEN_GL" (its default is AUTO: Blaze3D on 26.x). */
-	private static boolean dhOpenGlEngine() {
-		Path toml = gameDir().resolve("config").resolve("DistantHorizons.toml");
-		if (!Files.isRegularFile(toml)) return false;
-		try {
-			for (String line : Files.readAllLines(toml, StandardCharsets.UTF_8)) {
-				String t = line.strip();
-				if (t.startsWith("renderingEngine")) return t.replace(" ", "").startsWith("renderingEngine=\"OPEN_GL\"");
-			}
-		} catch (IOException | RuntimeException e) {
-			System.out.println("[mcopt] profile: can't read " + toml + ": " + e);
-		}
-		return false;
 	}
 
 	private static void applyFlags() {

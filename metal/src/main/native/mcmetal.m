@@ -2292,3 +2292,7 @@ int mc_blaze_scale_depth(Enc *enc, id<MTLTexture> source, id<MTLTexture> destina
 		return 1;
 	}
 }
+
+void mc_blaze_generate_mipmaps(Enc *enc, id<MTLTexture> texture) {
+	if (texture.mipmapLevelCount > 1) [blit(enc) generateMipmapsForTexture:texture];
+}
