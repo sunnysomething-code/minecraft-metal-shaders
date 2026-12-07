@@ -22,7 +22,7 @@ public final class MetalAttachments implements AutoCloseable {
 	}
 
 	public void resize(int w, int h) {
-		if (w < 1 || h < 1) throw new IllegalArgumentException("Framebuffer dimensions must be positive");
+		if (w < 1 || h < 1 || w > 16384 || h > 16384) throw new IllegalArgumentException("Invalid Apple GPU framebuffer size " + w + " x " + h);
 		if (w == width && h == height) return;
 		long c = texture(RGBA8_UNORM, w, h);
 		long d = 0;
@@ -59,6 +59,16 @@ public final class MetalAttachments implements AutoCloseable {
 			MetalCalls.mc_render_begin(encoder, 1, colors, clears, depth, clearDepth && useDepth ? 1 : 0,
 				(float)ClipDepth.clearValue(glDepth), width, height);
 		}
+	}
+
+	public void copyDepthFrom(MetalAttachments source) {
+		if (source == this) return;
+		if (source.device != device || source.depth == 0 || depth == 0)
+			throw new IllegalStateException("Depth copy requires two depth textures on the same device");
+		if (width == source.width && height == source.height)
+			MetalCalls.mc_blit_texture_to_texture(encoder, source.depth, depth, 0, 0, 0, 0, 0, width, height);
+		else if (MetalCalls.mc_blaze_scale_depth(encoder, source.depth, depth) == 0)
+			throw new IllegalStateException("Cannot encode scaled Metal depth copy");
 	}
 
 	private void releaseAttachments() {

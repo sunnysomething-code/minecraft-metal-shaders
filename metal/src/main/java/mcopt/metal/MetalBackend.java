@@ -3,6 +3,7 @@ package mcopt.metal;
 
 import mcopt.metal.bindings.MetalCalls;
 import mcopt.metal.blaze.MetalAttachments;
+import mcopt.metal.blaze.MetalTargets;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
@@ -10,7 +11,8 @@ import org.lwjgl.system.MemoryUtil;
 public final class MetalBackend {
 	private static long context, window;
 	private static MetalSurface surface;
-	private static MetalAttachments finalTarget;
+	private static MetalTargets targets;
+	private static long presentTexture;
 
 	private MetalBackend() {}
 
@@ -24,8 +26,8 @@ public final class MetalBackend {
 				var name = stack.calloc(256);
 				var error = stack.calloc(1024);
 				context = MetalCalls.mc_create(MemoryUtil.memAddress(name), name.remaining(), MemoryUtil.memAddress(error), error.remaining());
-				if (context == 0) throw new IllegalStateException("Cannot open Metal device: " + MemoryUtil.memUTF8(error));
-				System.out.println("[mcopt] Metal device: " + MemoryUtil.memUTF8(name));
+				if (context == 0) throw new IllegalStateException("Cannot open Metal device: " + MemoryUtil.memUTF8(MemoryUtil.memAddress(error)));
+				System.out.println("[mcopt] Metal device: " + MemoryUtil.memUTF8(MemoryUtil.memAddress(name)));
 			}
 		}
 		return context;
@@ -34,33 +36,56 @@ public final class MetalBackend {
 	public static void open(long glfwWindow) {
 		if (surface != null) throw new IllegalStateException("A Metal window is already open");
 		surface = new MetalSurface(context(), glfwWindow);
+		try {
+			targets = new MetalTargets(context, surface.encoder());
+		} catch (RuntimeException | Error failure) {
+			surface.close();
+			surface = null;
+			throw failure;
+		}
 		window = glfwWindow;
 	}
 
 	public static boolean owns(long glfwWindow) { return surface != null && glfwWindow == window; }
+	public static MetalTargets targets() { return targets; }
 	public static boolean active() { return surface != null; }
 	public static long encoder() { return surface.encoder(); }
 	public static long layer() { return surface.layer(); }
 
 	public static void configure(int width, int height, boolean vsync) {
 		surface.configure(width, height, vsync);
+		targets.configureDefault(width, height);
 	}
 
-	public static void present(MetalAttachments target) { finalTarget = target; }
+	public static void present(MetalAttachments target) {
+		long next = MetalCalls.mc_blaze_retain(target.color());
+		MetalCalls.mc_release(presentTexture);
+		presentTexture = next;
+	}
 
 	public static void swap() {
-		var target = finalTarget;
-		finalTarget = null;
-		surface.swap(target == null ? 0 : target.color());
+		long texture = presentTexture;
+		presentTexture = 0;
+		try {
+			surface.swap(texture);
+		} finally {
+			MetalCalls.mc_release(texture);
+		}
 	}
 
 	public static void close() {
 		try {
-			surface.close();
+			MetalCalls.mc_release(presentTexture);
+			presentTexture = 0;
+			targets.close();
 		} finally {
-			finalTarget = null;
-			surface = null;
-			window = 0;
+			try {
+				surface.close();
+			} finally {
+				surface = null;
+				targets = null;
+				window = 0;
+			}
 		}
 	}
 }

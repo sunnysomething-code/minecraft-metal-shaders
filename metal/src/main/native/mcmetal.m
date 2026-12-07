@@ -1,4 +1,4 @@
-// Thin C surface over Metal for the Java backend (called through java.lang.foreign).
+// Thin C surface over Metal for the Java backend (called through Java 17 JNI).
 // Objects cross the boundary as retained pointers; Java owns them and hands them back to mc_release.
 // Built without ARC so ownership is explicit. Hot encoder calls allocate nothing, so they need no autorelease pool.
 #include <stdatomic.h>
@@ -33,6 +33,10 @@ static NSString *presentSource = @
 	"fragment float4 present_fs(V v [[stage_in]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]]) {\n"
 	"  return t.sample(s, v.uv);\n"
 	"}\n"
+	"struct BlazeDepth { float value [[depth(any)]]; };\n"
+	"fragment BlazeDepth blaze_depth_fs(V v [[stage_in]], depth2d<float> t [[texture(0)]], constant float2 &size [[buffer(0)]]) {\n"
+	"  constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::nearest);\n"
+	"  return {t.sample(s, v.pos.xy / size)}; }\n"
 	"struct Clear { float4 color; float depth; };\n"
 	"vertex float4 clear_vs(uint id [[vertex_id]], constant Clear &c [[buffer(0)]]) {\n"
 	"  float2 p = float2((id << 1) & 2, id & 2);\n"
@@ -46,19 +50,24 @@ Ctx *mc_create(char *name, int nameCap, char *err, int errCap) {
 		if (!device) { copyError(nil, err, errCap); return NULL; }
 		NSError *e = nil;
 		id<MTLLibrary> lib = [device newLibraryWithSource:presentSource options:nil error:&e];
-		if (!lib) { copyError(e, err, errCap); return NULL; }
+		if (!lib) { copyError(e, err, errCap); [device release]; return NULL; }
 		MTLRenderPipelineDescriptor *pd = [[MTLRenderPipelineDescriptor new] autorelease];
 		pd.vertexFunction = [[lib newFunctionWithName:@"present_vs"] autorelease];
 		pd.fragmentFunction = [[lib newFunctionWithName:@"present_fs"] autorelease];
 		pd.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
 		id<MTLRenderPipelineState> present = [device newRenderPipelineStateWithDescriptor:pd error:&e];
-		if (!present) { copyError(e, err, errCap); return NULL; }
+		if (!present) { copyError(e, err, errCap); [lib release]; [device release]; return NULL; }
 		MTLSamplerDescriptor *sd = [[MTLSamplerDescriptor new] autorelease];
 		sd.minFilter = sd.magFilter = MTLSamplerMinMagFilterNearest;
 		MTLDepthStencilDescriptor *dd = [[MTLDepthStencilDescriptor new] autorelease];
 		dd.depthCompareFunction = MTLCompareFunctionAlways;
 
 		Ctx *ctx = calloc(1, sizeof(Ctx));
+		if (!ctx) {
+			if (err && errCap > 0) strlcpy(err, "Cannot allocate Metal context", errCap);
+			[present release]; [lib release]; [device release];
+			return NULL;
+		}
 		ctx->device = device;
 		ctx->queue = [device newCommandQueueWithMaxCommandBufferCount:64];
 		ctx->builtins = lib;
@@ -70,6 +79,10 @@ Ctx *mc_create(char *name, int nameCap, char *err, int errCap) {
 		ctx->depthWrite = [device newDepthStencilStateWithDescriptor:dd];
 		uint64_t fanBytes = (FAN_MAX_VERTICES - 2) * 3 * sizeof(uint32_t);
 		id<MTLBuffer> fanStage = [device newBufferWithLength:fanBytes options:MTLResourceStorageModeShared];
+		if (!ctx->queue || !ctx->presentSampler || !ctx->clearPipelines || !ctx->depthKeep || !ctx->depthWrite || !fanStage) {
+			[fanStage release];
+			goto allocationFailed;
+		}
 		uint32_t *fan = fanStage.contents;
 		for (uint32_t k = 0; k < FAN_MAX_VERTICES - 2; k++) {
 			fan[k * 3] = 0;
@@ -78,8 +91,17 @@ Ctx *mc_create(char *name, int nameCap, char *err, int errCap) {
 		}
 		ctx->fanIndices = mc_buffer_private(ctx, fanStage, fanBytes);
 		[fanStage release];
-		strlcpy(name, device.name.UTF8String, nameCap);
+		if (!ctx->fanIndices) goto allocationFailed;
+		if (name && nameCap > 0) strlcpy(name, device.name.UTF8String, nameCap);
 		return ctx;
+
+allocationFailed:
+		if (err && errCap > 0) strlcpy(err, "Cannot allocate core Metal device resources", errCap);
+		[ctx->depthWrite release]; [ctx->depthKeep release]; [ctx->clearPipelines release];
+		[ctx->presentSampler release]; [ctx->present release]; [ctx->builtins release];
+		[ctx->queue release]; [ctx->device release];
+		free(ctx);
+		return NULL;
 	}
 }
 
@@ -295,12 +317,15 @@ id<MTLBuffer> mc_buffer_new(Ctx *ctx, uint64_t size) {
 id<MTLBuffer> mc_buffer_private(Ctx *ctx, id<MTLBuffer> src, uint64_t size) {
 	@autoreleasepool {
 		id<MTLBuffer> dst = [ctx->device newBufferWithLength:size options:MTLResourceStorageModePrivate];
+		if (!dst || !src || size > src.length) { [dst release]; return nil; }
 		id<MTLCommandBuffer> cb = [ctx->queue commandBuffer];
 		id<MTLBlitCommandEncoder> b = [cb blitCommandEncoder];
+		if (!b) { [dst release]; return nil; }
 		[b copyFromBuffer:src sourceOffset:0 toBuffer:dst destinationOffset:0 size:size];
 		[b endEncoding];
 		[cb commit];
 		[cb waitUntilCompleted];
+		if (cb.status == MTLCommandBufferStatusError) { [dst release]; return nil; }
 		return dst;
 	}
 }
@@ -1723,19 +1748,22 @@ void mc_r_label(Enc *enc, const char *label) {
 
 // Clears part of a color and/or depth texture by drawing a scissored full-screen triangle (Metal can only clear whole attachments).
 // depth < 0 leaves the depth texture untouched.
-void mc_clear_rect(Enc *enc, id<MTLTexture> color, id<MTLTexture> depthTex, float r, float g, float b, float a, float depth,
-	int x, int y, int w, int h, int mip) {
+static void clearRectMasked(Enc *enc, id<MTLTexture> color, id<MTLTexture> depthTex, float r, float g, float b, float a, float depth,
+	int x, int y, int w, int h, int mip, unsigned mask) {
 	endBlit(enc);
 	endRender(enc);
 	Ctx *ctx = enc->ctx;
 	@autoreleasepool {
-		NSNumber *key = @(((NSUInteger) (color ? color.pixelFormat : 0) << 16) | (depthTex ? depthTex.pixelFormat : 0));
+		NSNumber *key = @(((NSUInteger) (color ? color.pixelFormat : 0) << 16) | (depthTex ? depthTex.pixelFormat : 0) | ((NSUInteger)(mask ^ MTLColorWriteMaskAll) << 32));
 		id<MTLRenderPipelineState> pso = ctx->clearPipelines[key];
 		if (!pso) {
 			MTLRenderPipelineDescriptor *pd = [[MTLRenderPipelineDescriptor new] autorelease];
 			pd.vertexFunction = [[ctx->builtins newFunctionWithName:@"clear_vs"] autorelease];
 			pd.fragmentFunction = color ? [[ctx->builtins newFunctionWithName:@"clear_fs"] autorelease] : nil;
-			if (color) pd.colorAttachments[0].pixelFormat = color.pixelFormat;
+			if (color) {
+				pd.colorAttachments[0].pixelFormat = color.pixelFormat;
+				pd.colorAttachments[0].writeMask = (MTLColorWriteMask)mask;
+			}
 			if (depthTex) pd.depthAttachmentPixelFormat = depthTex.pixelFormat;
 			pso = [ctx->device newRenderPipelineStateWithDescriptor:pd error:nil];
 			ctx->clearPipelines[key] = pso;
@@ -2213,4 +2241,54 @@ void mc_blaze_encoder_free(Enc *enc) {
 int mc_blaze_command_status(id<MTLCommandBuffer> command) {
 	if (command.status == MTLCommandBufferStatusError) NSLog(@"mcopt Metal command failed: %@", command.error);
 	return (int)command.status;
+}
+
+
+void mc_clear_rect(Enc *enc, id<MTLTexture> color, id<MTLTexture> depthTex, float r, float g, float b, float a, float depth,
+	int x, int y, int w, int h, int mip) {
+	clearRectMasked(enc, color, depthTex, r, g, b, a, depth, x, y, w, h, mip, MTLColorWriteMaskAll);
+}
+
+void mc_blaze_clear_rect(Enc *enc, id<MTLTexture> color, id<MTLTexture> depthTex, float r, float g, float b, float a,
+	float depth, int x, int y, int w, int h, int colorMask) {
+	clearRectMasked(enc, color, depthTex, r, g, b, a, depth, x, y, w, h, 0, (unsigned)colorMask);
+}
+
+// Retain through deferred presentation even if the client resizes or deletes the framebuffer before flipFrame.
+id mc_blaze_retain(id object) { return [object retain]; }
+
+void mc_blaze_viewport(Enc *enc, int x, int y, int width, int height) {
+	[enc->render setViewport:(MTLViewport){x, y, width, height, 0, 1}];
+}
+
+// GL_NEAREST depth blits resample when sizes differ. Equal-size depth copies use the existing blit encoder in Java.
+int mc_blaze_scale_depth(Enc *enc, id<MTLTexture> source, id<MTLTexture> destination) {
+	Ctx *ctx = enc->ctx;
+	@autoreleasepool {
+		if (!ctx->blazeCopyDepth) {
+			MTLRenderPipelineDescriptor *pd = [[MTLRenderPipelineDescriptor new] autorelease];
+			pd.vertexFunction = [[ctx->builtins newFunctionWithName:@"present_vs"] autorelease];
+			pd.fragmentFunction = [[ctx->builtins newFunctionWithName:@"blaze_depth_fs"] autorelease];
+			pd.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
+			NSError *error = nil;
+			ctx->blazeCopyDepth = [ctx->device newRenderPipelineStateWithDescriptor:pd error:&error];
+			if (!ctx->blazeCopyDepth) { NSLog(@"mcopt depth copy: %@", error); return 0; }
+		}
+		endBlit(enc);
+		endRender(enc);
+		MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+		pass.depthAttachment.texture = destination;
+		pass.depthAttachment.loadAction = MTLLoadActionDontCare;
+		pass.depthAttachment.storeAction = MTLStoreActionStore;
+		id<MTLRenderCommandEncoder> r = [cmd(enc) renderCommandEncoderWithDescriptor:pass];
+		if (!r) return 0;
+		float size[2] = {(float)destination.width, (float)destination.height};
+		[r setRenderPipelineState:ctx->blazeCopyDepth];
+		[r setDepthStencilState:ctx->depthWrite];
+		[r setFragmentBytes:size length:sizeof size atIndex:0];
+		[r setFragmentTexture:source atIndex:0];
+		[r drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+		[r endEncoding];
+		return 1;
+	}
 }

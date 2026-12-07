@@ -2,6 +2,6 @@
 	"required": true,
 	"package": "mcopt.metal.mixin",
 	"compatibilityLevel": "JAVA_17",
-	"client": ["FramerateLimiterMixin", "GlfwWindowMixin", "FlipFrameMixin", "AnimFramesResidentMixin", "LightmapDoubleMixin", "AtlasDoubleMixin", "AtlasDoubleAtlasAccess", "AtlasDoubleTextureAccess", "AtlasDoubleSpriteAccess", "AtlasDoubleStateAccess"],
+	"client": ["FramerateLimiterMixin", "GlfwWindowMixin", "FlipFrameMixin", "blaze.FramebufferStateMixin", "blaze.RenderTargetMixin", "blaze.MainTargetMixin", "blaze.PresentMixin", "AnimFramesResidentMixin", "LightmapDoubleMixin", "AtlasDoubleMixin", "AtlasDoubleAtlasAccess", "AtlasDoubleTextureAccess", "AtlasDoubleSpriteAccess", "AtlasDoubleStateAccess"],
 	"injectors": { "defaultRequire": 1 }
 }
