@@ -1,7 +1,7 @@
 package mcopt.metal.mixin.own;
 
 import java.util.concurrent.atomic.AtomicLong;
-import net.minecraft.client.renderer.chunk.RenderSectionRegion;
+import net.minecraft.client.renderer.chunk.RenderChunkRegion;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * -Dmcopt.own.int.compileRegionDrop: a section's compile task lets go of its RenderSectionRegion (the 27 section copies it compiled from,
+ * -Dmcopt.own.int.compileRegionDrop: a section's compile task lets go of its RenderChunkRegion (the 27 section copies it compiled from,
  * plus the level and light engine) once doTask returns. Vanilla keeps the task as RenderSection.lastCompileTask until the section's next
  * compile or reset, and with it every region: ~78 MB of live heap at RD 16 (measured in heap dumps).
  *
@@ -28,7 +28,7 @@ abstract class OwnIntCompileRegionMixin {
 	@Shadow
 	@Final
 	@Mutable
-	private RenderSectionRegion region;
+	private RenderChunkRegion region;
 
 	@Inject(method = "doTask", at = @At("RETURN"))
 	private void mcopt$dropRegion(CallbackInfoReturnable<?> cir) {

@@ -8,6 +8,7 @@
 	"license": ["Apache-2.0"],
 	"authors": ["Noah Dunnagan", "Gael Quintanilla"],
 	"environment": "client",
+	"accessWidener": "mcopt-metal.accesswidener",
 	"entrypoints": { "preLaunch": ["mcopt.metal.Preload"] },
 	"mixins": ["mcopt-metal.mixins.json", "mcopt-metal-lod.mixins.json", "mcopt-metal-gen.mixins.json", "mcopt-metal-own.mixins.json", "mcopt-metal-ownmesh.mixins.json", "mcopt-metal-startup.mixins.json", "mcopt-metal-qos.mixins.json", "mcopt-metal-cpu.mixins.json", "mcopt-metal-chunk.mixins.json", "mcopt-metal-alloc.mixins.json", "mcopt-metal-chunkio.mixins.json", "mcopt-metal-edge.mixins.json", "mcopt-metal-shade.mixins.json", "mcopt-metal-shade-shadow.mixins.json", "mcopt-metal-shade-vl.mixins.json", "mcopt-metal-shade-light.mixins.json", "mcopt-metal-shade-dims.mixins.json"],
 	"depends": { "fabricloader": ">=0.19.5", "minecraft": "1.20.1", "java": ">=17", "fabric-api": ">=0.92.13" },

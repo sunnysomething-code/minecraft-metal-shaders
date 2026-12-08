@@ -4,6 +4,10 @@ plugins {
 
 version = '2.0.1-alpha+mc1.20.1.dev'
 
+loom {
+	accessWidenerPath = file('src/main/resources/mcopt-metal.accesswidener')
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${minecraft_version}"
 	mappings loom.officialMojangMappings()
@@ -105,7 +109,9 @@ def core = tasks.register('compileBackportCore', JavaCompile) {
 			'mcopt/metal/shade/ShaderSources.java', 'mcopt/metal/shade/PbrPixels.java', 'mcopt/metal/mixin/shade/ShadePbrSpritesMixin.java', 'mcopt/metal/shade/dh/DhShaderSources.java',
 			'mcopt/metal/MetalTexture.java', 'mcopt/metal/MetalFormat.java', 'mcopt/metal/MetalSampler.java', 'mcopt/metal/MetalConst.java', 'mcopt/metal/MetalBuffer*.java', 'mcopt/metal/MetalResourceOwner.java', 'mcopt/metal/MetalTransientMemory.java', 'mcopt/metal/rec/*.java', 'mcopt/metal/Clamp.java', 'mcopt/metal/Native.java', 'mcopt/metal/FrameCapture.java', 'mcopt/metal/MetalShaderRegistry.java', 'mcopt/metal/MetalBackend.java', 'mcopt/metal/MetalSurface.java', 'mcopt/metal/FrameWait.java',
 			'mcopt/metal/mixin/GlfwWindowMixin.java', 'mcopt/metal/mixin/FlipFrameMixin.java',
-			'mcopt/metal/mixin/FramerateLimiterMixin.java', 'mcopt/metal/mixin/LightmapDoubleMixin.java', 'mcopt/metal/mixin/blaze/**',
+			'mcopt/metal/mixin/FramerateLimiterMixin.java', 'mcopt/metal/mixin/LightmapDoubleMixin.java', 'mcopt/metal/mixin/PalettedContainerAccess.java', 'mcopt/metal/mixin/blaze/**',
+			'mcopt/metal/own/OwnPalette.java', 'mcopt/metal/own/OwnRegion*.java', 'mcopt/metal/mixin/ownmesh/OwnMeshRegion*.java',
+			'mcopt/metal/mixin/ownmesh/OwnMeshSectionCopyMixin.java', 'mcopt/metal/mixin/ownmesh/OwnMeshLighterCacheMixin.java',
 			'mcopt/metal/mixin/shade/ShadeWindowAccessor.java'
 	}
 	classpath = sourceSets.main.compileClasspath

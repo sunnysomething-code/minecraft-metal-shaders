@@ -1,18 +1,17 @@
 package mcopt.metal.own;
 
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.block.BlockAndTintGetter;
-import net.minecraft.client.renderer.chunk.SectionCopy;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.core.Holder;
-import net.minecraft.util.ARGB;
+import net.minecraft.util.FastColor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.Palette;
 import net.minecraft.world.level.chunk.PalettedContainer;
-import net.minecraft.client.renderer.chunk.RenderSectionRegion;
+import net.minecraft.client.renderer.chunk.RenderChunkRegion;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.LightCoordsUtil;
-import net.minecraft.world.level.CardinalLighting;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -24,7 +23,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * -Dmcopt.own.mesh.region=true: the section's neighbourhood as vanilla's renderers see it, cached for one compile. Block states
  * within 2 blocks of the section (the farthest any face cull, AO corner or fluid height looks) and sky / block light within 1
- * block are read from vanilla's RenderSectionRegion and the live light engine once per position, then served from flat arrays
+ * block are read from vanilla's RenderChunkRegion and the live light engine once per position, then served from flat arrays
  * (generation-stamped, so nothing is cleared between compiles). Values are what vanilla reads at that moment: identical output
  * for a scene whose light doesn't change mid-compile (vanilla's own 100-entry light cache makes the same assumption).
  */
@@ -43,18 +42,17 @@ public final class OwnRegion implements BlockAndTintGetter {
 	 */
 	static final boolean AOCACHE = Boolean.getBoolean("mcopt.own.mesh.aocache");
 	/**
-	 * -Dmcopt.own.mesh.frapiRegion=true: during our compile, vanilla's RenderSectionRegion (which Fabric API's renderer gets, as
+	 * -Dmcopt.own.mesh.frapiRegion=true: during our compile, vanilla's RenderChunkRegion (which Fabric API's renderer gets, as
 	 * Fabric API extends that class) answers getBlockState / getFluidState from this cache (OwnMeshRegionStateMixin), and the
 	 * lighter's cache hook accepts it too. Misses read the region's section copies directly (no recursion through the hook).
 	 */
 	public static final boolean FRAPI_REGION = Boolean.getBoolean("mcopt.own.mesh.frapiRegion");
-	private SectionCopy[] copies;
-	private int minSx, minSy, minSz;
+	private OwnRegionAccess backing;
 	final int[] aoLight = new int[S * S * S];
 	final float[] aoShade = new float[S * S * S];
 	final byte[] aoPerm = new byte[S * S * S];
 	private int gen;
-	private RenderSectionRegion region;
+	private RenderChunkRegion region;
 	private LevelLightEngine light;
 	private int sx, sy, sz, lx, ly, lz;
 	/** The OwnRegion of the compile running on this thread (ClientLevel.calculateBlockTint's hook asks), else null. */
@@ -76,7 +74,7 @@ public final class OwnRegion implements BlockAndTintGetter {
 	private int tx, ty, tz;
 	private final int[] ids = new int[4096];
 
-	static OwnRegion of(RenderSectionRegion region, BlockPos origin) {
+	static OwnRegion of(RenderChunkRegion region, BlockPos origin) {
 		OwnRegion r = LOCAL.get();
 		java.util.Arrays.fill(r.states, null);
 		java.util.Arrays.fill(r.sky, (byte) -1);
@@ -94,13 +92,8 @@ public final class OwnRegion implements BlockAndTintGetter {
 			r.gen = 1;
 		}
 		r.region = region;
-		if (FRAPI_REGION) {
-			r.copies = ((OwnRegionAccess) region).mcopt$sections();
-			r.minSx = (origin.getX() >> 4) - 1;
-			r.minSy = (origin.getY() >> 4) - 1;
-			r.minSz = (origin.getZ() >> 4) - 1;
-			((OwnRegionAccess) region).mcopt$own(r);  // a field on the region (a thread-local lookup cost more than the cache saved)
-		}
+		r.backing = FRAPI_REGION || PREFILL ? (OwnRegionAccess) region : null;
+
 		r.light = region.getLightEngine();
 		r.sx = origin.getX() - 2;
 		r.sy = origin.getY() - 2;
@@ -111,17 +104,17 @@ public final class OwnRegion implements BlockAndTintGetter {
 		r.tx = origin.getX() - TR;
 		r.ty = origin.getY() - 1;
 		r.tz = origin.getZ() - TR;
-		if (PREFILL) r.prefill(region);
+		if (PREFILL) r.prefill(origin);
+		if (FRAPI_REGION) r.backing.mcopt$own(r);
 		if (TINT) CURRENT.set(r);
 		return r;
 	}
 
 	/** Drops the region reference (the section copies) after the compile. */
 	void release() {
-		if (FRAPI_REGION) {
-			if (this.region != null) ((OwnRegionAccess) this.region).mcopt$own(null);
-			this.copies = null;
-		}
+		if (FRAPI_REGION && this.backing != null) this.backing.mcopt$own(null);
+		this.backing = null;
+
 		this.region = null;
 		this.light = null;
 		// the biome holders reach their level's biome registry: slots a later compile (or world) doesn't overwrite would keep an older
@@ -145,12 +138,12 @@ public final class OwnRegion implements BlockAndTintGetter {
 		SUSPENDED.get()[0] = on;
 	}
 
-	/** The section's 16^3 states (region index 13) into the state array, from one unpack of its palette storage. */
-	private void prefill(RenderSectionRegion region) {
-		SectionCopy copy = ((OwnRegionAccess) region).mcopt$sections()[13];
-		OwnRegionAccess.Copy c = (OwnRegionAccess.Copy) copy;
-		if (c.mcopt$debug()) return;
-		PalettedContainer<BlockState> section = c.mcopt$section();
+	/** Prefill the central section from its snapshot's palette in storage order. */
+	private void prefill(BlockPos origin) {
+		var copy = this.backing.mcopt$chunk(origin);
+		var snapshot = (OwnRegionAccess.Copy) copy;
+		if (snapshot.mcopt$debug()) return;
+		var section = snapshot.mcopt$section(this.region.getSectionIndex(origin.getY()));
 		int[] ids = this.ids;
 		BlockState[] states = this.states;
 		if (section == null) {
@@ -219,13 +212,13 @@ public final class OwnRegion implements BlockAndTintGetter {
 					col[i] = color;
 					cg[i] = g;
 				}
-				totalRed += ARGB.red(color);
-				totalGreen += ARGB.green(color);
-				totalBlue += ARGB.blue(color);
+				totalRed += FastColor.ARGB32.red(color);
+				totalGreen += FastColor.ARGB32.green(color);
+				totalBlue += FastColor.ARGB32.blue(color);
 			}
 		}
 		int count = w * w;
-		return ARGB.color(totalRed / count, totalGreen / count, totalBlue / count);
+		return (totalRed / count << 16) | (totalGreen / count << 8) | totalBlue / count;
 	}
 
 	@Override
@@ -242,11 +235,9 @@ public final class OwnRegion implements BlockAndTintGetter {
 		return this.raw(pos);
 	}
 
-	/** RenderSectionRegion.getBlockState's own body (section copy by section coordinates), bypassing the cache hook. */
+	/** A cache miss reads the same chunk snapshot without re-entering the region mixin. */
 	private BlockState raw(BlockPos pos) {
-		if (!FRAPI_REGION) return this.region.getBlockState(pos);
-		int sx = pos.getX() >> 4, sy = pos.getY() >> 4, sz = pos.getZ() >> 4;
-		return this.copies[sx - this.minSx + (sy - this.minSy) * 3 + (sz - this.minSz) * 9].getBlockState(pos);
+		return FRAPI_REGION ? this.backing.mcopt$chunk(pos).getBlockState(pos) : this.region.getBlockState(pos);
 	}
 
 	/** FRAPI_REGION: this thread's compile cache if r is its region, else null. */
@@ -281,28 +272,31 @@ public final class OwnRegion implements BlockAndTintGetter {
 	}
 
 	/**
-	 * BlockModelLighter.Cache.getLightCoords for this region: LightCoordsUtil.getLightCoords with the packed brightness (as
-	 * BrightnessGetter.DEFAULT packs it) cached per position instead of in the 100-entry hash map.
+	 * ModelBlockRenderer.Cache light lookup for this region, with packed brightness cached per position.
 	 */
 	public int lightCoords(BlockState state, BlockPos pos) {
-		if (state.emissiveRendering()) return 15728880;
+		if (state.emissiveRendering(this, pos)) return 15728880;
 		int x = pos.getX() - this.lx, y = pos.getY() - this.ly, z = pos.getZ() - this.lz;
 		int p;
 		if ((x | y | z) >= 0 && x < L && y < L && z < L) {
 			int i = (y * L + z) * L + x;
 			p = this.packed[i];
 			if (p < 0) {
-				p = LightCoordsUtil.BrightnessGetter.DEFAULT.packedBrightness(this, pos);
+				p = this.packedBrightness(pos);
 				this.packed[i] = p;
 			}
 		} else {
-			p = LightCoordsUtil.BrightnessGetter.DEFAULT.packedBrightness(this, pos);
+			p = this.packedBrightness(pos);
 		}
-		int blockLight = LightCoordsUtil.block(p), emission = state.getLightEmission();
-		return blockLight < emission ? LightCoordsUtil.withBlock(p, emission) : p;
+		int blockLight = LightTexture.block(p), emission = state.getLightEmission() << 4;
+		return blockLight < emission ? (p & 0xFFFF0000) | emission : p;
 	}
 
-	/** BlockModelLighter.Cache.getShadeBrightness for this region: cached per position, as vanilla's cache keys it. */
+	private int packedBrightness(BlockPos pos) {
+		return LightTexture.pack(this.getBrightness(LightLayer.BLOCK, pos), this.getBrightness(LightLayer.SKY, pos));
+	}
+
+	/** ModelBlockRenderer.Cache.getShadeBrightness for this region: cached per position, as vanilla's cache keys it. */
 	public float shadeBrightness(BlockState state, BlockPos pos) {
 		int x = pos.getX() - this.sx, y = pos.getY() - this.sy, z = pos.getZ() - this.sz;
 		if ((x | y | z) >= 0 && x < S && y < S && z < S) {
@@ -343,13 +337,19 @@ public final class OwnRegion implements BlockAndTintGetter {
 		return v;
 	}
 
-	/** AOCACHE: stateAt(p).isLightPermeable(), memoized at index i. */
+	/** AOCACHE: the vanilla AO corner permeability test, memoized at index i. */
 	boolean aoPerm(int i, int px, int py, int pz) {
 		int v = this.aoPerm[i];
 		if (v >= 0) return v != 0;
-		boolean b = this.stateAt(px, py, pz).isLightPermeable();
+		boolean b = this.lightPermeable(px, py, pz);
 		this.aoPerm[i] = (byte) (b ? 1 : 0);
 		return b;
+	}
+
+	boolean lightPermeable(int px, int py, int pz) {
+		var state = this.stateAt(px, py, pz);
+		var pos = this.scratch.set(px, py, pz);
+		return !state.isViewBlocking(this, pos) || state.getLightBlock(this, pos) == 0;
 	}
 
 	BlockState stateAt(int px, int py, int pz) {
@@ -366,21 +366,7 @@ public final class OwnRegion implements BlockAndTintGetter {
 	}
 
 	int lightAt(BlockState state, int px, int py, int pz) {
-		if (state.emissiveRendering()) return 15728880;
-		int x = px - this.lx, y = py - this.ly, z = pz - this.lz;
-		int p;
-		if ((x | y | z) >= 0 && x < L && y < L && z < L) {
-			int i = (y * L + z) * L + x;
-			p = this.packed[i];
-			if (p < 0) {
-				p = LightCoordsUtil.BrightnessGetter.DEFAULT.packedBrightness(this, this.scratch.set(px, py, pz));
-				this.packed[i] = p;
-			}
-		} else {
-			p = LightCoordsUtil.BrightnessGetter.DEFAULT.packedBrightness(this, this.scratch.set(px, py, pz));
-		}
-		int blockLight = LightCoordsUtil.block(p), emission = state.getLightEmission();
-		return blockLight < emission ? LightCoordsUtil.withBlock(p, emission) : p;
+		return this.lightCoords(state, this.scratch.set(px, py, pz));
 	}
 
 	float shadeAt(BlockState state, int px, int py, int pz) {
@@ -402,8 +388,8 @@ public final class OwnRegion implements BlockAndTintGetter {
 	}
 
 	@Override
-	public CardinalLighting cardinalLighting() {
-		return this.region.cardinalLighting();
+	public float getShade(Direction direction, boolean shade) {
+		return this.region.getShade(direction, shade);
 	}
 
 	@Override
@@ -417,8 +403,8 @@ public final class OwnRegion implements BlockAndTintGetter {
 	}
 
 	@Override
-	public int getMinY() {
-		return this.region.getMinY();
+	public int getMinBuildHeight() {
+		return this.region.getMinBuildHeight();
 	}
 
 	@Override

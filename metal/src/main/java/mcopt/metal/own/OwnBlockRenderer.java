@@ -370,10 +370,10 @@ final class OwnBlockRenderer {
 		BlockState state3 = level.stateAt(x3, y3, z3);
 		int light3 = level.lightAt(state3, x3, y3, z3);
 		float shade3 = level.shadeAt(state3, x3, y3, z3);
-		boolean lightPermeable0 = level.stateAt(x0 + dx, y0 + dy, z0 + dz).isLightPermeable();
-		boolean lightPermeable1 = level.stateAt(x1 + dx, y1 + dy, z1 + dz).isLightPermeable();
-		boolean lightPermeable2 = level.stateAt(x2 + dx, y2 + dy, z2 + dz).isLightPermeable();
-		boolean lightPermeable3 = level.stateAt(x3 + dx, y3 + dy, z3 + dz).isLightPermeable();
+		boolean lightPermeable0 = level.lightPermeable(x0 + dx, y0 + dy, z0 + dz);
+		boolean lightPermeable1 = level.lightPermeable(x1 + dx, y1 + dy, z1 + dz);
+		boolean lightPermeable2 = level.lightPermeable(x2 + dx, y2 + dy, z2 + dz);
+		boolean lightPermeable3 = level.lightPermeable(x3 + dx, y3 + dy, z3 + dz);
 		float shadeCorner02;
 		int lightCorner02;
 		if (!lightPermeable2 && !lightPermeable0) {
@@ -575,6 +575,6 @@ final class OwnBlockRenderer {
 
 	private static boolean aoP(OwnRegion level, int x, int y, int z) {
 		int i = level.aoIndex(x, y, z);
-		return i >= 0 ? level.aoPerm(i, x, y, z) : level.stateAt(x, y, z).isLightPermeable();
+		return i >= 0 ? level.aoPerm(i, x, y, z) : level.lightPermeable(x, y, z);
 	}
 }

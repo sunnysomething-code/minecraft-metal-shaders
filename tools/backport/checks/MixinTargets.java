@@ -39,12 +39,21 @@ final class MixinTargets {
 				if (!path.equals(root.resolve(mixin.name + ".class"))) continue;
 				var marker = annotations(mixin.visibleAnnotations, mixin.invisibleAnnotations).stream()
 					.filter(a -> a.desc.endsWith("/Mixin;")).findFirst().orElseThrow();
-				Type target = (Type)((List<?>)value(marker, "value")).get(0);
-				ClassNode vanilla = read(MixinTargets.class.getResourceAsStream("/" + target.getInternalName() + ".class"));
+				var types = (List<?>) value(marker, "value");
+				String target = types != null ? ((Type) types.get(0)).getInternalName()
+					: ((String) ((List<?>) value(marker, "targets")).get(0)).replace('.', '/');
+				ClassNode vanilla = read(MixinTargets.class.getResourceAsStream("/" + target + ".class"));
 				for (var f : mixin.fields) for (var a : annotations(f.visibleAnnotations, f.invisibleAnnotations)) {
 					if (a.desc.endsWith("/Shadow;")) CoreChecks.check(vanilla.fields.stream().anyMatch(v -> v.name.equals(f.name) && v.desc.equals(f.desc)), f.name);
 				}
 				for (var m : mixin.methods) for (var a : annotations(m.visibleAnnotations, m.invisibleAnnotations)) {
+					if (a.desc.endsWith("/Accessor;")) {
+						String name = (String) value(a, "value");
+						Type getter = Type.getReturnType(m.desc);
+						String field = (getter.equals(Type.VOID_TYPE) ? Type.getArgumentTypes(m.desc)[0] : getter).getDescriptor();
+						CoreChecks.check(vanilla.fields.stream().anyMatch(v -> v.name.equals(name) && v.desc.equals(field)), name + field);
+						checked++;
+					}
 					if (a.desc.endsWith("/Shadow;") || a.desc.endsWith("/Invoker;")) {
 						String name = a.desc.endsWith("/Invoker;") ? (String)value(a, "value") : m.name;
 						CoreChecks.check(vanilla.methods.stream().anyMatch(v -> v.name.equals(name) && v.desc.equals(m.desc)), name + m.desc);

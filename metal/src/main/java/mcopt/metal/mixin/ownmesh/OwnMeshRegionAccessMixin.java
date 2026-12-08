@@ -1,34 +1,40 @@
 package mcopt.metal.mixin.ownmesh;
 
+import mcopt.metal.own.OwnRegion;
 import mcopt.metal.own.OwnRegionAccess;
-import net.minecraft.client.renderer.chunk.RenderSectionRegion;
-import net.minecraft.client.renderer.chunk.SectionCopy;
+import net.minecraft.client.renderer.chunk.RenderChunk;
+import net.minecraft.client.renderer.chunk.RenderChunkRegion;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
-/** -Dmcopt.own.mesh.prefill: the region's section copies, for OwnRegion's unpack. */
-@Mixin(RenderSectionRegion.class)
+/** Supplies the same snapshot indexing as RenderChunkRegion.getBlockState. */
+@Mixin(RenderChunkRegion.class)
 abstract class OwnMeshRegionAccessMixin implements OwnRegionAccess {
-	@Shadow
-	@Final
-	private SectionCopy[] sections;
+	@Shadow @Final private int centerX;
+	@Shadow @Final private int centerZ;
+	@Shadow @Final protected RenderChunk[][] chunks;
 
-	@org.spongepowered.asm.mixin.Unique
-	private mcopt.metal.own.@org.jspecify.annotations.Nullable OwnRegion mcopt$own;
+	@Unique private @Nullable OwnRegion mcopt$own;
 
 	@Override
-	public mcopt.metal.own.@org.jspecify.annotations.Nullable OwnRegion mcopt$own() {
+	public @Nullable OwnRegion mcopt$own() {
 		return this.mcopt$own;
 	}
 
 	@Override
-	public void mcopt$own(mcopt.metal.own.@org.jspecify.annotations.Nullable OwnRegion own) {
+	public void mcopt$own(@Nullable OwnRegion own) {
 		this.mcopt$own = own;
 	}
 
 	@Override
-	public SectionCopy[] mcopt$sections() {
-		return this.sections;
+	public RenderChunk mcopt$chunk(BlockPos pos) {
+		int x = SectionPos.blockToSectionCoord(pos.getX()) - this.centerX;
+		int z = SectionPos.blockToSectionCoord(pos.getZ()) - this.centerZ;
+		return this.chunks[x][z];
 	}
 }

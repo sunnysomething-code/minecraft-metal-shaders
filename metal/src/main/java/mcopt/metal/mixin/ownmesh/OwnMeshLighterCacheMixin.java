@@ -1,8 +1,7 @@
 package mcopt.metal.mixin.ownmesh;
 
 import mcopt.metal.own.OwnRegion;
-import net.minecraft.client.renderer.block.BlockAndTintGetter;
-import net.minecraft.client.renderer.block.BlockModelLighter;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,9 +14,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * served from the region's per-position arrays (same values as vanilla's 100-entry hash caches compute). Any other level:
  * untouched.
  */
-@Mixin(BlockModelLighter.Cache.class)
+@Mixin(targets = "net.minecraft.client.renderer.block.ModelBlockRenderer$Cache")
 abstract class OwnMeshLighterCacheMixin {
-	@Inject(method = "getLightCoords", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "getLightColor", at = @At("HEAD"), cancellable = true)
 	private void mcopt$ownLight(BlockState state, BlockAndTintGetter level, BlockPos pos, CallbackInfoReturnable<Integer> cir) {
 		OwnRegion r = level instanceof OwnRegion o ? o : OwnRegion.FRAPI_REGION ? OwnRegion.forRegion(level) : null;
 		if (r != null) cir.setReturnValue(r.lightCoords(state, pos));

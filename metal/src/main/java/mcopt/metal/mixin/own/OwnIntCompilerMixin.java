@@ -1,7 +1,7 @@
 package mcopt.metal.mixin.own;
 
 import mcopt.metal.own.OwnMaterials;
-import net.minecraft.client.renderer.chunk.RenderSectionRegion;
+import net.minecraft.client.renderer.chunk.RenderChunkRegion;
 import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,8 +25,8 @@ abstract class OwnIntCompilerMixin {
 	}
 
 	@Redirect(method = "compile", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
-	private BlockState mcopt$ownMaterial(RenderSectionRegion region, BlockPos pos) {
+		target = "Lnet/minecraft/client/renderer/chunk/RenderChunkRegion;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
+	private BlockState mcopt$ownMaterial(RenderChunkRegion region, BlockPos pos) {
 		BlockState state = region.getBlockState(pos);
 		if (OwnMaterials.ON) OwnMaterials.block(pos.getX(), pos.getY(), pos.getZ(), state);
 		return state;

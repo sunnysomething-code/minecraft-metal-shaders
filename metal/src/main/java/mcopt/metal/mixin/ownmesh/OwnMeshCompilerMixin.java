@@ -7,7 +7,7 @@ import mcopt.metal.own.OwnMesher;
 import net.minecraft.client.color.block.BlockColors;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
-import net.minecraft.client.renderer.chunk.RenderSectionRegion;
+import net.minecraft.client.renderer.chunk.RenderChunkRegion;
 import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.core.SectionPos;
 import org.spongepowered.asm.mixin.Final;
@@ -34,7 +34,7 @@ abstract class OwnMeshCompilerMixin {
 	private BlockColors blockColors;
 
 	@Inject(method = "compile", at = @At("HEAD"), cancellable = true)
-	private void mcopt$ownMesh(SectionPos sectionPos, RenderSectionRegion region, VertexSorting vertexSorting, SectionBufferBuilderPack builders,
+	private void mcopt$ownMesh(SectionPos sectionPos, RenderChunkRegion region, VertexSorting vertexSorting, SectionBufferBuilderPack builders,
 		CallbackInfoReturnable<SectionCompiler.Results> cir) {
 		if (OwnMesher.VERIFY) OwnMeshVerify.before(this.ambientOcclusion, this.cutoutLeaves, this.blockModelSet, this.blockColors,
 			sectionPos, region, builders);
@@ -48,7 +48,7 @@ abstract class OwnMeshCompilerMixin {
 	}
 
 	@Inject(method = "compile", at = @At("RETURN"))
-	private void mcopt$ownMeshVanilla(SectionPos sectionPos, RenderSectionRegion region, VertexSorting vertexSorting, SectionBufferBuilderPack builders,
+	private void mcopt$ownMeshVanilla(SectionPos sectionPos, RenderChunkRegion region, VertexSorting vertexSorting, SectionBufferBuilderPack builders,
 		CallbackInfoReturnable<SectionCompiler.Results> cir) {
 		if (cir.getReturnValue() == null) return;
 		if (OwnMeshStats.ON) OwnMeshStats.end();

@@ -1,7 +1,7 @@
 package mcopt.metal.mixin.ownmesh;
 
 import mcopt.metal.own.OwnRegion;
-import net.minecraft.client.renderer.chunk.RenderSectionRegion;
+import net.minecraft.client.renderer.chunk.RenderChunkRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * -Dmcopt.own.mesh.frapiRegion: while our compile runs on this region (Fabric API's renderer reads it), block and fluid states
  * come from the compile's OwnRegion cache: the same states, each read from the section copy once. Any other use: untouched.
  */
-@Mixin(RenderSectionRegion.class)
+@Mixin(RenderChunkRegion.class)
 abstract class OwnMeshRegionStateMixin {
 	@Inject(method = "getBlockState", at = @At("HEAD"), cancellable = true)
 	private void mcopt$ownState(BlockPos pos, CallbackInfoReturnable<BlockState> cir) {

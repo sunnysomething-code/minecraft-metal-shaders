@@ -10,7 +10,7 @@ import net.minecraft.client.color.block.BlockColors;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.minecraft.client.renderer.chunk.RenderSectionRegion;
+import net.minecraft.client.renderer.chunk.RenderChunkRegion;
 import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.core.SectionPos;
 import org.lwjgl.system.MemoryUtil;
@@ -32,7 +32,7 @@ public final class OwnMeshVerify {
 
 	/** Our mesher on the region, before vanilla's compile (so tint cache misses go through our blend and get checked). */
 	public static void before(boolean ambientOcclusion, boolean cutoutLeaves, BlockStateModelSet blockModelSet,
-		BlockColors blockColors, SectionPos sectionPos, RenderSectionRegion region, SectionBufferBuilderPack builders) {
+		BlockColors blockColors, SectionPos sectionPos, RenderChunkRegion region, SectionBufferBuilderPack builders) {
 		OwnQuads quads = OwnQuads.get();
 		SectionCompiler.Results ours = new SectionCompiler.Results();
 		boolean shade = OwnMaterials.ON, was = shade && OwnMaterials.compiling();
