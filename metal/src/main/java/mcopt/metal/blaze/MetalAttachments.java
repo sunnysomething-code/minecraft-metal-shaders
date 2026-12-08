@@ -64,7 +64,7 @@ public final class MetalAttachments implements AutoCloseable {
 		try (var stack = MemoryStack.stackPush()) {
 			long colors = MemoryUtil.memAddress(stack.longs(color));
 			long clears = MemoryUtil.memAddress(stack.floats(clearColor ? 1f : 0f, r, g, b, a));
-			MetalCalls.mc_render_begin(encoder, 1, colors, clears, depth, clearDepth && useDepth ? 1 : 0,
+			mcopt.metal.Native.renderBegin(encoder, 1, colors, clears, depth, clearDepth && useDepth ? 1 : 0,
 				(float)ClipDepth.clearValue(glDepth), width, height);
 		}
 	}

@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: Apache-2.0
+package mcopt.metal.blaze;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import mcopt.metal.MetalBuffer;
+import mcopt.metal.MetalResourceOwner;
+import mcopt.metal.Native;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+import static org.lwjgl.util.spvc.Spvc.*;
+
+/** Linked Metal libraries, uniform values and render pipeline variants of one 1.20.1 program object. */
+public final class BlazeProgram implements AutoCloseable {
+	private record Pipeline(BlazeVertexLayout format, int topology, BlazeRasterState.Color color, boolean depth) {}
+	private record Location(Value value, int element) {}
+	private static final class Value {
+		final BlazeShaderLayout.Uniform field;
+		final ByteBuffer data;
+		final int[] units;
+		MetalBuffer large;
+		Value(BlazeShaderLayout.Uniform field) {
+			this.field = field;
+			units = field.sampler() ? new int[field.count()] : null;
+			data = units == null ? ByteBuffer.allocateDirect(field.bytes()).order(ByteOrder.nativeOrder()) : null;
+		}
+		void dirty() { if (large != null) { large.close(); large = null; } }
+	}
+
+	private final MetalResourceOwner owner;
+	private final BlazeShaderLayout layout;
+	private final Map<String, Integer> attributes, names = new HashMap<>();
+	private final ArrayList<Location> locations = new ArrayList<>();
+	private final ArrayList<Value> values = new ArrayList<>();
+	private final Map<Pipeline, Long> pipelines = new HashMap<>();
+	private final long[] depths = new long[16];
+	private long vertex, fragment;
+
+	public BlazeProgram(MetalResourceOwner owner, BlazeShaderLayout layout) {
+		this.owner = owner;
+		this.layout = layout;
+		attributes = layout.attributes();
+		for (var field : layout.uniforms().values()) {
+			var value = new Value(field);
+			values.add(value);
+			names.put(field.name(), locations.size());
+			for (int i = 0; i < field.count(); i++) {
+				names.put(field.name() + "[" + i + "]", locations.size());
+				locations.add(new Location(value, i));
+			}
+		}
+		vertex = library(layout.vertex);
+		try { fragment = library(layout.fragment); }
+		catch (RuntimeException | Error failure) { close(); throw failure; }
+	}
+
+	private long library(SpirvStage.Source stage) {
+		// MSL may be much larger than LWJGL's per-thread scratch stack.
+		var source = MemoryUtil.memUTF8(stage.msl());
+		try (var stack = MemoryStack.stackPush()) {
+			var error = stack.calloc(2048);
+			long handle = Native.libraryNew(owner.context(), MemoryUtil.memAddress(source), MemoryUtil.memAddress(error), error.remaining());
+			if (handle == 0) throw new IllegalArgumentException("Metal library " + stage.entry() + ": " + MemoryUtil.memUTF8(MemoryUtil.memAddress(error)));
+			return handle;
+		} finally { MemoryUtil.memFree(source); }
+	}
+
+	public int uniformLocation(String name) { return names.getOrDefault(name, -1); }
+	public int attributeLocation(String name) { return attributes.getOrDefault(name, -1); }
+
+	public void floats(int at, int rows, int columns, boolean transpose, FloatBuffer data) {
+		if (at == -1) return;
+		var loc = locations.get(at);
+		var value = loc.value;
+		var f = value.field;
+		if (f.scalarType() != SPVC_BASETYPE_FP32 || f.rows() != rows || f.columns() != columns)
+			throw new IllegalArgumentException("Wrong float upload for " + f.name());
+		int elements = elements(f, loc.element, data.remaining(), rows * columns);
+		value.dirty();
+		for (int e = 0; e < elements; e++) {
+			int src = data.position() + e * rows * columns, dst = (loc.element + e) * f.elementBytes();
+			for (int c = 0; c < columns; c++) for (int r = 0; r < rows; r++)
+				value.data.putFloat(dst + c * f.columnBytes() + r * 4, data.get(src + (transpose ? r * columns + c : c * rows + r)));
+		}
+	}
+
+	public void integers(int at, int rows, IntBuffer data) {
+		if (at == -1) return;
+		var loc = locations.get(at);
+		var value = loc.value;
+		var f = value.field;
+		if (f.scalarType() == SPVC_BASETYPE_FP32 || f.columns() != 1 || f.rows() != rows)
+			throw new IllegalArgumentException("Wrong integer upload for " + f.name());
+		int elements = elements(f, loc.element, data.remaining(), rows);
+		value.dirty();
+		for (int e = 0; e < elements; e++) for (int r = 0; r < rows; r++) {
+			int word = data.get(data.position() + e * rows + r);
+			int dst = (loc.element + e) * f.elementBytes() + r * f.scalarBytes();
+			if (f.sampler()) value.units[loc.element + e] = word;
+			else if (f.scalarType() == SPVC_BASETYPE_BOOLEAN) value.data.put(dst, (byte)(word == 0 ? 0 : 1));
+			else value.data.putInt(dst, word);
+		}
+	}
+
+	private static int elements(BlazeShaderLayout.Uniform field, int offset, int words, int components) {
+		if (words % components != 0) throw new IllegalArgumentException("Incomplete uniform " + field.name());
+		return Math.min(words / components, field.count() - offset);
+	}
+
+	private long pipeline(Pipeline p) {
+		try (var stack = MemoryStack.stackPush()) {
+			var d = stack.mallocInt(12 + p.format.descriptorWords());
+			p.format.write(d);
+			var c = p.color;
+			d.put(1).put(c.format()).put(c.mask()).put(c.blend() ? 1 : 0)
+				.put(c.srcRgb()).put(c.dstRgb()).put(c.equation()).put(c.srcAlpha()).put(c.dstAlpha()).put(c.equation());
+			d.put(p.depth ? 252 : 0).put(p.topology).flip();
+			var error = stack.calloc(2048);
+			long result = Native.pipelineNew(owner.context(), vertex, MemoryUtil.memAddress(stack.UTF8(layout.vertex.entry())), fragment,
+				MemoryUtil.memAddress(stack.UTF8(layout.fragment.entry())), MemoryUtil.memAddress(d), MemoryUtil.memAddress(error), error.remaining());
+			if (result == 0) throw new IllegalArgumentException("Cannot link Metal render pipeline: " + MemoryUtil.memUTF8(MemoryUtil.memAddress(error)));
+			return result;
+		}
+	}
+
+	public void bind(long encoder, MetalTargets targets, BlazeVertexLayout format, int primitive) {
+		if (vertex == 0) throw new IllegalStateException("Metal program closed");
+		var target = targets.drawTarget();
+		var raster = targets.raster;
+		boolean depth = target.depth() != 0;
+		var p = new Pipeline(format, primitive == 0 ? 1 : primitive < 3 ? 2 : 3, raster.color(target.colorFormat(), targets.colorMask()), depth);
+		long pipeline = pipelines.computeIfAbsent(p, this::pipeline);
+		int compare = raster.depthTest && depth ? raster.compare : 7;
+		int write = raster.depthTest && depth && targets.depthWrite() ? 1 : 0;
+		int key = compare * 2 + write;
+		if (depths[key] == 0) {
+			depths[key] = Native.depthStateNew(owner.context(), compare, write);
+			if (depths[key] == 0) throw new OutOfMemoryError("Metal depth state");
+		}
+		targets.beginDraw();
+		Native.pipeline(encoder, pipeline, depths[key], raster.cull ? 1 : 0, raster.wireframe ? 1 : 0,
+			raster.polygonOffset ? -raster.offsetUnits : 0, raster.polygonOffset ? -raster.offsetFactor : 0, primitive);
+		for (Value v : values) {
+			int slot = v.field.slot();
+			if (v.units != null) {
+				for (int i = 0; i < v.units.length; i++) Native.texture(encoder, slot + i, targets.sampledTexture(v.units[i]), targets.sampledSampler(v.units[i]));
+			} else if (v.data.capacity() <= 4096) {
+				Native.bytes(encoder, slot, MemoryUtil.memAddress(v.data), v.data.capacity());
+			} else {
+				if (v.large == null) v.large = MetalBuffer.upload(owner, MetalBuffer.USAGE_UNIFORM, v.data);
+				Native.buffer(encoder, slot, v.large.handle(), 0);
+			}
+		}
+	}
+
+	@Override public void close() {
+		for (var value : values) value.dirty();
+		for (long pipeline : pipelines.values()) owner.releaseLater(pipeline);
+		pipelines.clear();
+		for (long depth : depths) owner.releaseLater(depth);
+		java.util.Arrays.fill(depths, 0);
+		owner.releaseLater(vertex); owner.releaseLater(fragment);
+		vertex = fragment = 0;
+	}
+}

@@ -4,6 +4,8 @@ package mcopt.metal;
 import mcopt.metal.bindings.MetalCalls;
 import mcopt.metal.blaze.MetalAttachments;
 import mcopt.metal.blaze.MetalTargets;
+import mcopt.metal.blaze.BlazePrograms;
+import mcopt.metal.blaze.BlazeVertices;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
@@ -12,6 +14,8 @@ public final class MetalBackend {
 	private static long context, window;
 	private static MetalSurface surface;
 	private static MetalTargets targets;
+	private static BlazePrograms programs;
+	private static BlazeVertices vertices;
 	private static long presentTexture;
 
 	private MetalBackend() {}
@@ -38,6 +42,8 @@ public final class MetalBackend {
 		surface = new MetalSurface(context(), glfwWindow);
 		try {
 			targets = new MetalTargets(context, surface.encoder());
+			programs = new BlazePrograms(surface.submission());
+			vertices = new BlazeVertices(surface.submission());
 		} catch (RuntimeException | Error failure) {
 			surface.close();
 			surface = null;
@@ -48,6 +54,8 @@ public final class MetalBackend {
 
 	public static boolean owns(long glfwWindow) { return surface != null && glfwWindow == window; }
 	public static MetalTargets targets() { return targets; }
+	public static BlazePrograms programs() { return programs; }
+	public static BlazeVertices vertices() { return vertices; }
 	public static boolean active() { return surface != null; }
 	public static void drain() { surface.drain(); }
 	public static MetalResourceOwner resources() { return surface.submission(); }
@@ -81,6 +89,8 @@ public final class MetalBackend {
 		try {
 			MetalCalls.mc_release(presentTexture);
 			presentTexture = 0;
+			programs.close();
+			vertices.close();
 			targets.close();
 		} finally {
 			try {
@@ -88,6 +98,8 @@ public final class MetalBackend {
 			} finally {
 				surface = null;
 				targets = null;
+				programs = null;
+				vertices = null;
 				window = 0;
 			}
 		}

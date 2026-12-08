@@ -49,6 +49,9 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 		if (failure instanceof RuntimeException error) throw error;
 	}
 
+	public long recordingIndex() { return submitted + 1; }
+	public long completedIndex() { return completed; }
+
 	public long encoder() {
 		if (encoder == 0) throw new IllegalStateException("Metal encoder is closed");
 		return encoder;

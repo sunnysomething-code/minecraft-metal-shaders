@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: Apache-2.0
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
+import java.util.List;
+import mcopt.metal.bindings.MetalCalls;
+import mcopt.metal.blaze.BlazePrograms;
+import mcopt.metal.blaze.BlazeVertices;
+import mcopt.metal.blaze.MetalSubmission;
+import mcopt.metal.blaze.MetalTargets;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+
+final class BlazeGpuChecks {
+	private static int stage(BlazePrograms programs, int type, String source) {
+		int id = programs.createShader(type);
+		programs.source(id, List.of("#version 150\n", source));
+		programs.compile(id);
+		CoreChecks.check(programs.shaderParameter(id, 0x8B81) == 1, programs.shaderLog(id, 4096));
+		return id;
+	}
+
+	static void draw(MetalSubmission frames, MetalTargets targets, long readback) {
+		try (var programs = new BlazePrograms(frames); var vertices = new BlazeVertices(frames);
+		     var target = targets.create(true, 8, 8); var stack = MemoryStack.stackPush()) {
+			int vs = stage(programs, 0x8B31, """
+				uniform mat3 Basis;
+				in vec2 Position;
+				in vec4 Color;
+				out vec4 tint;
+				out vec2 uv;
+				void main() { gl_Position = vec4(Basis * vec3(Position, -0.5), 1.0); uv = vec2(0.5); tint = Color; }
+				""");
+			int fs = stage(programs, 0x8B30, """
+				uniform sampler2D Image;
+				uniform vec4 Multiplier;
+				in vec2 uv;
+				in vec4 tint;
+				out vec4 color;
+				void main() { color = texture(Image, uv) * tint * Multiplier; }
+				""");
+			int id = programs.createProgram();
+			programs.attach(id, vs); programs.attach(id, fs);
+			programs.deleteShader(vs); programs.deleteShader(fs);
+			programs.bindAttribute(id, 3, "Position"); programs.bindAttribute(id, 1, "Color");
+			programs.link(id);
+			CoreChecks.check(programs.programParameter(id, 0x8B82) == 1, programs.programLog(id, 4096));
+			programs.use(id);
+			var program = programs.active();
+			program.floats(programs.uniform(id, "Basis"), 3, 3, false, FloatBuffer.wrap(new float[]{1,0,0, 0,1,0, 0,0,1}));
+			program.floats(programs.uniform(id, "Multiplier"), 4, 1, false, FloatBuffer.wrap(new float[]{1,1,0,1}));
+			program.integers(programs.uniform(id, "Image"), 1, IntBuffer.wrap(new int[]{2}));
+
+			int image = targets.newImage();
+			targets.activeTexture(2); targets.bindTexture(image);
+			targets.currentImage().allocate(0x1908, 1, 1, 1);
+			var texel = stack.bytes((byte)255, (byte)127, (byte)255, (byte)255);
+			targets.currentImage().upload(0, 0, 0, 1, 1, 0x1908, 0x1401, MemoryUtil.memAddress(texel), targets.unpack);
+			targets.currentImage().parameter(10241, 9728);
+			targets.bind(0x8D40, target.framebuffer); targets.viewport(0, 0, 8, 8);
+			targets.clearColor(0,0,0,0); targets.clearDepth(1); targets.clear(0x4100);
+			targets.raster.depthTest = true;
+
+			int vao = vertices.newArray(), vbo = vertices.newBuffer(), ibo = vertices.newBuffer();
+			vertices.bindArray(vao); vertices.bindBuffer(34962, vbo);
+			ByteBuffer data = ByteBuffer.allocate(4 * 12).order(ByteOrder.nativeOrder());
+			for (int i = 0; i < 4; i++) data.putFloat((i == 0 || i == 3) ? -1f : 1f).putFloat(i < 2 ? -1f : 1f).putInt(-1);
+			vertices.data(34962, data.capacity(), data.flip());
+			vertices.pointer(3, 2, 5126, false, 12, 0); vertices.enable(3, true);
+			vertices.pointer(1, 4, 5121, true, 12, 8); vertices.enable(1, true);
+			vertices.bindBuffer(34963, ibo); vertices.data(34963, 12, null);
+			vertices.map(34963, 35001).asShortBuffer().put(new short[]{0,1,2,2,3,0});
+			vertices.unmap(34963);
+			vertices.draw(program, targets, 4, 6, 5123, 0);
+			vertices.deleteArray(vao); vertices.deleteBuffer(vbo); vertices.deleteBuffer(ibo);
+			targets.deleteImage(image); programs.deleteProgram(id); programs.use(0);
+			MetalCalls.mc_blit_texture_to_buffer(frames.encoder(), target.attachments.color(), 0, 4, 4, 1, 1, readback, 0, 256);
+			MetalCalls.mc_blit_texture_to_buffer(frames.encoder(), target.attachments.depth(), 0, 4, 4, 1, 1, readback, 256, 256);
+			frames.drain();
+			long address = MetalCalls.mc_buffer_contents(readback);
+			CoreChecks.check(MemoryUtil.memGetInt(address) == 0xff007fff, "textured Metal indexed draw RGBA");
+			CoreChecks.close(MemoryUtil.memGetFloat(address + 256), 0.75f);
+			targets.raster.depthTest = false;
+			targets.activeTexture(0);
+			System.out.println("Passed Blaze3D shaderc-to-Metal indexed draw with matrix, varying, sampler, RGBA and reversed-depth readback.");
+		}
+	}
+}

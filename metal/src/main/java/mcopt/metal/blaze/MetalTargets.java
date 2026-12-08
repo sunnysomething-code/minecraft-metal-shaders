@@ -17,6 +17,9 @@ public final class MetalTargets implements AutoCloseable {
 	private final int[] boundTextures = new int[12]; // GlStateManager.TEXTURE_COUNT
 	private int nextName = 1, activeUnit;
 	private final MetalAttachments defaultBuffer;
+	private final Map<Integer, Target> attachmentNames = new HashMap<>();
+	private final long[] attachmentSamplers = new long[2];
+	public final BlazeRasterState raster = new BlazeRasterState();
 	private int defaultWidth, defaultHeight;
 	private Target write, read;
 	private int vx, vy, vw, vh, sx, sy, sw, sh;
@@ -63,12 +66,16 @@ public final class MetalTargets implements AutoCloseable {
 			attachments.resize(w, h);
 			framebuffers.put(framebuffer, this);
 			textures.put(color, attachments.color());
+			attachmentNames.put(color, this);
+			if (useDepth) attachmentNames.put(depth, this);
 			if (useDepth) textures.put(depth, attachments.depth());
 		}
 
 		@Override
 		public void close() {
 			if (framebuffers.remove(framebuffer) == null) return;
+			attachmentNames.remove(color);
+			attachmentNames.remove(depth);
 			textures.remove(color);
 			textures.remove(depth);
 			for (int i = 0; i < boundTextures.length; i++)
@@ -145,6 +152,21 @@ public final class MetalTargets implements AutoCloseable {
 		boundTextures[unit] = id;
 	}
 
+	public int colorMask() { return colorMask; }
+	public boolean depthWrite() { return depthWrite; }
+	public long sampledSampler(int unit) {
+		int id = boundTextures[unit];
+		BlazeTexture image = images.get(id);
+		if (image != null) return image.sampler();
+		Target target = attachmentNames.get(id);
+		int linear = target != null && target.color == id && target.filter == 0x2601 ? 1 : 0;
+		if (attachmentSamplers[linear] == 0) {
+			attachmentSamplers[linear] = MetalCalls.mc_sampler_new(context, 0, 0, linear, linear, 0, 1, 0);
+			if (attachmentSamplers[linear] == 0) throw new OutOfMemoryError("Metal framebuffer sampler");
+		}
+		return attachmentSamplers[linear];
+	}
+
 	public long sampledTexture(int unit) { return texture(boundTextures[unit]); }
 	public MetalAttachments drawTarget() { return write != null ? write.attachments : defaultBuffer(); }
 	public MetalAttachments readTarget() { return read != null ? read.attachments : defaultBuffer(); }
@@ -158,8 +180,8 @@ public final class MetalTargets implements AutoCloseable {
 		var a = drawTarget();
 		a.begin(false, 0, 0, 0, 0, false, 1);
 		MetalCalls.mc_blaze_viewport(encoder, vx, vy, vw, vh);
-		if (scissor) MetalCalls.mc_r_scissor(encoder, sx, sy, sw, sh);
-		else MetalCalls.mc_r_scissor(encoder, 0, 0, a.width(), a.height());
+		if (scissor) mcopt.metal.Native.scissor(encoder, sx, sy, sw, sh);
+		else mcopt.metal.Native.scissor(encoder, 0, 0, a.width(), a.height());
 	}
 
 	public void scissor(boolean on) { scissor = on; }
@@ -197,6 +219,8 @@ public final class MetalTargets implements AutoCloseable {
 		for (var image : images.values()) image.close();
 		images.clear();
 		uploads.close();
+		for (long sampler : attachmentSamplers) MetalCalls.mc_release(sampler);
+		Arrays.fill(attachmentSamplers, 0);
 		defaultBuffer.close();
 		Arrays.fill(boundTextures, 0);
 	}

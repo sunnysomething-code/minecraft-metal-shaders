@@ -62,6 +62,7 @@ public final class GpuChecks {
 		     var mesh = dh.createBuffer();
 		     var atlas = new DhAtlas(context, frames.encoder())) {
 			checkSharedBuffers(frames, readback);
+			BlazeGpuChecks.draw(frames, targets, readback);
 			// Ordinary game image upload: cropped RGB source with row padding into the RGBA atlas, copied back synchronously.
 			int imageId = targets.newImage();
 			targets.bindTexture(imageId);
