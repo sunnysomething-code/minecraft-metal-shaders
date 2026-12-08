@@ -1,7 +1,7 @@
 // Copyright 2026 mcopt-shade contributors. Licensed under the Apache License, Version 2.0 (LICENSE).
 package mcopt.metal.shade.shadow;
 
-import static mcopt.metal.bindings.MetalLibrary.bind;
+import mcopt.metal.bindings.MetalLibrary;
 
 import java.lang.invoke.MethodHandle;
 
@@ -9,41 +9,41 @@ import java.lang.invoke.MethodHandle;
 /** Downcalls into mcshadow.m (in libmcmetal). Pointers cross as longs. */
 final class ShadowNative {
 
-	private static final MethodHandle NEW = bind("mc_shadow_new", long.class, long.class, long.class, int.class, int.class, int.class, long.class, int.class);
-	private static final MethodHandle FREE = bind("mc_shadow_free", void.class, long.class);
-	private static final MethodHandle TEXTURE = bind("mc_shadow_texture", long.class, long.class);
-	private static final MethodHandle COMPARE_SAMPLER = bind("mc_shadow_compare_sampler", long.class, long.class);
-	private static final MethodHandle RENDER = bind("mc_shadow_render", int.class, long.class, long.class, int.class, long.class, int.class, long.class, long.class,
+	private static final MethodHandle NEW = MetalLibrary.bind("mc_shadow_new", long.class, long.class, long.class, int.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle FREE = MetalLibrary.bind("mc_shadow_free", void.class, long.class);
+	private static final MethodHandle TEXTURE = MetalLibrary.bind("mc_shadow_texture", long.class, long.class);
+	private static final MethodHandle COMPARE_SAMPLER = MetalLibrary.bind("mc_shadow_compare_sampler", long.class, long.class);
+	private static final MethodHandle RENDER = MetalLibrary.bind("mc_shadow_render", int.class, long.class, long.class, int.class, long.class, int.class, long.class, long.class,
 		long.class, long.class, long.class, int.class, long.class, float.class, float.class);
-	private static final MethodHandle ENT_RECORD = bind("mc_shadow_entity_record", int.class, long.class, long.class, long.class, int.class, int.class, int.class, long.class,
+	private static final MethodHandle ENT_RECORD = MetalLibrary.bind("mc_shadow_entity_record", int.class, long.class, long.class, long.class, int.class, int.class, int.class, long.class,
 		float.class);
-	private static final MethodHandle ENT_INIT = bind("mc_shadow_entity_init", int.class, long.class, long.class, int.class);
-	private static final MethodHandle ENT_COMMIT = bind("mc_shadow_entity_commit", void.class, long.class, long.class);
-	private static final MethodHandle ENT_RESET = bind("mc_shadow_entity_reset", void.class, long.class);
-	private static final MethodHandle ENT_SHIFT = bind("mc_shadow_entity_shift", void.class, long.class, float.class, float.class, float.class, int.class);
-	private static final MethodHandle ENT_COUNT = bind("mc_shadow_entity_count", int.class, long.class);
-	private static final MethodHandle BIND = bind("mc_shadow_bind", void.class, long.class, long.class, int.class, int.class);
-	private static final MethodHandle TINT_INIT = bind("mc_shadow_tint_init", int.class, long.class, int.class, long.class, int.class);
-	private static final MethodHandle TINT_TEXTURE = bind("mc_shadow_tint_texture", long.class, long.class);
-	private static final MethodHandle TINT_RENDER = bind("mc_shadow_tint_render", int.class, long.class, long.class, long.class, int.class, long.class, long.class,
+	private static final MethodHandle ENT_INIT = MetalLibrary.bind("mc_shadow_entity_init", int.class, long.class, long.class, int.class);
+	private static final MethodHandle ENT_COMMIT = MetalLibrary.bind("mc_shadow_entity_commit", void.class, long.class, long.class);
+	private static final MethodHandle ENT_RESET = MetalLibrary.bind("mc_shadow_entity_reset", void.class, long.class);
+	private static final MethodHandle ENT_SHIFT = MetalLibrary.bind("mc_shadow_entity_shift", void.class, long.class, float.class, float.class, float.class, int.class);
+	private static final MethodHandle ENT_COUNT = MetalLibrary.bind("mc_shadow_entity_count", int.class, long.class);
+	private static final MethodHandle BIND = MetalLibrary.bind("mc_shadow_bind", void.class, long.class, long.class, int.class, int.class);
+	private static final MethodHandle TINT_INIT = MetalLibrary.bind("mc_shadow_tint_init", int.class, long.class, int.class, long.class, int.class);
+	private static final MethodHandle TINT_TEXTURE = MetalLibrary.bind("mc_shadow_tint_texture", long.class, long.class);
+	private static final MethodHandle TINT_RENDER = MetalLibrary.bind("mc_shadow_tint_render", int.class, long.class, long.class, long.class, int.class, long.class, long.class,
 		long.class, long.class, long.class, int.class, long.class, long.class, int.class);
 	// M3.3: far cascade spread (second map, swap), the shadow passes' GPU timers, the lite tint map
-	private static final MethodHandle RENDER_EX = bind("mc_shadow_render_ex", int.class, long.class, long.class, int.class, long.class, int.class, long.class, long.class,
+	private static final MethodHandle RENDER_EX = MetalLibrary.bind("mc_shadow_render_ex", int.class, long.class, long.class, int.class, long.class, int.class, long.class, long.class,
 		long.class, long.class, long.class, int.class, long.class, float.class, float.class, int.class, int.class, int.class, long.class);
 	// v12: mcopt's own terrain as casters (mc_shadow_own_init with own's library; the per-cascade draw goes with renderEx)
-	private static final MethodHandle OWN_INIT = bind("mc_shadow_own_init", int.class, long.class, long.class, int.class, int.class, long.class, int.class);
-	private static final MethodHandle OWN_LIBRARY = bind("mco_library", long.class, long.class);
-	private static final MethodHandle SPREAD_INIT = bind("mc_shadow_spread_init", int.class, long.class);
-	private static final MethodHandle SWAP = bind("mc_shadow_swap", void.class, long.class);
-	private static final MethodHandle TIMES_FRAME = bind("mc_shadow_times_frame", int.class, long.class, long.class);
-	private static final MethodHandle TIMES = bind("mc_shadow_times", void.class, long.class, long.class);
-	private static final MethodHandle TINT_LITE_INIT = bind("mc_shadow_tint_lite_init", long.class, long.class, int.class);
-	private static final MethodHandle TINT_RENDER_EX = bind("mc_shadow_tint_render_ex", int.class, long.class, long.class, long.class, int.class, long.class, long.class,
+	private static final MethodHandle OWN_INIT = MetalLibrary.bind("mc_shadow_own_init", int.class, long.class, long.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle OWN_LIBRARY = MetalLibrary.bind("mco_library", long.class, long.class);
+	private static final MethodHandle SPREAD_INIT = MetalLibrary.bind("mc_shadow_spread_init", int.class, long.class);
+	private static final MethodHandle SWAP = MetalLibrary.bind("mc_shadow_swap", void.class, long.class);
+	private static final MethodHandle TIMES_FRAME = MetalLibrary.bind("mc_shadow_times_frame", int.class, long.class, long.class);
+	private static final MethodHandle TIMES = MetalLibrary.bind("mc_shadow_times", void.class, long.class, long.class);
+	private static final MethodHandle TINT_LITE_INIT = MetalLibrary.bind("mc_shadow_tint_lite_init", long.class, long.class, int.class);
+	private static final MethodHandle TINT_RENDER_EX = MetalLibrary.bind("mc_shadow_tint_render_ex", int.class, long.class, long.class, long.class, int.class, long.class, long.class,
 		long.class, long.class, long.class, int.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, long.class);
 	// v12: own terrain's translucent units as coloured-shadow casters (the draw goes with tintRenderEx), the rectangles it leaves
-	private static final MethodHandle OWN_TINT_INIT = bind("mc_shadow_own_tint_init", int.class, long.class, long.class, int.class, int.class, long.class, int.class);
-	private static final MethodHandle OWN_TINT_RECT = bind("mc_shadow_own_tint_rect", void.class, long.class, int.class, long.class);
-	private static final MethodHandle DEBUG = bind("mc_shadow_debug", int.class, long.class, long.class, long.class, int.class, int.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle OWN_TINT_INIT = MetalLibrary.bind("mc_shadow_own_tint_init", int.class, long.class, long.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle OWN_TINT_RECT = MetalLibrary.bind("mc_shadow_own_tint_rect", void.class, long.class, int.class, long.class);
+	private static final MethodHandle DEBUG = MetalLibrary.bind("mc_shadow_debug", int.class, long.class, long.class, long.class, int.class, int.class, int.class, int.class, long.class, int.class);
 
 	private ShadowNative() {
 	}

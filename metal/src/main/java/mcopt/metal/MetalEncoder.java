@@ -1,12 +1,7 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.buffers.TransientMemory;
-import com.mojang.renderpearl.api.commands.GpuFence;
-import com.mojang.renderpearl.api.commands.GpuQueryPool;
 import mcopt.metal.blaze.MetalSubmission;
-import com.mojang.renderpearl.backend.api.RenderPassBackend;
 import java.nio.ByteBuffer;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -158,7 +153,7 @@ public final class MetalEncoder implements MetalSubmission.FrameObserver, MetalR
 		this.enc = frames.encoder();
 		this.submitIndex = frames.recordingIndex() - 1;
 		if (GPU_TIMES) GpuTimes.initialize();
-		this.transientMemory = new MetalTransientMemory(ctx, this);
+		this.transientMemory = new MetalTransientMemory(frames);
 		this.terrain = new MetalTerrain(this);
 		frames.observe(this);
 	}
@@ -205,10 +200,10 @@ public final class MetalEncoder implements MetalSubmission.FrameObserver, MetalR
 		frames.submit(0, limit);
 	}
 
+	@Override
 	public void beforeCommit() {
 		if (this.currentPass != null) throw new IllegalStateException("Cannot submit inside a render pass");
 		this.trace("submit");
-		this.transientMemory.endSubmit();
 		long samples = 0;
 		int sampleCount = 0;
 		if (profiled(this.submitIndex)) {
@@ -243,6 +238,7 @@ public final class MetalEncoder implements MetalSubmission.FrameObserver, MetalR
 		frameSampleCount = sampleCount;
 	}
 
+	@Override
 	public Runnable committed(long cmd) {
 		long samples = frameSamples;
 		int sampleCount = frameSampleCount;
@@ -341,11 +337,16 @@ public final class MetalEncoder implements MetalSubmission.FrameObserver, MetalR
 
 	void waitIdle() { frames.drain(); }
 
-	public TransientMemory transientMemory() {
+	public MetalTransientMemory transientMemory() {
 		return this.transientMemory;
 	}
 
-	public RenderPassBackend createRenderPass(MetalPassDescriptor descriptor) {
+	@Override
+	public void closed() {
+		this.transientMemory.close();
+	}
+
+	public MetalRenderPass createRenderPass(MetalPassDescriptor descriptor) {
 		if (FrameLog.ON) FrameLog.op(FrameLog.PASSES, 1);
 		// Shaderpack runtime (-Dmcopt.pack): the pass may draw into the pack's targets instead of its color attachments.
 		MetalHooks.Redirect redirect = MetalHooks.hasRedirectors() ? MetalHooks.redirect(descriptor) : null;
@@ -610,10 +611,6 @@ public final class MetalEncoder implements MetalSubmission.FrameObserver, MetalR
 		this.pendingClears.remove(t);
 	}
 
-	void flushClear(MetalTexture t) {
-		this.flushClear((MetalTexture) t);
-	}
-
 	private void deferClear(MetalTexture texture, @Nullable Vector4fc color, double depth) {
 		MetalTexture t = (MetalTexture) texture;
 		if (t.getMipLevels() != 1) {
@@ -764,28 +761,22 @@ public final class MetalEncoder implements MetalSubmission.FrameObserver, MetalR
 			width, height);
 	}
 
-	public GpuFence createFence() {
+	public interface Fence {
+		boolean awaitCompletion(long timeoutNs);
+	}
+
+	public Fence createFence() {
 		long current = this.submitIndex;
 		// opt-in (-Dmcopt.cpu.fence): a fence made right after submit() with nothing recorded since (vanilla's uniform
 		// ring rotates its slot there) covers exactly the work already committed, so it names the last submit instead of the
 		// next, still empty one, and the ring's slot is free a frame sooner.
 		long index = mcopt.metal.cpu.Cpu.FENCE && mcopt.metal.cpu.Cpu.fenceActive && current > 0 && Native.encEmpty(this.enc) ? current - 1 : current;
 		if (mcopt.metal.cpu.Cpu.FENCE_STATS) mcopt.metal.cpu.Cpu.fenceMade(index != current);
-		return new GpuFence() {
-			@Override
-			public boolean awaitCompletion(long timeoutNs) {
-				if (index == MetalEncoder.this.submitIndex && timeoutNs != 0)
-					throw new IllegalStateException("Cannot wait on a fence for the current submit");
-				return frames.await(index + 1, timeoutNs);
-			}
-
-			@Override
-			public void close() {
-			}
+		return timeoutNs -> {
+			if (index == this.submitIndex && timeoutNs != 0)
+				throw new IllegalStateException("Cannot wait on a fence for the current submit");
+			return frames.await(index + 1, timeoutNs);
 		};
-	}
-
-	public void writeTimestamp(GpuQueryPool pool, int index) {
 	}
 
 	private void discardMainDepth() {

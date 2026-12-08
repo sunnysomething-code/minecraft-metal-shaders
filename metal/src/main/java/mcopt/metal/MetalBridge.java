@@ -128,15 +128,14 @@ public final class MetalBridge {
 		return buffer.handle;
 	}
 
-	/** The backend's encoder behind a frontend command encoder, or null when the game isn't on the Metal backend. */
-	private static MetalEncoder sceneEncoder;
+	private static MetalDevice sceneDevice;
 
 	/** Scene/shadow code records onto the exact command buffer used by Blaze3D and GLFW presentation. */
 	public static @Nullable MetalEncoder currentEncoder() {
 		if (!MetalBackend.active()) return null;
 		var frames = MetalBackend.submission();
-		if (sceneEncoder == null || sceneEncoder.frames != frames) sceneEncoder = new MetalEncoder(frames);
-		return sceneEncoder;
+		if (sceneDevice == null || sceneDevice.encoder().frames != frames) sceneDevice = new MetalDevice(frames);
+		return sceneDevice.encoder();
 	}
 
 	public static @Nullable Object encoder(Object backend) {

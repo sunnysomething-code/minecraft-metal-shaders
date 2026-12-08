@@ -11,6 +11,7 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 	public interface FrameObserver {
 		void beforeCommit();
 		Runnable committed(long command);
+		default void closed() {}
 	}
 
 	private FrameObserver observer;
@@ -145,7 +146,12 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 			}
 			MetalCalls.mc_blaze_encoder_free(encoder);
 			encoder = 0;
-			finishRetirements(Long.MAX_VALUE);
+			try {
+				finishRetirements(Long.MAX_VALUE);
+			} finally {
+				if (observer != null) observer.closed();
+				observer = null;
+			}
 		}
 	}
 }

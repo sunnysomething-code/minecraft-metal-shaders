@@ -1,12 +1,5 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.commands.GpuQueryPool;
-import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
-import com.mojang.renderpearl.api.pipeline.IndexType;
-import com.mojang.renderpearl.api.pipeline.UniformType;
-import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
-import com.mojang.renderpearl.backend.api.RenderPassBackend;
-import com.mojang.renderpearl.util.TextureViewAndSampler;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.Arrays;
@@ -15,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
+import mcopt.metal.MetalPipelineDescriptor.Uniform;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
@@ -24,7 +18,8 @@ import org.lwjgl.system.MemoryUtil;
  * Uniforms are bound lazily at the next draw, and only when the slot's content actually changed: the frontend re-sends
  * every uniform on each pipeline switch, but Metal's argument slots survive pipeline changes, so most of that is a no-op.
  */
-final class MetalRenderPass implements RenderPassBackend {
+final class MetalRenderPass {
+	record TextureBinding(MetalTexture.View view, MetalSampler sampler) {}
 	private static final int MAX_UNIFORMS = MetalConst.PUSH_CONSTANTS_INDEX;
 
 	private final MetalEncoder encoder;
@@ -76,17 +71,13 @@ final class MetalRenderPass implements RenderPassBackend {
 		this.enableScissor(x, y, width, height);
 	}
 
-	@Override
 	public void pushDebugGroup(Supplier<String> label) {
 	}
 
-	@Override
 	public void popDebugGroup() {
 	}
 
-	@Override
-	public void setPipeline(BackendRenderPipeline pipeline) {
-		MetalPipeline p = (MetalPipeline) pipeline;
+	public void setPipeline(MetalPipeline p) {
 		if (this.delegate != null) {
 			this.pipeline = p;
 			this.slots = this.delegate.setPipeline(this.enc, p, p.uniforms);
@@ -228,13 +219,11 @@ final class MetalRenderPass implements RenderPassBackend {
 		throw new IllegalStateException(p.name + " has no uniform " + name);
 	}
 
-	@Override
 	public void setUniform(int index, @Nullable Object value) {
 		this.pending[index] = value;
 		this.dirtyUpTo = Math.max(this.dirtyUpTo, index + 1);
 	}
 
-	@Override
 	public void pushConstants(ByteBuffer value) {
 		if (this.recording != null) {
 			this.encoder.terrain.pushConstants(MemoryUtil.memAddress(value), value.remaining());
@@ -247,7 +236,6 @@ final class MetalRenderPass implements RenderPassBackend {
 		}
 	}
 
-	@Override
 	public void enableScissor(int x, int y, int width, int height) {
 		Native.scissor(this.enc, x, y, width, height);
 		this.scissor[0] = x;
@@ -256,12 +244,10 @@ final class MetalRenderPass implements RenderPassBackend {
 		this.scissor[3] = height;
 	}
 
-	@Override
 	public void disableScissor() {
 		this.enableScissor(this.areaX, this.areaY, this.areaWidth, this.areaHeight);
 	}
 
-	@Override
 	public void setVertexBuffer(int slot, @Nullable MetalBufferSlice vertexBuffer) {
 		if (vertexBuffer == null) return;
 		if (MetalConst.VERTEX_BUFFER_BASE + slot > 30) throw new IllegalArgumentException("Metal backend supports vertex buffer slots 0-3, got " + slot);
@@ -271,10 +257,9 @@ final class MetalRenderPass implements RenderPassBackend {
 		this.vertexBuffers[slot] = vertexBuffer;
 	}
 
-	@Override
-	public void setIndexBuffer(MetalBuffer indexBuffer, IndexType indexType) {
+	public void setIndexBuffer(MetalBuffer indexBuffer, boolean intIndices) {
 		this.indexHandle = this.encoder.use(indexBuffer).handle;
-		this.indexInt = indexType == IndexType.INT ? 1 : 0;
+		this.indexInt = intIndices ? 1 : 0;
 		Native.index(this.enc, this.indexHandle, this.indexInt);
 	}
 
@@ -284,12 +269,12 @@ final class MetalRenderPass implements RenderPassBackend {
 		if (MetalEncoder.LAZY_CLEARS) {
 			// a texture still pending its deferred clear is about to be sampled: write the clear first (splits this pass, then everything binds again)
 			for (int i = 0; i < this.dirtyUpTo; i++) {
-				if (this.pending[i] instanceof TextureViewAndSampler ts && ts.view() instanceof MetalTexture.View v && v.metalTexture().hasPendingClear()) {
-					this.encoder.flushClearInPass(v.metalTexture());
+				if (this.pending[i] instanceof TextureBinding ts && ts.view().texture().hasPendingClear()) {
+					this.encoder.flushClearInPass(ts.view().texture());
 				}
 			}
 		}
-		List<BindGroupLayout.UniformDescription> uniforms = Objects.requireNonNull(this.pipeline).uniforms;
+		List<Uniform> uniforms = Objects.requireNonNull(this.pipeline).uniforms;
 		for (int i = 0; i < this.dirtyUpTo && i < uniforms.size(); i++) {
 			Object value = this.pending[i];
 			if (value == null) throw new IllegalStateException("Missing uniform " + uniforms.get(i).name());
@@ -300,7 +285,7 @@ final class MetalRenderPass implements RenderPassBackend {
 		this.dirtyUpTo = 0;
 	}
 
-	private void bindUniform(BindGroupLayout.UniformDescription uniform, int index, Object value) {
+	private void bindUniform(Uniform uniform, int index, Object value) {
 		int i = index;
 		if (this.delegate != null) {
 			if (this.slots == null || index >= this.slots.length || this.slots[index] < 0) return;
@@ -312,9 +297,9 @@ final class MetalRenderPass implements RenderPassBackend {
 				Native.buffer(this.enc, i, this.encoder.use(slice.buffer()).handle, slice.offset());
 			}
 			case COMBINED_IMAGE_SAMPLER -> {
-				TextureViewAndSampler ts = (TextureViewAndSampler) value;
-				Native.texture(this.enc, i, ((MetalTexture.View) ts.view()).handle, ((MetalSampler) ts.sampler()).handle());
-				if (this.encoder.encLogOn()) this.encoder.encBind(((MetalTexture.View) ts.view()).metalTexture());
+				TextureBinding ts = (TextureBinding) value;
+				Native.texture(this.enc, i, ts.view().handle, ts.sampler().handle());
+				if (this.encoder.encLogOn()) this.encoder.encBind(ts.view().metalTexture());
 				if (this.delegate != null) this.delegate.texture(this.enc, i, ts.view());
 			}
 			case TEXEL_BUFFER -> {
@@ -332,7 +317,6 @@ final class MetalRenderPass implements RenderPassBackend {
 		}
 	}
 
-	@Override
 	public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int vertexOffset, int firstInstance) {
 		if (!this.delegated()) return;
 		this.bindUniforms(1);
@@ -356,9 +340,9 @@ final class MetalRenderPass implements RenderPassBackend {
 	private void tap(MetalDrawTap.Listener tap, MetalPipeline p, int indexCount, int vertexOffset) {
 		MetalBufferSlice vb = this.vertexBuffer0;
 		if (p.tapUv < 0 || vb == null || this.delegate != null) return;
-		if (!(this.bound[p.tapSampler] instanceof TextureViewAndSampler ts)) return;
+		if (!(this.bound[p.tapSampler] instanceof TextureBinding ts)) return;
 		tap.draw(p.name, this.encoder.use(vb.buffer()).handle, vb.offset() + (long) vertexOffset * p.tapStride, indexCount / 6, p.tapStride, p.tapUv,
-			((MetalTexture.View) ts.view()).handle);
+			ts.view().handle);
 	}
 
 	/**
@@ -379,14 +363,12 @@ final class MetalRenderPass implements RenderPassBackend {
 		return true;
 	}
 
-	@Override
 	public void multiDrawIndexed(IntBuffer drawParameters, int instanceCount, int firstInstance, int drawCount) {
 		if (!this.delegated()) return;
 		this.bindUniforms(drawCount);
 		Native.multiDrawIndexed(this.enc, MemoryUtil.memAddress(drawParameters), drawCount, instanceCount, firstInstance);
 	}
 
-	@Override
 	public void multiDrawIndexed(PointerBuffer firstIndexOffsets, IntBuffer indexCounts, IntBuffer vertexOffsets, int drawCount) {
 		if (!this.delegated()) return;
 		this.bindUniforms(drawCount);
@@ -399,14 +381,12 @@ final class MetalRenderPass implements RenderPassBackend {
 			MemoryUtil.memAddress(vertexOffsets), drawCount);
 	}
 
-	@Override
 	public void drawIndexedIndirect(MetalBufferSlice commands, int drawCount) {
 		if (!this.delegated()) return;
 		this.bindUniforms(drawCount);
 		Native.drawIndexedIndirect(this.enc, this.encoder.use(commands.buffer()).handle, commands.offset(), drawCount);
 	}
 
-	@Override
 	public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
 		if (!this.delegated()) return;
 		this.bindUniforms(1);
@@ -415,28 +395,21 @@ final class MetalRenderPass implements RenderPassBackend {
 		Native.draw(this.enc, vertexCount, instanceCount, firstVertex, firstInstance);
 	}
 
-	@Override
 	public void multiDraw(IntBuffer drawParameters, int instanceCount, int firstInstance, int drawCount) {
 		if (!this.delegated()) return;
 		this.bindUniforms(drawCount);
 		Native.multiDraw(this.enc, MemoryUtil.memAddress(drawParameters), drawCount, instanceCount, firstInstance);
 	}
 
-	@Override
 	public void multiDraw(IntBuffer firstVertices, IntBuffer vertexCounts, int drawCount) {
 		if (!this.delegated()) return;
 		this.bindUniforms(drawCount);
 		Native.multiDrawSeparate(this.enc, MemoryUtil.memAddress(firstVertices), MemoryUtil.memAddress(vertexCounts), drawCount);
 	}
 
-	@Override
 	public void drawIndirect(MetalBufferSlice commands, int drawCount) {
 		if (!this.delegated()) return;
 		this.bindUniforms(drawCount);
 		Native.drawIndirect(this.enc, this.encoder.use(commands.buffer()).handle, commands.offset(), drawCount);
-	}
-
-	@Override
-	public void writeTimestamp(GpuQueryPool pool, int index) {
 	}
 }

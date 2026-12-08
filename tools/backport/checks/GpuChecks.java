@@ -2,6 +2,7 @@
 import java.nio.ByteBuffer;
 import mcopt.metal.MetalBackend;
 import mcopt.metal.MetalBuffer;
+import mcopt.metal.MetalTransientMemory;
 import mcopt.metal.bindings.MetalCalls;
 import mcopt.metal.blaze.MetalAttachments;
 import mcopt.metal.blaze.MetalSubmission;
@@ -51,7 +52,32 @@ public final class GpuChecks {
 		CoreChecks.check(MemoryUtil.memGetByte(bytes) == 11 && MemoryUtil.memGetByte(bytes + 3) == 44, "closed in-flight buffer retained until retirement");
 	}
 
-	public static void main(String[] args) {
+	private static void checkTransientMemory(MetalSubmission frames, long readback) {
+		try (var memory = new MetalTransientMemory(frames)) {
+			var input = ByteBuffer.wrap(new byte[]{0, 11, 22, 33, 44}).position(1);
+			var first = memory.uploadGpu(input, 1, MetalBuffer.USAGE_COPY_SRC);
+			var aligned = memory.uploadGpu(input, 16, MetalBuffer.USAGE_COPY_SRC);
+			long firstPage = first.buffer().handle();
+			CoreChecks.check(input.position() == 1 && aligned.offset() == 16 && aligned.buffer().handle() == firstPage,
+				"positioned transient upload with aligned suballocation");
+			MetalCalls.mc_blit_buffer(frames.encoder(), firstPage, aligned.offset(), readback, 0, 4);
+			long submitted = frames.recordingIndex();
+			frames.submit(0, 1);
+			CoreChecks.check(first.buffer().isClosed(), "transient slices expire at submit");
+			var inFlight = memory.uploadGpu(input, 16, MetalBuffer.USAGE_COPY_SRC);
+			CoreChecks.check(inFlight.buffer().handle() != firstPage, "in-flight transient page is unavailable");
+			CoreChecks.check(frames.await(submitted, -1), "first transient page retired");
+			long bytes = MetalCalls.mc_buffer_contents(readback);
+			CoreChecks.check(MemoryUtil.memGetByte(bytes) == 11 && MemoryUtil.memGetByte(bytes + 3) == 44, "transient upload readback");
+			var large = memory.allocateGpuMapped(1L << 20, 16, MetalBuffer.USAGE_COPY_SRC);
+			try (large) {
+				CoreChecks.check(large.slice().buffer().handle() == firstPage, "retired transient page reused");
+			}
+		}
+		frames.drain();
+	}
+
+	public static void main(String[] args) throws java.io.IOException {
 		long context = MetalBackend.context();
 		long readback = MetalCalls.mcl_shared_tracked_buffer(context, 8192);
 		CoreChecks.check(readback != 0, "GPU readback allocation");
@@ -70,6 +96,7 @@ public final class GpuChecks {
 				CoreChecks.check(view.isClosed(), "view invalidated by texture closure");
 			}
 			checkSharedBuffers(frames, readback);
+			checkTransientMemory(frames, readback);
 			BlazeGpuChecks.draw(frames, targets, readback);
 			// Ordinary game image upload: cropped RGB source with row padding into the RGBA atlas, copied back synchronously.
 			int imageId = targets.newImage();
@@ -155,6 +182,7 @@ public final class GpuChecks {
 			target.resize(3, 4);
 			frames.drain();
 			System.out.println("Passed Metal JNI framebuffer checks, DH atlas mip readback and six original DH Metal pipelines.");
+			BlazeShaderChecks.verify(frames);
 		} finally {
 			MetalCalls.mcl_release(readback);
 		}

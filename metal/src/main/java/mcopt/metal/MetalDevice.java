@@ -1,26 +1,13 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.commands.GpuQueryPool;
-import com.mojang.renderpearl.api.device.BackendCreationException;
-import com.mojang.renderpearl.api.device.DeviceFeatures;
-import com.mojang.renderpearl.api.device.DeviceInfo;
-import com.mojang.renderpearl.api.device.DeviceLimits;
-import com.mojang.renderpearl.api.device.DeviceType;
-import com.mojang.renderpearl.api.device.HintsAndWorkarounds;
-import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
-import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
-import com.mojang.renderpearl.backend.api.GpuDeviceBackend;
 import java.nio.ByteBuffer;
-import java.util.List;
 import java.util.OptionalDouble;
-import java.util.OptionalLong;
-import java.util.Set;
 import java.util.function.Supplier;
+import mcopt.metal.blaze.MetalSubmission;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
-import org.lwjgl.system.MemoryUtil;
 
-final class MetalDevice implements GpuDeviceBackend {
+/** The scene renderer's resource factory for the Metal device and submission owned by the GLFW backend. */
+final class MetalDevice {
 	/**
 	 * Sodium grows its terrain geometry in arenas of up to 256 MiB, created the moment a region no longer fits (flight 5.34 s:
 	 * 179 MB). A fresh buffer's memory is found and wired in the submission of the first command buffer using it, the whole
@@ -36,23 +23,10 @@ final class MetalDevice implements GpuDeviceBackend {
 	private boolean arenaReserved;
 	private final long ctx;
 	private final MetalEncoder encoder;
-	private final DeviceInfo info;
 
-	MetalDevice() throws BackendCreationException {
-		try (MemoryStack stack = MemoryStack.stackPush()) {
-			long name = stack.nmalloc(1, 256), err = stack.nmalloc(1, 1024);
-			this.ctx = Native.create(name, 256, err, 1024);
-			if (this.ctx == 0) throw new BackendCreationException("Metal unavailable: " + MemoryUtil.memUTF8(err), BackendCreationException.Reason.PLATFORM_ERROR);
-			this.info = new DeviceInfo(
-				MemoryUtil.memUTF8(name), "Apple", "Metal 3 (mcopt)", true, "Metal", 1.0F,
-				new DeviceLimits(16, 256, 16384, Native.maxBufferLength(this.ctx), Integer.MAX_VALUE, 8, Integer.MAX_VALUE),
-				// Every multi-draw form is a native loop of Metal draws, so all of them are "supported".
-				new DeviceFeatures(true, true, true, true, true, true, true, true),
-				Set.of(),
-				new HintsAndWorkarounds(false, false, true, false),
-				DeviceType.INTEGRATED);
-		}
-		this.encoder = MetalBridge.currentEncoder();
+	MetalDevice(MetalSubmission frames) {
+		this.ctx = frames.context();
+		this.encoder = new MetalEncoder(frames);
 		// -Dmcopt.metal.cbdiag=MS: stall diagnostics on stderr (big buffer allocations, slow command buffers); see mcmetal.m.
 		String diag = System.getProperty("mcopt.metal.cbdiag");
 		if (diag != null) Native.diagEnable(Double.parseDouble(diag));
@@ -88,12 +62,10 @@ final class MetalDevice implements GpuDeviceBackend {
 
 	// The 1.20.1 GLFW entry point owns the surface (MetalBackend).
 
-	@Override
-	public CommandEncoderBackend createCommandEncoder() {
+	MetalEncoder encoder() {
 		return this.encoder;
 	}
 
-	@Override
 	public MetalSampler createSampler(MetalConst.Address u, MetalConst.Address v, MetalConst.Filter min, MetalConst.Filter mag, int maxAnisotropy, OptionalDouble maxLod) {
 		return MetalSampler.create(this.encoder, u, v, min, mag, maxAnisotropy, maxLod);
 	}
@@ -106,7 +78,6 @@ final class MetalDevice implements GpuDeviceBackend {
 	 */
 
 
-	@Override
 	public MetalTexture createTexture(@Nullable String label, int usage, MetalFormat format, int width, int height, int layers, int mips) {
 		// The occlusion pyramid and shader effects both sample the scene depth.
 		if (MetalTerrain.OCC && format == MetalFormat.D32_FLOAT) usage |= MetalTexture.USAGE_TEXTURE_BINDING;
@@ -116,12 +87,10 @@ final class MetalDevice implements GpuDeviceBackend {
 		return texture;
 	}
 
-	@Override
 	public MetalTexture.View createTextureView(MetalTexture texture, int baseMip, int mips) {
 		return texture.view(baseMip, mips);
 	}
 
-	@Override
 	public MetalBuffer createBuffer(@Nullable Supplier<String> label, int usage, long size) {
 		MetalEvents.Operation event = MetalEvents.begin("allocate", -1, size);
 		// Sodium's ArenaAggregator names every geometry and index arena this way.
@@ -148,70 +117,8 @@ final class MetalDevice implements GpuDeviceBackend {
 		return buffer;
 	}
 
-	@Override
 	public MetalBuffer createBuffer(@Nullable Supplier<String> label, int usage, ByteBuffer data) {
-		// A brand-new buffer isn't referenced by any command yet, so the data can go straight into its memory.
-		MetalBuffer buffer = new MetalBuffer(this.encoder, MetalBuffer.allocate(this.ctx, data.remaining()), usage, data.remaining());
-		MemoryUtil.memCopy(MemoryUtil.memAddress(data), buffer.address, data.remaining());
-		return buffer;
-	}
-
-	@Override
-	public List<String> getLastDebugMessages() {
-		return List.of();
-	}
-
-	@Override
-	public boolean isDebuggingEnabled() {
-		return false;
-	}
-
-	@Override
-	public BackendRenderPipeline.Pending compilePipeline(BackendRenderPipeline.CreateInfo info) {
-		// Called on a worker thread by the frontend; Metal pipeline creation is thread-safe, so compile right here.
-		MetalPipeline pipeline = MetalPipeline.compile(this.encoder, info);
-		return () -> pipeline;
-	}
-
-	@Override
-	public void close() {
-		this.encoder.waitIdle();
-	}
-
-	@Override
-	public GpuQueryPool createTimestampQueryPool(int size) {
-		return new GpuQueryPool() {
-			@Override
-			public int size() {
-				return size;
-			}
-
-			@Override
-			public OptionalLong getValue(int index) {
-				return OptionalLong.empty();
-			}
-
-			@Override
-			public OptionalLong[] getValues(int index, int count) {
-				OptionalLong[] values = new OptionalLong[count];
-				java.util.Arrays.fill(values, OptionalLong.empty());
-				return values;
-			}
-
-			@Override
-			public void close() {
-			}
-		};
-	}
-
-	@Override
-	public long getTimestampCalibrationOffset() {
-		return 0;
-	}
-
-	@Override
-	public DeviceInfo getDeviceInfo() {
-		return this.info;
+		return MetalBuffer.upload(this.encoder, usage, data);
 	}
 
 	/** The animation frame textures kept resident so far (count, bytes). */

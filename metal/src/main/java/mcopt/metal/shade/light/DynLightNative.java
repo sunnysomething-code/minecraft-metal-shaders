@@ -15,30 +15,30 @@
  */
 package mcopt.metal.shade.light;
 
-import static mcopt.metal.bindings.MetalLibrary.bind;
+import mcopt.metal.bindings.MetalLibrary;
 
 import java.lang.invoke.MethodHandle;
 
 
 /** Downcalls into native/mcdynlight.m (pointers cross as longs). */
 final class DynLightNative {
-	private static final MethodHandle NEW = bind("mc_dl_new", long.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class, long.class, int.class);
-	private static final MethodHandle IRR = bind("mc_dl_irr", void.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class);
-	private static final MethodHandle CONTENTS = bind("mc_dl_contents", long.class, long.class, int.class);
-	private static final MethodHandle SLOT = bind("mc_dl_slot", void.class, long.class, int.class);
-	private static final MethodHandle BIND = bind("mc_dl_bind", void.class, long.class);
-	private static final MethodHandle VIS = bind("mc_dl_vis", void.class, long.class, long.class, long.class, int.class, int.class);
-	private static final MethodHandle OCCUPANCY = bind("mc_dl_occupancy", void.class, long.class, long.class);
-	private static final MethodHandle FALLBACK = bind("mc_dl_fallback", int.class, long.class, int.class);
-	private static final MethodHandle HAS_FLOOD = bind("mc_dl_has_flood", int.class, long.class);
+	private static final MethodHandle NEW = MetalLibrary.bind("mc_dl_new", long.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle IRR = MetalLibrary.bind("mc_dl_irr", void.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle CONTENTS = MetalLibrary.bind("mc_dl_contents", long.class, long.class, int.class);
+	private static final MethodHandle SLOT = MetalLibrary.bind("mc_dl_slot", void.class, long.class, int.class);
+	private static final MethodHandle BIND = MetalLibrary.bind("mc_dl_bind", void.class, long.class);
+	private static final MethodHandle VIS = MetalLibrary.bind("mc_dl_vis", void.class, long.class, long.class, long.class, int.class, int.class);
+	private static final MethodHandle OCCUPANCY = MetalLibrary.bind("mc_dl_occupancy", void.class, long.class, long.class);
+	private static final MethodHandle FALLBACK = MetalLibrary.bind("mc_dl_fallback", int.class, long.class, int.class);
+	private static final MethodHandle HAS_FLOOD = MetalLibrary.bind("mc_dl_has_flood", int.class, long.class);
 	// (1.2.8) the coloured light volume (mcdynlight.m mc_cl_*, ColorLights)
-	private static final MethodHandle CL_NEW = bind("mc_cl_new", long.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class,
+	private static final MethodHandle CL_NEW = MetalLibrary.bind("mc_cl_new", long.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class, int.class,
 		long.class, int.class, int.class, long.class, int.class);
-	private static final MethodHandle CL_FALLBACK = bind("mc_cl_fallback", int.class, long.class);
-	private static final MethodHandle CL_IDS = bind("mc_cl_ids", long.class, long.class);
-	private static final MethodHandle CL_LIST = bind("mc_cl_list", long.class, long.class, int.class);
-	private static final MethodHandle CL_HEADER = bind("mc_cl_header", void.class, long.class, long.class);
-	private static final MethodHandle CL_FRAME = bind("mc_cl_frame", void.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class);
+	private static final MethodHandle CL_FALLBACK = MetalLibrary.bind("mc_cl_fallback", int.class, long.class);
+	private static final MethodHandle CL_IDS = MetalLibrary.bind("mc_cl_ids", long.class, long.class);
+	private static final MethodHandle CL_LIST = MetalLibrary.bind("mc_cl_list", long.class, long.class, int.class);
+	private static final MethodHandle CL_HEADER = MetalLibrary.bind("mc_cl_header", void.class, long.class, long.class);
+	private static final MethodHandle CL_FRAME = MetalLibrary.bind("mc_cl_frame", void.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class);
 
 	private DynLightNative() {
 	}

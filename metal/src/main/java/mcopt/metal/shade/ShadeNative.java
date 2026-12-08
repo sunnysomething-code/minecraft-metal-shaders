@@ -15,49 +15,49 @@
  */
 package mcopt.metal.shade;
 
-import static mcopt.metal.bindings.MetalLibrary.bind;
+import mcopt.metal.bindings.MetalLibrary;
 
 import java.lang.invoke.MethodHandle;
 
 
 /** Downcalls into native/mcshade.m (linked into libmcmetal with the backend; pointers cross as longs, like Native). */
 final class ShadeNative {
-	private static final MethodHandle NEW = bind("mc_shade_new", long.class, long.class);
-	private static final MethodHandle DUMMY_SHADOW = bind("mc_shade_dummy_shadow", long.class, long.class);
-	private static final MethodHandle COMPARE_SAMPLER = bind("mc_shade_compare_sampler", long.class, long.class);
-	private static final MethodHandle SET = bind("mc_shade_set", void.class, long.class, long.class, long.class, long.class);
-	private static final MethodHandle BIND = bind("mc_shade_bind", void.class, long.class);
-	private static final MethodHandle REOPEN_HOOK = bind("mc_shade_reopen_hook", void.class, int.class); // mcopt 0.3 port
-	private static final MethodHandle LUT_INIT = bind("mc_shade_lut_init", int.class, long.class, long.class, long.class, int.class, int.class, long.class, int.class);
-	private static final MethodHandle LUT_RENDER = bind("mc_shade_lut_render", void.class, long.class, long.class);
-	private static final MethodHandle LUT_TEXTURE = bind("mc_shade_lut_texture", long.class, long.class);
+	private static final MethodHandle NEW = MetalLibrary.bind("mc_shade_new", long.class, long.class);
+	private static final MethodHandle DUMMY_SHADOW = MetalLibrary.bind("mc_shade_dummy_shadow", long.class, long.class);
+	private static final MethodHandle COMPARE_SAMPLER = MetalLibrary.bind("mc_shade_compare_sampler", long.class, long.class);
+	private static final MethodHandle SET = MetalLibrary.bind("mc_shade_set", void.class, long.class, long.class, long.class, long.class);
+	private static final MethodHandle BIND = MetalLibrary.bind("mc_shade_bind", void.class, long.class);
+	private static final MethodHandle REOPEN_HOOK = MetalLibrary.bind("mc_shade_reopen_hook", void.class, int.class); // mcopt 0.3 port
+	private static final MethodHandle LUT_INIT = MetalLibrary.bind("mc_shade_lut_init", int.class, long.class, long.class, long.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle LUT_RENDER = MetalLibrary.bind("mc_shade_lut_render", void.class, long.class, long.class);
+	private static final MethodHandle LUT_TEXTURE = MetalLibrary.bind("mc_shade_lut_texture", long.class, long.class);
 	// (1.2.7) waving foliage (mcown.m)
-	private static final MethodHandle SWAY_FRAME = bind("mco_sway_frame", void.class, long.class);
-	private static final MethodHandle SWAY_CLASSES = bind("mco_sway_classes", void.class, long.class);
+	private static final MethodHandle SWAY_FRAME = MetalLibrary.bind("mco_sway_frame", void.class, long.class);
+	private static final MethodHandle SWAY_CLASSES = MetalLibrary.bind("mco_sway_classes", void.class, long.class);
 	// M2
-	private static final MethodHandle SET_M2 = bind("mc_shade_set_m2", void.class, long.class, long.class, long.class, long.class);
-	private static final MethodHandle RESOURCE = bind("mc_shade_resource", void.class, int.class, long.class);
-	private static final MethodHandle RESOURCES_ADVANCE = bind("mc_shade_resources_advance", void.class, int.class);
-	private static final MethodHandle LIBRARY = bind("mc_shade_library", long.class, long.class, long.class, long.class, int.class);
-	private static final MethodHandle PSO = bind("mc_shade_pso", long.class, long.class, long.class, long.class, long.class, int.class, int.class, long.class, int.class);
-	private static final MethodHandle CPSO = bind("mc_shade_cpso", long.class, long.class, long.class, long.class, long.class, int.class);
-	private static final MethodHandle TEXTURE = bind("mc_shade_texture", long.class, long.class, int.class, int.class, int.class, int.class, long.class);
-	private static final MethodHandle BUFFER = bind("mc_shade_buffer", long.class, long.class, long.class);
-	private static final MethodHandle PASS = bind("mc_shade_pass", void.class, long.class, long.class, long.class, int.class, long.class, int.class, long.class, int.class, long.class);
-	private static final MethodHandle PASS_PLAIN = bind("mc_shade_pass_plain", void.class, long.class, long.class, long.class, int.class, long.class, int.class, long.class, int.class, int.class, long.class);
-	private static final MethodHandle EXPOSURE_RUN = bind("mc_shade_exposure_run", void.class, long.class, long.class, long.class, long.class);
-	private static final MethodHandle DISPATCH = bind("mc_shade_dispatch", void.class, long.class, long.class, int.class, int.class, int.class, int.class, long.class, int.class, long.class, int.class, long.class);
-	private static final MethodHandle BAKE = bind("mc_shade_bake", void.class, long.class, long.class, long.class);
-	private static final MethodHandle TEX_W = bind("mc_shade_texture_width", int.class, long.class);
-	private static final MethodHandle TEX_H = bind("mc_shade_texture_height", int.class, long.class);
-	private static final MethodHandle TEX_FORMAT = bind("mc_shade_texture_format", int.class, long.class);
+	private static final MethodHandle SET_M2 = MetalLibrary.bind("mc_shade_set_m2", void.class, long.class, long.class, long.class, long.class);
+	private static final MethodHandle RESOURCE = MetalLibrary.bind("mc_shade_resource", void.class, int.class, long.class);
+	private static final MethodHandle RESOURCES_ADVANCE = MetalLibrary.bind("mc_shade_resources_advance", void.class, int.class);
+	private static final MethodHandle LIBRARY = MetalLibrary.bind("mc_shade_library", long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle PSO = MetalLibrary.bind("mc_shade_pso", long.class, long.class, long.class, long.class, long.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle CPSO = MetalLibrary.bind("mc_shade_cpso", long.class, long.class, long.class, long.class, long.class, int.class);
+	private static final MethodHandle TEXTURE = MetalLibrary.bind("mc_shade_texture", long.class, long.class, int.class, int.class, int.class, int.class, long.class);
+	private static final MethodHandle BUFFER = MetalLibrary.bind("mc_shade_buffer", long.class, long.class, long.class);
+	private static final MethodHandle PASS = MetalLibrary.bind("mc_shade_pass", void.class, long.class, long.class, long.class, int.class, long.class, int.class, long.class, int.class, long.class);
+	private static final MethodHandle PASS_PLAIN = MetalLibrary.bind("mc_shade_pass_plain", void.class, long.class, long.class, long.class, int.class, long.class, int.class, long.class, int.class, int.class, long.class);
+	private static final MethodHandle EXPOSURE_RUN = MetalLibrary.bind("mc_shade_exposure_run", void.class, long.class, long.class, long.class, long.class);
+	private static final MethodHandle DISPATCH = MetalLibrary.bind("mc_shade_dispatch", void.class, long.class, long.class, int.class, int.class, int.class, int.class, long.class, int.class, long.class, int.class, long.class);
+	private static final MethodHandle BAKE = MetalLibrary.bind("mc_shade_bake", void.class, long.class, long.class, long.class);
+	private static final MethodHandle TEX_W = MetalLibrary.bind("mc_shade_texture_width", int.class, long.class);
+	private static final MethodHandle TEX_H = MetalLibrary.bind("mc_shade_texture_height", int.class, long.class);
+	private static final MethodHandle TEX_FORMAT = MetalLibrary.bind("mc_shade_texture_format", int.class, long.class);
 	// parallel compile (native/mccompile.m, ShadeCompile)
-	private static final MethodHandle COMPILE_SETUP = bind("mc_compile_setup", int.class, long.class, int.class);
-	private static final MethodHandle COMPILE_THREAD_QOS = bind("mc_compile_thread_qos", int.class, int.class);
+	private static final MethodHandle COMPILE_SETUP = MetalLibrary.bind("mc_compile_setup", int.class, long.class, int.class);
+	private static final MethodHandle COMPILE_THREAD_QOS = MetalLibrary.bind("mc_compile_thread_qos", int.class, int.class);
 	// (1.2.6, PBR) CPU-filled RGBA8 textures with mips (ShadePbr)
-	private static final MethodHandle TEX_CPU = bind("mc_shade_texture_cpu", long.class, long.class, int.class, int.class, int.class, long.class);
-	private static final MethodHandle TEX_UPLOAD = bind("mc_shade_texture_upload", void.class, long.class, int.class, int.class, int.class, int.class, int.class, long.class, int.class);
-	private static final MethodHandle TEX_RELEASE = bind("mc_shade_texture_release", void.class, long.class);
+	private static final MethodHandle TEX_CPU = MetalLibrary.bind("mc_shade_texture_cpu", long.class, long.class, int.class, int.class, int.class, long.class);
+	private static final MethodHandle TEX_UPLOAD = MetalLibrary.bind("mc_shade_texture_upload", void.class, long.class, int.class, int.class, int.class, int.class, int.class, long.class, int.class);
+	private static final MethodHandle TEX_RELEASE = MetalLibrary.bind("mc_shade_texture_release", void.class, long.class);
 
 	private ShadeNative() {
 	}

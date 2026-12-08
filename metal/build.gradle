@@ -103,7 +103,7 @@ def core = tasks.register('compileBackportCore', JavaCompile) {
 	source fileTree('src/main/java') {
 		include 'mcopt/metal/bindings/**', 'mcopt/metal/blaze/**', 'mcopt/metal/compat/dh/**',
 			'mcopt/metal/shade/ShaderSources.java', 'mcopt/metal/shade/PbrPixels.java', 'mcopt/metal/mixin/shade/ShadePbrSpritesMixin.java', 'mcopt/metal/shade/dh/DhShaderSources.java',
-			'mcopt/metal/MetalTexture.java', 'mcopt/metal/MetalFormat.java', 'mcopt/metal/MetalSampler.java', 'mcopt/metal/MetalConst.java', 'mcopt/metal/MetalBuffer*.java', 'mcopt/metal/MetalResourceOwner.java', 'mcopt/metal/rec/*.java', 'mcopt/metal/Clamp.java', 'mcopt/metal/Native.java', 'mcopt/metal/FrameCapture.java', 'mcopt/metal/MetalShaderRegistry.java', 'mcopt/metal/MetalBackend.java', 'mcopt/metal/MetalSurface.java', 'mcopt/metal/FrameWait.java',
+			'mcopt/metal/MetalTexture.java', 'mcopt/metal/MetalFormat.java', 'mcopt/metal/MetalSampler.java', 'mcopt/metal/MetalConst.java', 'mcopt/metal/MetalBuffer*.java', 'mcopt/metal/MetalResourceOwner.java', 'mcopt/metal/MetalTransientMemory.java', 'mcopt/metal/rec/*.java', 'mcopt/metal/Clamp.java', 'mcopt/metal/Native.java', 'mcopt/metal/FrameCapture.java', 'mcopt/metal/MetalShaderRegistry.java', 'mcopt/metal/MetalBackend.java', 'mcopt/metal/MetalSurface.java', 'mcopt/metal/FrameWait.java',
 			'mcopt/metal/mixin/GlfwWindowMixin.java', 'mcopt/metal/mixin/FlipFrameMixin.java',
 			'mcopt/metal/mixin/FramerateLimiterMixin.java', 'mcopt/metal/mixin/blaze/**',
 			'mcopt/metal/mixin/shade/ShadeWindowAccessor.java'
@@ -161,3 +161,14 @@ tasks.register('verifyBlazePrograms', JavaExec) {
 	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
 }
 tasks.named('verifyBackportGpu') { classpath += configurations.shaderCheckLibraries }
+
+loom.runs.named('client') {
+	runDir 'run/backport-fabric-1.20.1'
+}
+
+tasks.named('runClient') {
+	dependsOn 'compileNative'
+	classpath += files(layout.buildDirectory.dir('natives')) + configurations.shaderMacLibraries
+	def java17 = providers.gradleProperty('backportJava17')
+	if (java17.present) executable = java17.get()
+}

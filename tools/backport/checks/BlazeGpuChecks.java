@@ -54,7 +54,7 @@ final class BlazeGpuChecks {
 
 			int image = targets.newImage();
 			targets.activeTexture(2); targets.bindTexture(image);
-			targets.currentImage().allocate(0x1908, 1, 1, 1);
+			targets.currentImage().allocate(0x1908, 1, 1, 0);
 			var texel = stack.bytes((byte)255, (byte)127, (byte)255, (byte)255);
 			targets.currentImage().upload(0, 0, 0, 1, 1, 0x1908, 0x1401, MemoryUtil.memAddress(texel), targets.unpack);
 			targets.currentImage().parameter(10241, 9728);

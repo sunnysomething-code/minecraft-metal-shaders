@@ -1,123 +1,101 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.buffers.TransientMemory;
-import com.mojang.renderpearl.backend.util.TransientBlockAllocator;
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
-import java.util.List;
-import net.minecraft.util.Mth;
+import java.util.ArrayDeque;
+import java.util.Iterator;
+import mcopt.metal.blaze.MetalSubmission;
 import org.lwjgl.system.MemoryUtil;
 
-/**
- * Per-submit scratch memory. Vulkan keeps separate staging, device and mapped-device pools and copies between them;
- * with unified memory all three are the same shared MTLBuffer blocks, so every "upload" is a single memcpy.
- */
-final class MetalTransientMemory implements TransientMemory {
-	private static final long BLOCK_SIZE = 1L << 20;
+/** Per-submission scratch storage in shared MTLBuffers. Pages become reusable after their GPU work retires. */
+public final class MetalTransientMemory implements AutoCloseable {
+	private static final long PAGE_BYTES = 1L << 20;
 
-	private final MetalEncoder encoder;
-	private final TransientBlockAllocator<TransientBlockAllocator.Allocator.CpuBlock> cpu =
-		new TransientBlockAllocator<>(BLOCK_SIZE, 16L, TransientBlockAllocator.Allocator.CpuBlock.memalloc());
-	private final TransientBlockAllocator<Block> gpu;
-	private long submitIndex;
+	private record Page(long handle, long address, long size) {}
 
-	MetalTransientMemory(long ctx, MetalEncoder encoder) {
-		this.encoder = encoder;
-		this.gpu = new TransientBlockAllocator<>(BLOCK_SIZE, 1L << 62,
-			TransientBlockAllocator.Allocator.create(size -> new Block(encoder, Native.bufferNew(ctx, size), size), block -> Native.release(block.buffer.handle)));
+	private final MetalSubmission frames;
+	private final ArrayDeque<Page> available = new ArrayDeque<>();
+	private Page current;
+	private long recording, used;
+	private boolean closed;
+
+	public MetalTransientMemory(MetalSubmission frames) {
+		this.frames = frames;
 	}
 
-	/** Called at submit: this submit's blocks become reusable once the GPU has finished with it. */
-	void endSubmit() {
-		this.cpu.rotate().run();
-		this.encoder.afterGpuFinishes(this.gpu.rotate());
-		this.submitIndex++;
-	}
-
-	@Override
-	public ByteBuffer allocateCpu(long size, long alignment, long minimumAllocation, long elementSize) {
-		TransientBlockAllocator.Allocation<TransientBlockAllocator.Allocator.CpuBlock> a = this.cpu.allocate(size, alignment, minimumAllocation, elementSize);
-		return MemoryUtil.memByteBuffer(a.block().address() + a.offset(), (int) a.size());
-	}
-
-	@Override
-	public MetalBufferSlice.MappedView allocateStaging(long size, long alignment, int usage, long minimumAllocation, long elementSize) {
-		TransientBlockAllocator.Allocation<Block> a = this.gpu.allocate(size, alignment, minimumAllocation, elementSize);
-		Transient buffer = new Transient(a.block(), usage, this.submitIndex);
-		return new MetalBufferSlice.MappedView(new MetalBufferSlice(buffer, a.offset(), a.size()),
-			MemoryUtil.memByteBuffer(buffer.address + a.offset(), (int) a.size()), () -> {});
-	}
-
-	@Override
-	public MetalBufferSlice allocateGpu(long size, long alignment, int usage, long minimumAllocation, long elementSize) {
-		return this.allocateStaging(size, alignment, usage, minimumAllocation, elementSize).slice();
-	}
-
-	@Override
-	public MetalBufferSlice.MappedView allocateGpuMapped(long size, long alignment, int usage, long minimumAllocation, long elementSize) {
-		return this.allocateStaging(size, alignment, usage, minimumAllocation, elementSize);
-	}
-
-	@Override
-	public MetalBufferSlice uploadStaging(List<ByteBuffer> data, long alignment, int usage, long minimumAllocation, long elementSize) {
-		return this.uploadGpu(data, alignment, usage, minimumAllocation, elementSize);
-	}
-
-	@Override
-	public MetalBufferSlice uploadGpu(List<ByteBuffer> data, long alignment, int usage, long minimumAllocation, long elementSize) {
-		long total = 0;
-		for (ByteBuffer b : data) total = Mth.roundToward(total + b.remaining(), alignment);
-		MetalBufferSlice.MappedView mapped = this.allocateStaging(total, alignment, usage, minimumAllocation, elementSize);
-		long dst = MemoryUtil.memAddress(mapped.data());
-		long offset = 0;
-		for (ByteBuffer b : data) {
-			if (offset >= mapped.slice().length()) break;
-			MemoryUtil.memCopy(MemoryUtil.memAddress(b), dst + offset, Math.min(mapped.slice().length() - offset, b.remaining()));
-			offset = Mth.roundToward(offset + b.remaining(), alignment);
+	public MetalBufferSlice.MappedView allocateGpuMapped(long size, long alignment, int usage) {
+		if (closed) throw new IllegalStateException("Metal transient memory is closed");
+		if (size < 0 || alignment <= 0) throw new IllegalArgumentException("Invalid Metal transient allocation");
+		int length = Math.toIntExact(size);
+		frames.encoder(); // Reject new allocations if the submission has been closed.
+		long submission = frames.recordingIndex();
+		long offset = align(used, alignment);
+		if (current == null || recording != submission || size > current.size() - offset) {
+			Page page = acquire(Math.max(PAGE_BYTES, size));
+			frames.afterGpuFinishes(() -> recycle(page));
+			current = page;
+			recording = submission;
+			offset = 0;
 		}
-		return mapped.slice();
+		used = offset + size;
+
+		MetalBuffer buffer = new Transient(current, usage, submission);
+		return new MetalBufferSlice.MappedView(buffer.slice(offset, size),
+			MemoryUtil.memByteBuffer(current.address() + offset, length), () -> {});
 	}
 
-	@Override
-	public List<MetalBufferSlice> multiUploadStaging(List<ByteBuffer> data, long alignment, int usage) {
-		return this.multiUploadGpu(data, alignment, usage);
-	}
-
-	@Override
-	public List<MetalBufferSlice> multiUploadGpu(List<ByteBuffer> data, long alignment, int usage) {
-		List<MetalBufferSlice> out = new ArrayList<>(data.size());
-		for (ByteBuffer b : data) out.add(this.uploadGpu(List.of(b), alignment, usage, b.remaining(), 1L));
-		return out;
-	}
-
-	private record Block(MetalBuffer buffer, long size) implements TransientBlockAllocator.Allocator.Block {
-		Block(MetalEncoder encoder, long handle, long size) {
-			this(new MetalBuffer(encoder, handle, 0, size), size);
-		}
-
-		@Override
-		public boolean suboptimal() {
-			return false;
+	public MetalBufferSlice uploadGpu(ByteBuffer data, long alignment, int usage) {
+		try (var mapped = allocateGpuMapped(data.remaining(), alignment, usage)) {
+			mapped.data().put(data.duplicate());
+			return mapped.slice();
 		}
 	}
 
-	/** An API-facing view of a block that stops being valid once its submit is over; the block itself is pooled. */
+	private static long align(long offset, long alignment) {
+		long remainder = offset % alignment;
+		return remainder == 0 ? offset : Math.addExact(offset, alignment - remainder);
+	}
+
+	private Page acquire(long size) {
+		for (Iterator<Page> iterator = available.iterator(); iterator.hasNext();) {
+			Page page = iterator.next();
+			if (page.size() >= size) {
+				iterator.remove();
+				return page;
+			}
+		}
+		long handle = MetalBuffer.allocate(frames.context(), size);
+		return new Page(handle, Native.bufferContents(handle), size);
+	}
+
+	private void recycle(Page page) {
+		if (closed) Native.release(page.handle());
+		else available.addFirst(page);
+	}
+
+	@Override
+	public void close() {
+		closed = true;
+		current = null;
+		for (Page page : available) Native.release(page.handle());
+		available.clear();
+	}
+
+	/** A borrowed view of a page. The allocation expires on commit even when the page remains in flight. */
 	private final class Transient extends MetalBuffer {
-		private final long submit;
+		private final long submission;
 
-		Transient(Block block, int usage, long submit) {
-			super(MetalTransientMemory.this.encoder, block.buffer.handle, usage, block.size, block.buffer.address);
-			this.submit = submit;
+		Transient(Page page, int usage, long submission) {
+			super(frames, page.handle(), usage, page.size(), page.address());
+			this.submission = submission;
 		}
 
 		@Override
 		public boolean isClosed() {
-			return this.submit < MetalTransientMemory.this.submitIndex;
+			return MetalTransientMemory.this.closed || submission != frames.recordingIndex();
 		}
 
 		@Override
-		public void close() {
-		}
+		public void close() {}
 
 		@Override
 		boolean rename() {
@@ -126,7 +104,7 @@ final class MetalTransientMemory implements TransientMemory {
 
 		@Override
 		public MetalBufferSlice.MappedView map(long offset, long length, boolean read, boolean write) {
-			throw new IllegalStateException("Cannot map transient buffer");
+			throw new IllegalStateException("Use the original mapping for transient storage");
 		}
 	}
 }

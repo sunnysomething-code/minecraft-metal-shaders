@@ -1,11 +1,5 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.PolygonMode;
-import mcopt.metal.blaze.SpirvStage;
-import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -16,6 +10,12 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import mcopt.metal.MetalPipelineDescriptor.Attribute;
+import mcopt.metal.MetalPipelineDescriptor.ColorTarget;
+import mcopt.metal.MetalPipelineDescriptor.DepthState;
+import mcopt.metal.MetalPipelineDescriptor.Uniform;
+import mcopt.metal.MetalPipelineDescriptor.VertexStream;
+import mcopt.metal.blaze.SpirvStage;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -27,7 +27,7 @@ import static org.lwjgl.util.spvc.Spvc.*;
  * Resource slots are fixed: uniform i lives in buffer/texture/sampler slot i, push constants in slot 26, vertex
  * buffers from slot 27. Vertex Y is flipped so render targets keep the same row order as OpenGL and Vulkan.
  */
-final class MetalPipeline implements BackendRenderPipeline {
+final class MetalPipeline implements AutoCloseable {
 	// -Dmcopt.metal.gpuCount[=PATH] (measurement only, mcmetal.m): pipelines are named for the per-pipeline counts
 	static final String GPU_COUNT_PATH = gpuCountPath();
 	static final boolean GPU_COUNT = GPU_COUNT_PATH != null;
@@ -41,7 +41,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 	final long withDepth;
 	final long withoutDepth;
 	final long depthState;
-	final List<BindGroupLayout.UniformDescription> uniforms;
+	final List<Uniform> uniforms;
 	final boolean cull;
 	final boolean wireframe;
 	final float depthBiasConstant;
@@ -59,7 +59,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 	 * formats (an HDR target, a G-buffer) without the frontend: the create info, both stages' final MSL and entry points,
 	 * and the pulled twin's vertex MSL (null without one). Upstream drops all of these after compiling.
 	 */
-	private final @Nullable CreateInfo info;
+	private final @Nullable MetalPipelineDescriptor info;
 	private final @Nullable String vertexMsl, fragmentMsl, pulledMsl, vertexEntry, fragmentEntry;
 	/** Whether the registry replaced the vertex / fragment stage (told to MetalShaderRegistry's format adapter). */
 	private final boolean registryVertex, registryFragment;
@@ -68,7 +68,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 	/** variant() PSOs by key, released with the pipeline. */
 	private final Map<String, Long> variants = new java.util.HashMap<>();
 
-	private MetalPipeline(MetalEncoder encoder, long withDepth, long withoutDepth, long pulled, long depthState, int depthCompare, CreateInfo info,
+	private MetalPipeline(MetalEncoder encoder, long withDepth, long withoutDepth, long pulled, long depthState, int depthCompare, MetalPipelineDescriptor info,
 		@Nullable Retained retained) {
 		this.encoder = encoder;
 		this.info = retained != null ? info : null;
@@ -88,8 +88,8 @@ final class MetalPipeline implements BackendRenderPipeline {
 		this.name = info.name();
 		this.uniforms = info.uniforms();
 		this.cull = info.cull();
-		this.wireframe = info.polygonMode() == PolygonMode.WIREFRAME;
-		DepthStencilState depth = info.depthStencilState();
+		this.wireframe = info.wireframe();
+		DepthState depth = info.depthStencilState();
 		this.depthBiasConstant = depth != null ? depth.depthBiasConstant() : 0;
 		this.depthBiasSlope = depth != null ? depth.depthBiasScaleFactor() : 0;
 		this.primitive = MetalConst.primitive(info.primitiveTopology());
@@ -97,7 +97,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 		int stride = 0, uv = -1, sampler = -1;
 		if (info.primitiveTopology() == mcopt.metal.MetalConst.Topology.QUADS && !info.vertexBuffers().isEmpty()) {
 			stride = info.vertexBuffers().get(0).stride();
-			for (CreateInfo.AttribBinding a : info.attribBindings()) {
+			for (Attribute a : info.attribBindings()) {
 				if (a.location() == 2 && a.bufferSlot() == info.vertexBuffers().get(0).bufferSlot()) uv = a.offset();
 			}
 			for (int i = 0; i < info.uniforms().size(); i++) if (info.uniforms().get(i).name().equals("Sampler0")) sampler = i;
@@ -152,7 +152,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 		}
 	}
 
-	static @Nullable MetalPipeline compile(MetalEncoder encoder, CreateInfo info) {
+	static @Nullable MetalPipeline compile(MetalEncoder encoder, MetalPipelineDescriptor info) {
 		if (MetalShaderRegistry.get(info.name()) == null) return compile(encoder, info, false);
 		try {
 			MetalPipeline built;
@@ -175,15 +175,14 @@ final class MetalPipeline implements BackendRenderPipeline {
 		}
 	}
 
-	private static @Nullable MetalPipeline compile(MetalEncoder encoder, CreateInfo info, boolean useRegistry) {
+	private static @Nullable MetalPipeline compile(MetalEncoder encoder, MetalPipelineDescriptor info, boolean useRegistry) {
 		long ctx = encoder.ctx;
 		long t0 = System.nanoTime(), t1 = t0, t2 = t0;
-		CreateInfo.Shader vertex = shader(info, SpirvStage.Type.VERTEX), fragment = shader(info, SpirvStage.Type.FRAGMENT);
 		long vlib = 0, flib = 0, plib = 0;
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long err = stack.nmalloc(1, 4096);
-			Translated v = translate(vertex.module(), info.uniforms().size(), info.primitiveTopology() == mcopt.metal.MetalConst.Topology.POINTS);
-			Translated f = translate(fragment.module(), info.uniforms().size(), false);
+			Translated v = translate(info.vertex(), info.uniforms().size(), info.primitiveTopology() == mcopt.metal.MetalConst.Topology.POINTS);
+			Translated f = translate(info.fragment(), info.uniforms().size(), false);
 			if (DUMP_DIR != null) dump(info.name(), v, f);
 			MetalShaderRegistry.Variant registered = useRegistry ? registered(info) : null;
 			if (registered != null) {
@@ -207,7 +206,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 			if (flib == 0) throw new IllegalStateException(info.name() + " fragment: " + MemoryUtil.memUTF8(err) + "\n" + f.msl);
 			t2 = System.nanoTime();
 			long vname = MemoryUtil.memAddress(stack.UTF8(v.entry)), fname = MemoryUtil.memAddress(stack.UTF8(f.entry));
-			DepthStencilState depth = info.depthStencilState();
+			DepthState depth = info.depthStencilState();
 			if (GPU_COUNT) Native.gpuCountLabel(info.name());  // -Dmcopt.metal.gpuCount: names the per-pipeline counts
 			long withDepth = pipelineNewCounted(ctx, vlib, vname, flib, fname, describe(stack, info, true, true), err, 4096);
 			if (withDepth == 0) throw new IllegalStateException(info.name() + ": " + MemoryUtil.memUTF8(err));
@@ -271,7 +270,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 	/** Pipelines whose registry variant was skipped (missing uniforms), logged once each. */
 	private static final java.util.Set<String> SKIPPED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-	private static MetalShaderRegistry.@Nullable Variant registered(CreateInfo info) {
+	private static MetalShaderRegistry.@Nullable Variant registered(MetalPipelineDescriptor info) {
 		MetalShaderRegistry.Variant variant = MetalShaderRegistry.get(info.name());
 		if (variant == null) return null;
 		for (String required : variant.required()) {
@@ -283,9 +282,9 @@ final class MetalPipeline implements BackendRenderPipeline {
 		return variant;
 	}
 
-	private static Translated apply(java.util.function.@Nullable UnaryOperator<String> stage, String entry, Translated current, CreateInfo info) {
+	private static Translated apply(java.util.function.@Nullable UnaryOperator<String> stage, String entry, Translated current, MetalPipelineDescriptor info) {
 		if (stage == null) return current;
-		List<String> names = info.uniforms().stream().map(BindGroupLayout.UniformDescription::name).toList();
+		List<String> names = info.uniforms().stream().map(Uniform::name).toList();
 		return new Translated(MetalShaderRegistry.slotDefines(names) + stage.apply(current.msl), entry);
 	}
 
@@ -354,40 +353,33 @@ final class MetalPipeline implements BackendRenderPipeline {
 		}
 	}
 
-	private static CreateInfo.Shader shader(CreateInfo info, SpirvStage.Type type) {
-		return info.shaders().stream().filter(s -> s.module().type() == type).findFirst()
-			.orElseThrow(() -> new IllegalStateException(info.name() + " has no " + type + " shader"));
-	}
-
 	/** Packs the pipeline layout into the int array mc_pipeline_new reads (see mcmetal.m); no vertex input for shaders that pull their own. */
-	private static long describe(MemoryStack stack, CreateInfo info, boolean hasDepth, boolean vertexInput) {
+	private static long describe(MemoryStack stack, MetalPipelineDescriptor info, boolean hasDepth, boolean vertexInput) {
 		return describe(stack, info, hasDepth, vertexInput, null);
 	}
 
 	/** colorFormats: MTLPixelFormat per color target in place of the pipeline's own (same count), or null to keep them. */
-	private static long describe(MemoryStack stack, CreateInfo info, boolean hasDepth, boolean vertexInput, int @Nullable [] colorFormats) {
+	private static long describe(MemoryStack stack, MetalPipelineDescriptor info, boolean hasDepth, boolean vertexInput, int @Nullable [] colorFormats) {
 		IntBuffer d = stack.mallocInt(5 + info.vertexBuffers().size() * 3 + info.attribBindings().size() * 4 + info.colorTargetStates().size() * 9);
-		List<CreateInfo.VertexBuffer> buffers = vertexInput ? info.vertexBuffers() : List.of();
-		List<CreateInfo.AttribBinding> attributes = vertexInput ? info.attribBindings() : List.of();
+		List<VertexStream> buffers = vertexInput ? info.vertexBuffers() : List.of();
+		List<Attribute> attributes = vertexInput ? info.attribBindings() : List.of();
 		d.put(buffers.size());
-		for (CreateInfo.VertexBuffer vb : buffers) d.put(MetalConst.VERTEX_BUFFER_BASE + vb.bufferSlot()).put(vb.stride()).put(vb.stepRate());
+		for (VertexStream vb : buffers) d.put(MetalConst.VERTEX_BUFFER_BASE + vb.bufferSlot()).put(vb.stride()).put(vb.stepRate());
 		d.put(attributes.size());
-		for (CreateInfo.AttribBinding a : attributes) {
+		for (Attribute a : attributes) {
 			d.put(a.location()).put(MetalConst.VERTEX_BUFFER_BASE + a.bufferSlot()).put(a.offset()).put(MetalConst.vertexFormat(a.format()));
 		}
 		d.put(info.colorTargetStates().size());
 		int target = 0;
-		for (@Nullable ColorTargetState c : info.colorTargetStates()) {
+		for (@Nullable ColorTarget c : info.colorTargetStates()) {
 			int index = target++;
 			if (c == null) {
 				d.put(new int[9]);
 				continue;
 			}
-			// MTLColorWriteMask is ABGR-ordered (red = 8), renderpearl's is RGBA-ordered (red = 1).
-			int mask = (c.writeRed() ? 8 : 0) | (c.writeGreen() ? 4 : 0) | (c.writeBlue() ? 2 : 0) | (c.writeAlpha() ? 1 : 0);
-			d.put(colorFormats != null ? colorFormats[index] : MetalConst.pixelFormat(c.format())).put(mask);
-			if (c.blendFunction().isPresent()) {
-				var b = c.blendFunction().get();
+			d.put(colorFormats != null ? colorFormats[index] : MetalConst.pixelFormat(c.format())).put(c.writeMask());
+			var b = c.blend();
+			if (b != null) {
 				d.put(1).put(MetalConst.blendFactor(b.color().sourceFactor())).put(MetalConst.blendFactor(b.color().destFactor())).put(MetalConst.blendOp(b.color().op()))
 					.put(MetalConst.blendFactor(b.alpha().sourceFactor())).put(MetalConst.blendFactor(b.alpha().destFactor())).put(MetalConst.blendOp(b.alpha().op()));
 			} else {
@@ -567,7 +559,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 	private void prewarm() {
 		int[][] sets = MetalShaderRegistry.prewarmFormats(this.name);
 		if (sets == null || this.info == null) return;
-		for (ColorTargetState c : this.info.colorTargetStates()) {
+		for (ColorTarget c : this.info.colorTargetStates()) {
 			if (c == null || MetalConst.pixelFormat(c.format()) != 70) return; // RGBA8Unorm targets only (what the game's main target is)
 		}
 		MetalShaderRegistry.PrewarmRunner runner = MetalShaderRegistry.prewarmRunner();
@@ -608,7 +600,6 @@ final class MetalPipeline implements BackendRenderPipeline {
 		for (int failed : runner.runAll(builds)) again.get(failed).run();
 	}
 
-	@Override
 	public boolean isClosed() {
 		return this.closed;
 	}

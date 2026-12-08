@@ -51,6 +51,9 @@ public final class SpirvStage {
 			shaderc_compile_options_set_target_env(options, shaderc_target_env_opengl, shaderc_env_version_opengl_4_5);
 			shaderc_compile_options_set_auto_map_locations(options, true);
 			shaderc_compile_options_set_auto_bind_uniforms(options, true);
+			// Inline uniform reads before SPIRV-Cross can pass constant data to a thread-reference parameter.
+			shaderc_compile_options_set_optimization_level(options, shaderc_optimization_level_performance);
+			shaderc_compile_options_set_generate_debug_info(options); // Retain names for GLSL-by-name reflection.
 			result = shaderc_compile_into_spv(compiler, source, type == Type.VERTEX ? shaderc_vertex_shader : shaderc_fragment_shader, name, "main", options);
 			if (result == 0) throw new OutOfMemoryError("shaderc result");
 			if (shaderc_result_get_compilation_status(result) != shaderc_compilation_status_success)

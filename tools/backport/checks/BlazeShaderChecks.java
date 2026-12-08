@@ -8,6 +8,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.jar.JarFile;
+import mcopt.metal.MetalResourceOwner;
+import mcopt.metal.blaze.BlazeProgram;
 import mcopt.metal.blaze.BlazeShaderLayout;
 import mcopt.metal.blaze.SpirvStage;
 
@@ -32,6 +34,10 @@ public final class BlazeShaderChecks {
 	}
 
 	public static void main(String[] args) throws Exception {
+		verify(null);
+	}
+
+	static void verify(MetalResourceOwner metal) throws IOException {
 		var source = BlazeShaderChecks.class.getResource("/assets/minecraft/shaders/core/position.json");
 		var connection = (JarURLConnection)java.util.Objects.requireNonNull(source, "mapped game assets").openConnection();
 		connection.setUseCaches(false);
@@ -50,10 +56,19 @@ public final class BlazeShaderChecks {
 					attrs.put(item.getAsString(), attrs.size());
 				var layout = new BlazeShaderLayout(vs, fs, attrs);
 				CoreChecks.check(!layout.vertex.entry().isEmpty() && !layout.fragment.entry().isEmpty(), path);
+				if (metal != null) {
+					try (var linked = new BlazeProgram(metal, layout)) {
+						for (String attr : attrs.keySet())
+							CoreChecks.check(linked.attributeLocation(attr) == attrs.get(attr), path + " vertex attribute " + attr);
+					} catch (IllegalArgumentException ex) {
+						throw new IllegalStateException(path, ex);
+					}
+				}
 				programs++;
 			}
 		}
 		CoreChecks.check(programs == 89, "expected every 1.20.1 core and post program");
-		System.out.println("Translated " + cache.size() + " distinct game stages and linked resource bindings for " + programs + " programs.");
+		System.out.println("Translated " + cache.size() + " distinct game stages and linked resource bindings for " + programs + " programs"
+			+ (metal == null ? "." : ", with native Metal libraries compiled for every program."));
 	}
 }

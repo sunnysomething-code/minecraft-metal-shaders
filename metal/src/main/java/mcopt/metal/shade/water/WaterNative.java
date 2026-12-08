@@ -15,24 +15,24 @@
  */
 package mcopt.metal.shade.water;
 
-import static mcopt.metal.bindings.MetalLibrary.bind;
+import mcopt.metal.bindings.MetalLibrary;
 
 import java.lang.invoke.MethodHandle;
 
 
 /** Downcalls into native/mcwater.m (linked into libmcmetal; pointers cross as longs, like Native). */
 final class WaterNative {
-	private static final MethodHandle NEW = bind("mc_water_new", long.class, long.class);
-	private static final MethodHandle PARAMS = bind("mc_water_params", void.class, long.class, long.class);
-	private static final MethodHandle BIND = bind("mc_water_bind", void.class, long.class);
-	private static final MethodHandle CAPTURE = bind("mc_water_capture", int.class, long.class, long.class);
-	private static final MethodHandle WAVES = bind("mc_water_waves", long.class, long.class, long.class, int.class);
-	private static final MethodHandle WAVES_DETAIL = bind("mc_water_waves_detail", long.class, long.class, long.class, int.class);
-	private static final MethodHandle WAVES_SWELL = bind("mc_water_waves_swell", long.class, long.class, long.class, int.class);
-	private static final MethodHandle SET_HZ = bind("mc_water_set_hz", void.class, long.class, long.class);
-	private static final MethodHandle SET_PYR = bind("mc_water_set_pyr", void.class, long.class, long.class, long.class);
-	private static final MethodHandle WAVES_DONE = bind("mc_water_waves_done", void.class, long.class, long.class);
-	private static final MethodHandle WAVES_KEEP = bind("mc_water_waves_keep", void.class, long.class);
+	private static final MethodHandle NEW = MetalLibrary.bind("mc_water_new", long.class, long.class);
+	private static final MethodHandle PARAMS = MetalLibrary.bind("mc_water_params", void.class, long.class, long.class);
+	private static final MethodHandle BIND = MetalLibrary.bind("mc_water_bind", void.class, long.class);
+	private static final MethodHandle CAPTURE = MetalLibrary.bind("mc_water_capture", int.class, long.class, long.class);
+	private static final MethodHandle WAVES = MetalLibrary.bind("mc_water_waves", long.class, long.class, long.class, int.class);
+	private static final MethodHandle WAVES_DETAIL = MetalLibrary.bind("mc_water_waves_detail", long.class, long.class, long.class, int.class);
+	private static final MethodHandle WAVES_SWELL = MetalLibrary.bind("mc_water_waves_swell", long.class, long.class, long.class, int.class);
+	private static final MethodHandle SET_HZ = MetalLibrary.bind("mc_water_set_hz", void.class, long.class, long.class);
+	private static final MethodHandle SET_PYR = MetalLibrary.bind("mc_water_set_pyr", void.class, long.class, long.class, long.class);
+	private static final MethodHandle WAVES_DONE = MetalLibrary.bind("mc_water_waves_done", void.class, long.class, long.class);
+	private static final MethodHandle WAVES_KEEP = MetalLibrary.bind("mc_water_waves_keep", void.class, long.class);
 
 	private WaterNative() {
 	}
