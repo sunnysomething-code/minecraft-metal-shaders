@@ -1,7 +1,6 @@
 package mcopt.metal;
 
 import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendOp;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
@@ -133,8 +132,8 @@ public final class MetalBridge {
 			MetalConst.filter(s.getMagFilter()), lod > 0.25 ? 2 : 0, Math.max(1, s.getMaxAnisotropy()), (float) Math.max(0.25, lod)};
 	}
 
-	public static long bufferHandle(GpuBuffer buffer) {
-		return ((MetalBuffer) buffer).handle;
+	public static long bufferHandle(MetalBuffer buffer) {
+		return buffer.handle;
 	}
 
 	/** The backend's encoder behind a frontend command encoder, or null when the game isn't on the Metal backend. */
@@ -146,13 +145,13 @@ public final class MetalBridge {
 	 * Native handle of buffer, marked as used by the frame being recorded (so the backend won't rewrite it in place while
 	 * the GPU may still read it): for drawing with the game's own uniform buffers (mcopt.metal.own).
 	 */
-	public static long useBuffer(Object encoder, GpuBuffer buffer) {
+	public static long useBuffer(Object encoder, MetalBuffer buffer) {
 		return ((MetalEncoder) encoder).use(buffer).handle;
 	}
 
 	/** CPU address of buffer's current memory (0 for GPU-only storage), for reading what the CPU last wrote into it. */
-	public static long bufferAddress(GpuBuffer buffer) {
-		return ((MetalBuffer) buffer).address;
+	public static long bufferAddress(MetalBuffer buffer) {
+		return buffer.address;
 	}
 
 	/** Native Enc* of encoder (the object encoder() returned). */
@@ -244,8 +243,8 @@ public final class MetalBridge {
 		((MetalEncoder) encoder).flushClear(texture);
 	}
 
-	public static void index(long enc, GpuBuffer buffer, boolean intIndices) {
-		Native.index(enc, ((MetalBuffer) buffer).handle, intIndices ? 1 : 0);
+	public static void index(long enc, MetalBuffer buffer, boolean intIndices) {
+		Native.index(enc, buffer.handle, intIndices ? 1 : 0);
 	}
 
 	public static void drawIndexed(long enc, int indexCount, int instances, int firstIndex, int baseVertex, int firstInstance) {

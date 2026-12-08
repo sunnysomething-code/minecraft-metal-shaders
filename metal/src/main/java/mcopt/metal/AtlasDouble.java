@@ -2,8 +2,6 @@ package mcopt.metal;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.GpuTexture;
@@ -228,9 +226,9 @@ public final class AtlasDouble {
 			};
 			for (int k = 0; k < 2; k++) {
 				int which = k == 0 ? s.cur : old, slot = k;
-				GpuBuffer b = device.createBuffer(() -> "mcopt atlas double verify", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) w * h * bpp);
+				MetalBuffer b = device.createBuffer(() -> "mcopt atlas double verify", MetalBuffer.USAGE_MAP_READ | MetalBuffer.USAGE_COPY_DST, (long) w * h * bpp);
 				encoder.copyTextureToBuffer(s.tex[which], b, 0, () -> {
-					try (GpuBufferSlice.MappedView v = b.map(true, false)) {
+					try (MetalBufferSlice.MappedView v = b.map(true, false)) {
 						got[slot] = MemoryUtil.memAlloc(v.data().remaining()).put(v.data()).flip();
 					}
 					b.close();

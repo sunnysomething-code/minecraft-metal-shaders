@@ -2,8 +2,8 @@ package mcopt.metal.own;
 
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import mcopt.metal.MetalBuffer;
+import mcopt.metal.MetalBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
@@ -101,7 +101,7 @@ public final class AnimOnePass {
 	private static boolean dirty = true, warned;
 	private static GpuTexture scratch;
 	private static GpuTextureView scratchView;
-	private static GpuBuffer ubos;
+	private static MetalBuffer ubos;
 	private static int stride, scratchH;
 	private static long verifyRects, verifyPixels, verifyBad;
 	private static int verifyMax;
@@ -315,7 +315,7 @@ public final class AnimOnePass {
 				}
 			}
 			if (ubos != null) ubos.close();
-			ubos = device.createBuffer(() -> "mcopt one-pass animation UBOs", GpuBuffer.USAGE_UNIFORM, data);
+			ubos = device.createBuffer(() -> "mcopt one-pass animation UBOs", MetalBuffer.USAGE_UNIFORM, data);
 		} finally {
 			MemoryUtil.memFree(data);
 		}
@@ -419,10 +419,10 @@ public final class AnimOnePass {
 		GpuTexture at = atlas.getTexture();
 		int bpp = at.getFormat().blockSize();
 		ByteBuffer[] sc = new ByteBuffer[1];
-		GpuBuffer sb = device.createBuffer(() -> "mcopt one-pass verify scratch", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) SCRATCH_W * scratchH * bpp);
+		MetalBuffer sb = device.createBuffer(() -> "mcopt one-pass verify scratch", MetalBuffer.USAGE_MAP_READ | MetalBuffer.USAGE_COPY_DST, (long) SCRATCH_W * scratchH * bpp);
 		int sh = scratchH;
 		encoder.copyTextureToBuffer(scratch, sb, 0, () -> {
-			try (GpuBufferSlice.MappedView v = sb.map(true, false)) {
+			try (MetalBufferSlice.MappedView v = sb.map(true, false)) {
 				sc[0] = MemoryUtil.memAlloc(v.data().remaining()).put(v.data()).flip();
 			}
 			sb.close();
@@ -430,9 +430,9 @@ public final class AnimOnePass {
 		OwnAnimAtlasAccess a = (OwnAnimAtlasAccess) atlas;
 		for (int mip = 0; mip <= e.maxMip; mip++) {
 			int m = mip, aw = a.mcopt$width() >> mip, ah = a.mcopt$height() >> mip;
-			GpuBuffer ab = device.createBuffer(() -> "mcopt one-pass verify atlas", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) aw * ah * bpp);
+			MetalBuffer ab = device.createBuffer(() -> "mcopt one-pass verify atlas", MetalBuffer.USAGE_MAP_READ | MetalBuffer.USAGE_COPY_DST, (long) aw * ah * bpp);
 			encoder.copyTextureToBuffer(at, ab, 0, () -> {
-				try (GpuBufferSlice.MappedView v = ab.map(true, false)) {
+				try (MetalBufferSlice.MappedView v = ab.map(true, false)) {
 					ByteBuffer d = v.data();
 					if (sc[0] == null) return;
 					for (int i = 0; i < drawn.length; i++) {

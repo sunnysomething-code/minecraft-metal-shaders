@@ -88,7 +88,7 @@ abstract class ShadeTaaGameRendererMixin {
 	}
 
 	// The projection every world draw uses (jittered, view bobbing applied), for reprojection.
-	@Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;setProjectionMatrix(Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/ProjectionType;)V"))
+	@Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;setProjectionMatrix(Lcom/mojang/renderpearl/api/buffers/MetalBufferSlice;Lcom/mojang/blaze3d/ProjectionType;)V"))
 	private void mcopt$taaCamera(CallbackInfo ci, @Local Matrix4f projectionMatrix, @Local CameraRenderState cameraState) {
 		if (this.mcopt$taaFull != null) ShadeTaa.get().camera(projectionMatrix, cameraState.viewRotationMatrix, cameraState.pos);
 	}

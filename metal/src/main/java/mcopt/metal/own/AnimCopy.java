@@ -2,8 +2,8 @@ package mcopt.metal.own;
 
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import mcopt.metal.MetalBuffer;
+import mcopt.metal.MetalBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
@@ -63,7 +63,7 @@ public final class AnimCopy {
 		int[] sx, sy, pw, ph;
 		GpuTexture scratch;
 		GpuTextureView[] views;
-		GpuBuffer ubos;
+		MetalBuffer ubos;
 		int stride;
 	}
 
@@ -208,8 +208,8 @@ public final class AnimCopy {
 		for (int mip = 0; mip <= l.maxMip; mip++) {
 			int m = mip, aw = l.width >> mip, ah = l.height >> mip, sw = l.scratch.getWidth(mip), sh = l.scratch.getHeight(mip);
 			ByteBuffer[] got = new ByteBuffer[2];
-			GpuBuffer ab = device.createBuffer(() -> "mcopt animation verify atlas", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) aw * ah * bpp);
-			GpuBuffer sb = device.createBuffer(() -> "mcopt animation verify scratch", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) sw * sh * bpp);
+			MetalBuffer ab = device.createBuffer(() -> "mcopt animation verify atlas", MetalBuffer.USAGE_MAP_READ | MetalBuffer.USAGE_COPY_DST, (long) aw * ah * bpp);
+			MetalBuffer sb = device.createBuffer(() -> "mcopt animation verify scratch", MetalBuffer.USAGE_MAP_READ | MetalBuffer.USAGE_COPY_DST, (long) sw * sh * bpp);
 			Runnable compare = () -> {
 				if (got[0] == null || got[1] == null) return;
 				for (int i = 0; i < drawn.length; i++) {
@@ -234,14 +234,14 @@ public final class AnimCopy {
 				got[0] = got[1] = null;
 			};
 			encoder.copyTextureToBuffer(atlasTex, ab, 0, () -> {
-				try (GpuBufferSlice.MappedView v = ab.map(true, false)) {
+				try (MetalBufferSlice.MappedView v = ab.map(true, false)) {
 					got[0] = MemoryUtil.memAlloc(v.data().remaining()).put(v.data()).flip();
 				}
 				ab.close();
 				compare.run();
 			}, mip);
 			encoder.copyTextureToBuffer(l.scratch, sb, 0, () -> {
-				try (GpuBufferSlice.MappedView v = sb.map(true, false)) {
+				try (MetalBufferSlice.MappedView v = sb.map(true, false)) {
 					got[1] = MemoryUtil.memAlloc(v.data().remaining()).put(v.data()).flip();
 				}
 				sb.close();
@@ -323,7 +323,7 @@ public final class AnimCopy {
 						.putInt(mip);
 				}
 			}
-			l.ubos = device.createBuffer(() -> "mcopt animation copy UBOs " + atlas.location(), GpuBuffer.USAGE_UNIFORM, data);
+			l.ubos = device.createBuffer(() -> "mcopt animation copy UBOs " + atlas.location(), MetalBuffer.USAGE_UNIFORM, data);
 		} finally {
 			MemoryUtil.memFree(data);
 		}
@@ -360,9 +360,9 @@ public final class AnimCopy {
 		int bpp = t.getFormat().blockSize();
 		for (int mip = 0; mip <= a.mcopt$maxMipLevel(); mip++) {
 			int m = mip, w = a.mcopt$width() >> mip, h = a.mcopt$height() >> mip;
-			GpuBuffer b = device.createBuffer(() -> "mcopt animation hash", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) w * h * bpp);
+			MetalBuffer b = device.createBuffer(() -> "mcopt animation hash", MetalBuffer.USAGE_MAP_READ | MetalBuffer.USAGE_COPY_DST, (long) w * h * bpp);
 			encoder.copyTextureToBuffer(t, b, 0, () -> {
-				try (GpuBufferSlice.MappedView v = b.map(true, false)) {
+				try (MetalBufferSlice.MappedView v = b.map(true, false)) {
 					CRC32 crc = new CRC32();
 					crc.update(v.data());
 					System.out.println("mcopt-animhash tick=" + tick + " mip=" + m + " crc=" + Long.toHexString(crc.getValue()));

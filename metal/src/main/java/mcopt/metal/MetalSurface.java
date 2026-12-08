@@ -84,6 +84,7 @@ final class MetalSurface implements AutoCloseable {
 		}
 	}
 
+	MetalSubmission submission() { return frames; }
 	long layer() { return layer; }
 	long encoder() { return frames.encoder(); }
 	void drain() { frames.drain(); }

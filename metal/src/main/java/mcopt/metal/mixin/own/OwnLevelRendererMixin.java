@@ -1,7 +1,7 @@
 package mcopt.metal.mixin.own;
 
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import mcopt.metal.MetalBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -38,7 +38,7 @@ abstract class OwnLevelRendererMixin {
 	private @Nullable ViewArea viewArea;
 
 	@Inject(method = "render", at = @At("HEAD"))
-	private void mcopt$ownInit(GraphicsResourceAllocator resourceAllocator, boolean renderOutline, CameraRenderState cameraState, GpuBufferSlice terrainFog,
+	private void mcopt$ownInit(GraphicsResourceAllocator resourceAllocator, boolean renderOutline, CameraRenderState cameraState, MetalBufferSlice terrainFog,
 		Vector4f fogColor, boolean shouldRenderSky, boolean consistentDepthRequired, CallbackInfo ci) {
 		OwnTerrain.init();
 	}

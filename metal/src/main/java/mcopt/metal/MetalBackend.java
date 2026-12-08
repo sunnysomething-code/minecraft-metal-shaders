@@ -50,6 +50,7 @@ public final class MetalBackend {
 	public static MetalTargets targets() { return targets; }
 	public static boolean active() { return surface != null; }
 	public static void drain() { surface.drain(); }
+	public static MetalResourceOwner resources() { return surface.submission(); }
 	public static long encoder() { return surface.encoder(); }
 	public static long layer() { return surface.layer(); }
 

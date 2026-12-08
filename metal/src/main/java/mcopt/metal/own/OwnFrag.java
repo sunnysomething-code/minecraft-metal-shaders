@@ -1,6 +1,6 @@
 package mcopt.metal.own;
 
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import mcopt.metal.MetalBufferSlice;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import mcopt.metal.MetalBridge;
@@ -643,7 +643,7 @@ final class OwnFrag {
 	 * The classified cull into this frame's pre command buffer. f: the CullFrame (terrain.metal) as OwnTerrain filled it; listCap:
 	 * OwnTerrain's per-list capacity; fog: vanilla's fog uniform (render-distance fog start); nowMs, fadeMs: as the DrawFrame's.
 	 */
-	void cull(Config c, long f, int frameBytes, long table, long recs, long mask, int sectionCount, int listCap, GpuBufferSlice fog, int nowMs, int fadeMs,
+	void cull(Config c, long f, int frameBytes, long table, long recs, long mask, int sectionCount, int listCap, MetalBufferSlice fog, int nowMs, int fadeMs,
 		int renderDistance, org.joml.Matrix4f clip) {
 		if (PIPE && c.uocc || LISTS2 && !c.uocc) this.swapSets();
 		int n = lists(c);

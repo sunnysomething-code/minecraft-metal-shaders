@@ -1,7 +1,6 @@
 package mcopt.metal;
 
 import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
 import com.mojang.renderpearl.api.device.BackendCreationException;
 import com.mojang.renderpearl.api.device.DeviceFeatures;
@@ -143,7 +142,7 @@ final class MetalDevice implements GpuDeviceBackend {
 	}
 
 	@Override
-	public GpuBuffer createBuffer(@Nullable Supplier<String> label, @GpuBuffer.Usage int usage, long size) {
+	public MetalBuffer createBuffer(@Nullable Supplier<String> label, int usage, long size) {
 		MetalEvents.Operation event = MetalEvents.begin("allocate", -1, size);
 		// Sodium's ArenaAggregator names every geometry and index arena this way.
 		boolean arena = label != null && "Arena buffer".equals(label.get());
@@ -170,7 +169,7 @@ final class MetalDevice implements GpuDeviceBackend {
 	}
 
 	@Override
-	public GpuBuffer createBuffer(@Nullable Supplier<String> label, @GpuBuffer.Usage int usage, ByteBuffer data) {
+	public MetalBuffer createBuffer(@Nullable Supplier<String> label, int usage, ByteBuffer data) {
 		// A brand-new buffer isn't referenced by any command yet, so the data can go straight into its memory.
 		MetalBuffer buffer = new MetalBuffer(this.encoder, MetalBuffer.allocate(this.ctx, data.remaining()), usage, data.remaining());
 		MemoryUtil.memCopy(MemoryUtil.memAddress(data), buffer.address, data.remaining());

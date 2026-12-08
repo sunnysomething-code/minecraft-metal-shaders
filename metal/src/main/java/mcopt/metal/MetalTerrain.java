@@ -1,7 +1,5 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -134,7 +132,7 @@ final class MetalTerrain {
 		}
 		// private storage has no CPU mapping: no contents() call (Metal API validation aborts on it; without validation it returns
 		// null, and the buffer is only ever bound as an index buffer, never mapped)
-		this.indices = new MetalBuffer(encoder, Native.bufferPrivate(encoder.ctx, shared, size), GpuBuffer.USAGE_INDEX, size, 0L);
+		this.indices = new MetalBuffer(encoder, Native.bufferPrivate(encoder.ctx, shared, size), MetalBuffer.USAGE_INDEX, size, 0L);
 		Native.release(shared);
 		if (!OCC) {
 			this.handle = 0;
@@ -221,7 +219,7 @@ final class MetalTerrain {
 	}
 
 	/** One Sodium region multi-draw: range i is indexCounts[i] / 6 quads from vertex vertexOffsets[i] of the region's arena. */
-	void record(GpuBufferSlice vertexBuffer, IntBuffer indexCounts, IntBuffer vertexOffsets, int drawCount) {
+	void record(MetalBufferSlice vertexBuffer, IntBuffer indexCounts, IntBuffer vertexOffsets, int drawCount) {
 		if (mcopt.metal.cpu.Cpu.RECORD && indexCounts.isDirect() && vertexOffsets.isDirect()) {
 			boolean fast = !mcopt.metal.cpu.Cpu.RECORD_AB || (this.frames & 1) == 1;
 			long t0 = mcopt.metal.cpu.Cpu.RECORD_AB ? System.nanoTime() : 0;
@@ -237,8 +235,8 @@ final class MetalTerrain {
 	 * -Dmcopt.cpu.record: record() reading the ranges by address, the arena found by the last lookup first, the chunk
 	 * list grown once per call. Writes the same bytes in the same order.
 	 */
-	private void recordFast(GpuBufferSlice vertexBuffer, IntBuffer indexCounts, IntBuffer vertexOffsets, int drawCount) {
-		MetalBuffer arena = (MetalBuffer) vertexBuffer.buffer();
+	private void recordFast(MetalBufferSlice vertexBuffer, IntBuffer indexCounts, IntBuffer vertexOffsets, int drawCount) {
+		MetalBuffer arena = vertexBuffer.buffer();
 		int arenaIndex = this.lastArenaIndex;
 		if (arenaIndex >= this.arenas.size() || this.arenas.get(arenaIndex) != arena) {
 			arenaIndex = this.arenas.indexOf(arena);
@@ -273,8 +271,8 @@ final class MetalTerrain {
 
 	private int lastArenaIndex;
 
-	private void recordPlain(GpuBufferSlice vertexBuffer, IntBuffer indexCounts, IntBuffer vertexOffsets, int drawCount) {
-		MetalBuffer arena = (MetalBuffer) vertexBuffer.buffer();
+	private void recordPlain(MetalBufferSlice vertexBuffer, IntBuffer indexCounts, IntBuffer vertexOffsets, int drawCount) {
+		MetalBuffer arena = vertexBuffer.buffer();
 		int arenaIndex = this.arenas.indexOf(arena);
 		if (arenaIndex < 0) {
 			if (this.arenas.size() == MAX_ARENAS) throw new IllegalStateException("more than " + MAX_ARENAS + " Sodium geometry arenas");
@@ -302,7 +300,7 @@ final class MetalTerrain {
 	 * restore binds these draws' uniforms again. The frontend's uniforms for p are still bound; globals is its u_Globals
 	 * (persistently mapped, so already final on the CPU) and width x height the pass's size.
 	 */
-	void flush(long enc, MetalPipeline p, GpuBufferSlice globals, int width, int height, Runnable restore) {
+	void flush(long enc, MetalPipeline p, MetalBufferSlice globals, int width, int height, Runnable restore) {
 		if (this.chunkCount > 0) this.occlude(enc, p, globals, width, height, restore);
 		this.chunkCount = 0;
 		this.regionCount = 0;
@@ -346,11 +344,11 @@ final class MetalTerrain {
 	 * Draws the quads that showed last frame (listed in the pre command buffer, so the list is ready when the frame starts)
 	 * and leaves the rest waiting for split().
 	 */
-	private void occlude(long enc, MetalPipeline p, GpuBufferSlice globals, int width, int height, Runnable restore) {
+	private void occlude(long enc, MetalPipeline p, MetalBufferSlice globals, int width, int height, Runnable restore) {
 		this.countRequested();
 		MetalTransientMemory memory = this.encoder.transientMemory;
-		GpuBufferSlice chunkSlice = memory.uploadGpu(MemoryUtil.memByteBuffer(this.chunks, this.chunkCount * CHUNK_BYTES), 16L, GpuBuffer.USAGE_UNIFORM);
-		GpuBufferSlice regionSlice = memory.uploadGpu(MemoryUtil.memByteBuffer(this.regions, this.regionCount * REGION_BYTES), 16L, GpuBuffer.USAGE_UNIFORM);
+		MetalBufferSlice chunkSlice = memory.uploadGpu(MemoryUtil.memByteBuffer(this.chunks, this.chunkCount * CHUNK_BYTES), 16L, MetalBuffer.USAGE_UNIFORM);
+		MetalBufferSlice regionSlice = memory.uploadGpu(MemoryUtil.memByteBuffer(this.regions, this.regionCount * REGION_BYTES), 16L, MetalBuffer.USAGE_UNIFORM);
 		MetalBuffer chunkBuffer = this.encoder.use(chunkSlice.buffer()), regionBuffer = this.encoder.use(regionSlice.buffer());
 		int parity = (int) (this.terrainFrames & 1);
 		long addresses = this.waitingTables + (long) this.waiting.size() * (TABLES_BYTES + FRAME_BYTES), handles = addresses + TABLES_BYTES / 2,
@@ -431,7 +429,7 @@ final class MetalTerrain {
 	 * view, which put no pixel on screen but cost six vertex invocations each. The GPU lists the rest, in order, in the pre
 	 * command buffer. Returns the list's buffer (see clouds), or null for a second clouds draw in a frame, which draws as is.
 	 */
-	@Nullable MetalBuffer cullClouds(GpuBufferSlice faces, int count, GpuBufferSlice modelView, GpuBufferSlice projection, GpuBufferSlice info) {
+	@Nullable MetalBuffer cullClouds(MetalBufferSlice faces, int count, MetalBufferSlice modelView, MetalBufferSlice projection, MetalBufferSlice info) {
 		if (this.cloudsFrame == this.frames) return null;
 		this.cloudsFrame = this.frames;
 		long size = CLOUD_FACES + cloudFacesLength(count);
@@ -460,9 +458,9 @@ final class MetalTerrain {
 	}
 
 	/** Writes the MSL Frame at frame: view-projection, pass size, chunk count and frame number. */
-	private static void frameData(long frame, GpuBufferSlice globals, int width, int height, int count, long number) {
+	private static void frameData(long frame, MetalBufferSlice globals, int width, int height, int count, long number) {
 		MemoryUtil.memSet(frame, 0, FRAME_BYTES);
-		long g = ((MetalBuffer) globals.buffer()).address + globals.offset();
+		long g = globals.buffer().address + globals.offset();
 		Matrix4f viewProj = new Matrix4f().set(MemoryUtil.memFloatBuffer(g, 16)).mul(new Matrix4f().set(MemoryUtil.memFloatBuffer(g + 64, 16)));
 		viewProj.get(MemoryUtil.memFloatBuffer(frame, 16));
 		MemoryUtil.memPutFloat(frame + 64, width);

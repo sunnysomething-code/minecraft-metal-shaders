@@ -3,8 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches: [backport/fabric-1.20.1]
+    paths-ignore: ['**.md']
   pull_request:
     branches: [backport/fabric-1.20.1]
+    paths-ignore: ['**.md']
 permissions:
   contents: read
 
@@ -36,6 +38,23 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select affected Apple checks
+        id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          enabled() {
+            if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}"; then echo true; return; fi
+            if git diff --quiet "$BASE" HEAD -- "$@"; then echo false; else echo true; fi
+          }
+          native=$(enabled metal/src/main/native tools/backport/bindings.py tools/backport/native-build.sh tools/backport/verify-artifacts.py)
+          shaders=$(enabled ':(glob)metal/src/main/resources/**/*.metal' metal/src/main/java/mcopt/metal/shade/ShaderSources.java metal/src/main/java/mcopt/metal/shade/dh/DhShaderSources.java tools/backport/checks/ShaderChecks.java tools/backport/compile-shaders.sh tools/backport/shader-sources.sh)
+          gpu=$(enabled metal/src/main/java/mcopt/metal/blaze metal/src/main/java/mcopt/metal/compat/dh ':(glob)metal/src/main/java/mcopt/metal/MetalBuffer*.java' metal/src/main/java/mcopt/metal/MetalResourceOwner.java metal/src/main/java/mcopt/metal/MetalSurface.java metal/src/main/java/mcopt/metal/MetalBackend.java ':(glob)tools/backport/checks/*Gpu*.java' metal/build.gradle)
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+          echo "shaders=$shaders" >> "$GITHUB_OUTPUT"
+          echo "gpu=$gpu" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -52,10 +71,12 @@ jobs:
           xcrun --sdk macosx --show-sdk-path
           xcrun --sdk macosx --find clang
       - name: Compile original native sources and verify JNI exports
+        if: steps.changed.outputs.native == 'true'
         run: |
           ./gradlew :metal:compileNative
           python3 tools/backport/verify-artifacts.py
       - name: Build and link upstream shader reference variants
+        if: steps.changed.outputs.shaders == 'true'
         run: |
           if ! xcrun --sdk macosx metal --version; then xcodebuild -downloadComponent MetalToolchain; fi
           bash tools/backport/shader-sources.sh "$RUNNER_TEMP/shaders"
@@ -63,6 +84,7 @@ jobs:
           ./gradlew :metal:verifyBackportShaders "-PbackportJava17=$BACKPORT_JAVA17" "-PbackportShaderReference=$RUNNER_TEMP/shaders/metal"
           bash tools/backport/compile-shaders.sh metal/build/backport/dh-shaders "$RUNNER_TEMP/shaders/target-compiled"
       - name: Exercise Metal attachments and JNI where a hardware device is exposed
+        if: steps.changed.outputs.gpu == 'true' || steps.changed.outputs.native == 'true' || steps.changed.outputs.shaders == 'true'
         run: |
           xcrun --sdk macosx clang tools/backport/metal-device.m -framework Metal -framework Foundation -o "$RUNNER_TEMP/metal-device"
           if "$RUNNER_TEMP/metal-device"; then

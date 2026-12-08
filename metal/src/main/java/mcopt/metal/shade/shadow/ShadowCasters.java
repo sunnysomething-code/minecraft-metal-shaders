@@ -1,7 +1,7 @@
 // Copyright 2026 mcopt-shade contributors. Licensed under the Apache License, Version 2.0 (LICENSE).
 package mcopt.metal.shade.shadow;
 
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import mcopt.metal.MetalBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -24,13 +24,13 @@ final class ShadowCasters {
 
 	/** A list of chunks drawn with one instanced draw: one arena, one kind, one cascade. */
 	static final class DrawList {
-		GpuBuffer arena;
+		MetalBuffer arena;
 		int kind;
 		/** firstVertex, packed pairs. */
 		int[] chunks = new int[256];
 		int count;
 
-		DrawList(GpuBuffer arena, int kind) {
+		DrawList(MetalBuffer arena, int kind) {
 			this.arena = arena;
 			this.kind = kind;
 		}

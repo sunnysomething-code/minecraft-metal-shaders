@@ -3,8 +3,8 @@ package mcopt.metal.shade.shadow;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import mcopt.metal.MetalBuffer;
+import mcopt.metal.MetalBufferSlice;
 import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import java.io.IOException;
 import java.io.InputStream;
@@ -786,9 +786,9 @@ public final class ShadowPass {
 		if (totalChunks > 0 || this.casters.regionCount > 0) {
 			var memory = ((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).transientMemory();
 			int regionBytes = Math.max(16, this.casters.regionCount * ShadowCasters.regionBytes());
-			GpuBufferSlice.MappedView regions = memory.allocateGpuMapped(regionBytes, 16L, GpuBuffer.USAGE_UNIFORM);
+			MetalBufferSlice.MappedView regions = memory.allocateGpuMapped(regionBytes, 16L, MetalBuffer.USAGE_UNIFORM);
 			MemoryUtil.memCopy(this.casters.regions, MemoryUtil.memAddress(regions.data()), (long) this.casters.regionCount * ShadowCasters.regionBytes());
-			GpuBufferSlice.MappedView chunks = memory.allocateGpuMapped(Math.max(16, (long) totalChunks * ShadowCasters.chunkBytes()), 16L, GpuBuffer.USAGE_UNIFORM);
+			MetalBufferSlice.MappedView chunks = memory.allocateGpuMapped(Math.max(16, (long) totalChunks * ShadowCasters.chunkBytes()), 16L, MetalBuffer.USAGE_UNIFORM);
 			chunkAt = MemoryUtil.memAddress(chunks.data());
 			regionsHandle = MetalBridge.useBuffer(encoder, regions.slice().buffer());
 			chunksHandle = MetalBridge.useBuffer(encoder, chunks.slice().buffer());

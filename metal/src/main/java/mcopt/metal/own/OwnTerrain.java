@@ -3,8 +3,8 @@ package mcopt.metal.own;
 import mcopt.metal.Clamp;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import mcopt.metal.MetalBuffer;
+import mcopt.metal.MetalBufferSlice;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -2102,8 +2102,8 @@ public final class OwnTerrain {
 		if (prefilter) quads = false;
 		boolean occ = OCC && !mode.equals("noocc") || mode.equals("occ") || pyr;
 		int k = (int) (this.frame % FRAMES);
-		GpuBufferSlice projection = RenderSystem.getProjectionMatrixBuffer(), fog = RenderSystem.getShaderFog();
-		GpuBuffer globals = RenderSystem.getGlobalSettingsUniform();
+		MetalBufferSlice projection = RenderSystem.getProjectionMatrixBuffer(), fog = RenderSystem.getShaderFog();
+		MetalBuffer globals = RenderSystem.getGlobalSettingsUniform();
 		if (projection == null || fog == null || globals == null) return false;
 		Matrix4f proj = new Matrix4f();
 		long pa = MetalBridge.bufferAddress(projection.buffer());
@@ -2111,7 +2111,7 @@ public final class OwnTerrain {
 		else proj.set(camera.projectionMatrix);
 		Matrix4fc view = camera.viewRotationMatrix;
 		Matrix4f clip = new Matrix4f(proj).mul(view);
-		GpuBufferSlice terrain = RenderSystem.getDynamicUniforms().writeTerrainTransform(new Matrix4f(view), atlas.getWidth(0), atlas.getHeight(0));
+		MetalBufferSlice terrain = RenderSystem.getDynamicUniforms().writeTerrainTransform(new Matrix4f(view), atlas.getWidth(0), atlas.getHeight(0));
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long f = stack.ncalloc(16, 1, CULL_FRAME_BYTES);
 			Vector4f pl = new Vector4f();
@@ -2699,7 +2699,7 @@ public final class OwnTerrain {
 	 * render-distance fog start (the largest cylindrical distance + 1 below it, as the cull's lean test): there the render-distance fog is 0
 	 * and the environmental fog linear, so a per-vertex fog would be exact. Logged every 5 s.
 	 */
-	private void tFogStat(CameraRenderState camera, GpuBufferSlice fog, int @Nullable [] order, int orderCount, List<SectionRenderDispatcher.RenderSection> visible) {
+	private void tFogStat(CameraRenderState camera, MetalBufferSlice fog, int @Nullable [] order, int orderCount, List<SectionRenderDispatcher.RenderSection> visible) {
 		long fa = MetalBridge.bufferAddress(fog.buffer());
 		if (fa == 0) return;
 		float rdStart = MemoryUtil.memGetFloat(fa + fog.offset() + 24), rdEnd = MemoryUtil.memGetFloat(fa + fog.offset() + 28),
@@ -2739,8 +2739,8 @@ public final class OwnTerrain {
 		if (PROBE_MS > 0 && (PROBE_MODES[this.probeMode].equals("notrans") || PROBE_MODES[this.probeMode].equals("skipall"))) return true;
 		if (NO_FADE) fadeMs = 0;
 		int k = (int) (this.frame % FRAMES);
-		GpuBufferSlice projection = RenderSystem.getProjectionMatrixBuffer(), fog = RenderSystem.getShaderFog();
-		GpuBuffer globals = RenderSystem.getGlobalSettingsUniform();
+		MetalBufferSlice projection = RenderSystem.getProjectionMatrixBuffer(), fog = RenderSystem.getShaderFog();
+		MetalBuffer globals = RenderSystem.getGlobalSettingsUniform();
 		if (projection == null || fog == null || globals == null) {
 			if (mcopt.metal.shade.terrain.ShadeTerrain.ON) mcopt.metal.shade.terrain.ShadeTerrain.beforeTranslucent(this.encoder); // (vanilla's water then)
 			return false;
@@ -2942,7 +2942,7 @@ public final class OwnTerrain {
 		else proj.set(camera.projectionMatrix);
 		Matrix4fc view = camera.viewRotationMatrix;
 		Matrix4f clip = new Matrix4f(proj).mul(view);
-		GpuBufferSlice terrain = RenderSystem.getDynamicUniforms().writeTerrainTransform(new Matrix4f(view), atlas.getWidth(0), atlas.getHeight(0));
+		MetalBufferSlice terrain = RenderSystem.getDynamicUniforms().writeTerrainTransform(new Matrix4f(view), atlas.getWidth(0), atlas.getHeight(0));
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long u = stack.nmalloc(8, 8 * 8);
 			MemoryUtil.memPutLong(u, MetalBridge.useBuffer(this.encoder, projection.buffer()));

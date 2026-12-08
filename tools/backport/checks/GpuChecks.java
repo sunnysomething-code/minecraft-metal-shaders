@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import java.nio.ByteBuffer;
 import mcopt.metal.MetalBackend;
+import mcopt.metal.MetalBuffer;
 import mcopt.metal.bindings.MetalCalls;
 import mcopt.metal.blaze.MetalAttachments;
 import mcopt.metal.blaze.MetalSubmission;
@@ -30,6 +31,26 @@ public final class GpuChecks {
 		CoreChecks.check(tex.sampler() != 0 && tex.sampler() == tex.sampler(), "material sampler caching");
 	}
 
+	private static void checkSharedBuffers(MetalSubmission frames, long readback) {
+		var input = ByteBuffer.wrap(new byte[]{0, 11, 22, 33, 44, 55});
+		input.position(1);
+		var source = MetalBuffer.upload(frames, MetalBuffer.USAGE_COPY_SRC, input);
+		CoreChecks.check(input.position() == 1 && source.size() == 5 && MetalCalls.mc_buffer_length(source.handle()) == 16, "padded shared upload");
+		try (source; var mapping = source.slice(1, 3).slice(1, 1).map(true, false)) {
+			CoreChecks.check(mapping.data().get(0) == 33 && mapping.data().isReadOnly(), "nested mapped slice");
+			try {
+				source.slice(Long.MAX_VALUE, 1);
+				throw new AssertionError("Overflowing slice accepted");
+			} catch (IndexOutOfBoundsException expected) {}
+			MetalCalls.mc_blit_buffer(frames.encoder(), source.handle(), 0, readback, 0, 4);
+			source.close();
+			frames.submit(0, 1);
+		}
+		frames.drain();
+		long bytes = MetalCalls.mc_buffer_contents(readback);
+		CoreChecks.check(MemoryUtil.memGetByte(bytes) == 11 && MemoryUtil.memGetByte(bytes + 3) == 44, "closed in-flight buffer retained until retirement");
+	}
+
 	public static void main(String[] args) {
 		long context = MetalBackend.context();
 		long readback = MetalCalls.mcl_shared_tracked_buffer(context, 8192);
@@ -40,6 +61,7 @@ public final class GpuChecks {
 		     var dh = new DhGeometry(context);
 		     var mesh = dh.createBuffer();
 		     var atlas = new DhAtlas(context, frames.encoder())) {
+			checkSharedBuffers(frames, readback);
 			// Ordinary game image upload: cropped RGB source with row padding into the RGBA atlas, copied back synchronously.
 			int imageId = targets.newImage();
 			targets.bindTexture(imageId);

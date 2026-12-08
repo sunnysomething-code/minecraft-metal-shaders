@@ -1,7 +1,5 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.buffers.TransientMemory;
 import com.mojang.renderpearl.backend.util.TransientBlockAllocator;
 import java.nio.ByteBuffer;
@@ -43,33 +41,33 @@ final class MetalTransientMemory implements TransientMemory {
 	}
 
 	@Override
-	public GpuBufferSlice.MappedView allocateStaging(long size, long alignment, @GpuBuffer.Usage int usage, long minimumAllocation, long elementSize) {
+	public MetalBufferSlice.MappedView allocateStaging(long size, long alignment, int usage, long minimumAllocation, long elementSize) {
 		TransientBlockAllocator.Allocation<Block> a = this.gpu.allocate(size, alignment, minimumAllocation, elementSize);
 		Transient buffer = new Transient(a.block(), usage, this.submitIndex);
-		return new GpuBufferSlice.MappedView(new GpuBufferSlice(buffer, a.offset(), a.size()),
+		return new MetalBufferSlice.MappedView(new MetalBufferSlice(buffer, a.offset(), a.size()),
 			MemoryUtil.memByteBuffer(buffer.address + a.offset(), (int) a.size()), () -> {});
 	}
 
 	@Override
-	public GpuBufferSlice allocateGpu(long size, long alignment, @GpuBuffer.Usage int usage, long minimumAllocation, long elementSize) {
+	public MetalBufferSlice allocateGpu(long size, long alignment, int usage, long minimumAllocation, long elementSize) {
 		return this.allocateStaging(size, alignment, usage, minimumAllocation, elementSize).slice();
 	}
 
 	@Override
-	public GpuBufferSlice.MappedView allocateGpuMapped(long size, long alignment, @GpuBuffer.Usage int usage, long minimumAllocation, long elementSize) {
+	public MetalBufferSlice.MappedView allocateGpuMapped(long size, long alignment, int usage, long minimumAllocation, long elementSize) {
 		return this.allocateStaging(size, alignment, usage, minimumAllocation, elementSize);
 	}
 
 	@Override
-	public GpuBufferSlice uploadStaging(List<ByteBuffer> data, long alignment, @GpuBuffer.Usage int usage, long minimumAllocation, long elementSize) {
+	public MetalBufferSlice uploadStaging(List<ByteBuffer> data, long alignment, int usage, long minimumAllocation, long elementSize) {
 		return this.uploadGpu(data, alignment, usage, minimumAllocation, elementSize);
 	}
 
 	@Override
-	public GpuBufferSlice uploadGpu(List<ByteBuffer> data, long alignment, @GpuBuffer.Usage int usage, long minimumAllocation, long elementSize) {
+	public MetalBufferSlice uploadGpu(List<ByteBuffer> data, long alignment, int usage, long minimumAllocation, long elementSize) {
 		long total = 0;
 		for (ByteBuffer b : data) total = Mth.roundToward(total + b.remaining(), alignment);
-		GpuBufferSlice.MappedView mapped = this.allocateStaging(total, alignment, usage, minimumAllocation, elementSize);
+		MetalBufferSlice.MappedView mapped = this.allocateStaging(total, alignment, usage, minimumAllocation, elementSize);
 		long dst = MemoryUtil.memAddress(mapped.data());
 		long offset = 0;
 		for (ByteBuffer b : data) {
@@ -81,13 +79,13 @@ final class MetalTransientMemory implements TransientMemory {
 	}
 
 	@Override
-	public List<GpuBufferSlice> multiUploadStaging(List<ByteBuffer> data, long alignment, @GpuBuffer.Usage int usage) {
+	public List<MetalBufferSlice> multiUploadStaging(List<ByteBuffer> data, long alignment, int usage) {
 		return this.multiUploadGpu(data, alignment, usage);
 	}
 
 	@Override
-	public List<GpuBufferSlice> multiUploadGpu(List<ByteBuffer> data, long alignment, @GpuBuffer.Usage int usage) {
-		List<GpuBufferSlice> out = new ArrayList<>(data.size());
+	public List<MetalBufferSlice> multiUploadGpu(List<ByteBuffer> data, long alignment, int usage) {
+		List<MetalBufferSlice> out = new ArrayList<>(data.size());
 		for (ByteBuffer b : data) out.add(this.uploadGpu(List.of(b), alignment, usage, b.remaining(), 1L));
 		return out;
 	}
@@ -107,7 +105,7 @@ final class MetalTransientMemory implements TransientMemory {
 	private final class Transient extends MetalBuffer {
 		private final long submit;
 
-		Transient(Block block, @GpuBuffer.Usage int usage, long submit) {
+		Transient(Block block, int usage, long submit) {
 			super(MetalTransientMemory.this.encoder, block.buffer.handle, usage, block.size, block.buffer.address);
 			this.submit = submit;
 		}
@@ -127,7 +125,7 @@ final class MetalTransientMemory implements TransientMemory {
 		}
 
 		@Override
-		public GpuBufferSlice.MappedView map(long offset, long length, boolean read, boolean write) {
+		public MetalBufferSlice.MappedView map(long offset, long length, boolean read, boolean write) {
 			throw new IllegalStateException("Cannot map transient buffer");
 		}
 	}

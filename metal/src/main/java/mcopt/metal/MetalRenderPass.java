@@ -1,7 +1,5 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.IndexType;
@@ -40,9 +38,9 @@ final class MetalRenderPass implements RenderPassBackend {
 	int draws;
 	long indices;
 	/** Texel buffers need an MTLTexture view per (buffer, range); build each once per pass. */
-	private final Map<GpuBufferSlice, Long> texelViews = new HashMap<>();
+	private final Map<MetalBufferSlice, Long> texelViews = new HashMap<>();
 	/** Last vertex buffer in slot 0, for MetalTerrain and MetalProbe. */
-	private @Nullable GpuBufferSlice vertexBuffer0;
+	private @Nullable MetalBufferSlice vertexBuffer0;
 	/** Set while the current pipeline is Sodium terrain with a pulled twin: its draws go to MetalTerrain, not the encoder. */
 	private @Nullable MetalPipeline recording;
 	/** The frontend's index buffer, restored after MetalTerrain draws with its own. */
@@ -50,7 +48,7 @@ final class MetalRenderPass implements RenderPassBackend {
 	private int indexInt;
 	/** What the frontend set in the encoder besides uniforms, for MetalTerrain.OCC to put back after it splits the pass. */
 	private final int[] scissor = new int[4];
-	private final @Nullable GpuBufferSlice[] vertexBuffers = new GpuBufferSlice[4];
+	private final @Nullable MetalBufferSlice[] vertexBuffers = new MetalBufferSlice[4];
 	private final byte[] pushConstants = new byte[128];
 	private int pushConstantsLength;
 	/** Native shading's water module took its scene copy in this pass (at the first translucent terrain pipeline). */
@@ -149,7 +147,7 @@ final class MetalRenderPass implements RenderPassBackend {
 	private void flushTerrain(boolean more) {
 		MetalPipeline p = this.recording;
 		if (p == null) return;
-		this.encoder.terrain.flush(this.enc, p, (GpuBufferSlice) Objects.requireNonNull(this.bound[uniform(p, "u_Globals")]), this.areaWidth, this.areaHeight,
+		this.encoder.terrain.flush(this.enc, p, (MetalBufferSlice) Objects.requireNonNull(this.bound[uniform(p, "u_Globals")]), this.areaWidth, this.areaHeight,
 			this.restorer(p));
 		if (!more) this.encoder.terrain.split(this.enc, this::rebind);
 		if (this.indexHandle != 0) Native.index(this.enc, this.indexHandle, this.indexInt);
@@ -172,7 +170,7 @@ final class MetalRenderPass implements RenderPassBackend {
 		}
 		Native.scissor(this.enc, this.scissor[0], this.scissor[1], this.scissor[2], this.scissor[3]);
 		for (int slot = 0; slot < this.vertexBuffers.length; slot++) {
-			GpuBufferSlice vb = this.vertexBuffers[slot];
+			MetalBufferSlice vb = this.vertexBuffers[slot];
 			if (vb != null) Native.vertexBuffer(this.enc, MetalConst.VERTEX_BUFFER_BASE + slot, this.encoder.use(vb.buffer()).handle, vb.offset());
 		}
 		if (this.indexHandle != 0) Native.index(this.enc, this.indexHandle, this.indexInt);
@@ -203,7 +201,7 @@ final class MetalRenderPass implements RenderPassBackend {
 		this.bindUniforms(0);
 		Native.scissor(this.enc, this.scissor[0], this.scissor[1], this.scissor[2], this.scissor[3]);
 		for (int slot = 0; slot < this.vertexBuffers.length; slot++) {
-			GpuBufferSlice vb = this.vertexBuffers[slot];
+			MetalBufferSlice vb = this.vertexBuffers[slot];
 			if (vb != null) Native.vertexBuffer(this.enc, MetalConst.VERTEX_BUFFER_BASE + slot, this.encoder.use(vb.buffer()).handle, vb.offset());
 		}
 		if (this.pushConstantsLength == 0) return;
@@ -264,7 +262,7 @@ final class MetalRenderPass implements RenderPassBackend {
 	}
 
 	@Override
-	public void setVertexBuffer(int slot, @Nullable GpuBufferSlice vertexBuffer) {
+	public void setVertexBuffer(int slot, @Nullable MetalBufferSlice vertexBuffer) {
 		if (vertexBuffer == null) return;
 		if (MetalConst.VERTEX_BUFFER_BASE + slot > 30) throw new IllegalArgumentException("Metal backend supports vertex buffer slots 0-3, got " + slot);
 		if (slot == 0) this.vertexBuffer0 = vertexBuffer;
@@ -274,7 +272,7 @@ final class MetalRenderPass implements RenderPassBackend {
 	}
 
 	@Override
-	public void setIndexBuffer(GpuBuffer indexBuffer, IndexType indexType) {
+	public void setIndexBuffer(MetalBuffer indexBuffer, IndexType indexType) {
 		this.indexHandle = this.encoder.use(indexBuffer).handle;
 		this.indexInt = indexType == IndexType.INT ? 1 : 0;
 		Native.index(this.enc, this.indexHandle, this.indexInt);
@@ -310,7 +308,7 @@ final class MetalRenderPass implements RenderPassBackend {
 		}
 		switch (uniform.type()) {
 			case UNIFORM_BUFFER -> {
-				GpuBufferSlice slice = (GpuBufferSlice) value;
+				MetalBufferSlice slice = (MetalBufferSlice) value;
 				Native.buffer(this.enc, i, this.encoder.use(slice.buffer()).handle, slice.offset());
 			}
 			case COMBINED_IMAGE_SAMPLER -> {
@@ -320,7 +318,7 @@ final class MetalRenderPass implements RenderPassBackend {
 				if (this.delegate != null) this.delegate.texture(this.enc, i, ts.view());
 			}
 			case TEXEL_BUFFER -> {
-				GpuBufferSlice slice = (GpuBufferSlice) value;
+				MetalBufferSlice slice = (MetalBufferSlice) value;
 				var format = Objects.requireNonNull(uniform.gpuFormat());
 				long view = TexelViews.ON && TexelViews.active ? TexelViews.get(this.encoder, slice, MetalConst.pixelFormat(format), format.blockSize()) // opt-in
 					: this.texelViews.computeIfAbsent(slice, s -> {
@@ -356,7 +354,7 @@ final class MetalRenderPass implements RenderPassBackend {
 	 * quad indices, or a sorted permutation of the same quads).
 	 */
 	private void tap(MetalDrawTap.Listener tap, MetalPipeline p, int indexCount, int vertexOffset) {
-		GpuBufferSlice vb = this.vertexBuffer0;
+		MetalBufferSlice vb = this.vertexBuffer0;
 		if (p.tapUv < 0 || vb == null || this.delegate != null) return;
 		if (!(this.bound[p.tapSampler] instanceof TextureViewAndSampler ts)) return;
 		tap.draw(p.name, this.encoder.use(vb.buffer()).handle, vb.offset() + (long) vertexOffset * p.tapStride, indexCount / 6, p.tapStride, p.tapUv,
@@ -371,8 +369,8 @@ final class MetalRenderPass implements RenderPassBackend {
 	private boolean drawClouds(int faces) {
 		MetalPipeline p = Objects.requireNonNull(this.pipeline);
 		int at = uniform(p, "CloudFaces");
-		MetalBuffer kept = this.encoder.terrain.cullClouds((GpuBufferSlice) this.bound[at], faces, (GpuBufferSlice) this.bound[uniform(p, "DynamicTransforms")],
-			(GpuBufferSlice) this.bound[uniform(p, "Projection")], (GpuBufferSlice) this.bound[uniform(p, "CloudInfo")]);
+		MetalBuffer kept = this.encoder.terrain.cullClouds((MetalBufferSlice) this.bound[at], faces, (MetalBufferSlice) this.bound[uniform(p, "DynamicTransforms")],
+			(MetalBufferSlice) this.bound[uniform(p, "Projection")], (MetalBufferSlice) this.bound[uniform(p, "CloudInfo")]);
 		if (kept == null) return false;
 		this.bindUniform(p.uniforms.get(at), at, kept.slice(MetalTerrain.CLOUD_FACES, MetalTerrain.cloudFacesLength(faces)));
 		this.bound[at] = null; // so the next draw binds the frontend's faces again
@@ -402,7 +400,7 @@ final class MetalRenderPass implements RenderPassBackend {
 	}
 
 	@Override
-	public void drawIndexedIndirect(GpuBufferSlice commands, int drawCount) {
+	public void drawIndexedIndirect(MetalBufferSlice commands, int drawCount) {
 		if (!this.delegated()) return;
 		this.bindUniforms(drawCount);
 		Native.drawIndexedIndirect(this.enc, this.encoder.use(commands.buffer()).handle, commands.offset(), drawCount);
@@ -432,7 +430,7 @@ final class MetalRenderPass implements RenderPassBackend {
 	}
 
 	@Override
-	public void drawIndirect(GpuBufferSlice commands, int drawCount) {
+	public void drawIndirect(MetalBufferSlice commands, int drawCount) {
 		if (!this.delegated()) return;
 		this.bindUniforms(drawCount);
 		Native.drawIndirect(this.enc, this.encoder.use(commands.buffer()).handle, commands.offset(), drawCount);

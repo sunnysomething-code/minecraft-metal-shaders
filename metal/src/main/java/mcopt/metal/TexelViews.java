@@ -1,6 +1,5 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -36,7 +35,7 @@ final class TexelViews {
 	private TexelViews() {
 	}
 
-	static long get(MetalEncoder encoder, GpuBufferSlice slice, int pixelFormat, int blockSize) {
+	static long get(MetalEncoder encoder, MetalBufferSlice slice, int pixelFormat, int blockSize) {
 		MetalBuffer buffer = encoder.use(slice.buffer());
 		long submit = buffer.lastUse; // use() just stamped it with the current submit index
 		if (submit != lastSweep) {

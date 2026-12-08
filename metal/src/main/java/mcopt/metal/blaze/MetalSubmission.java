@@ -1,20 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 package mcopt.metal.blaze;
 
+import java.util.ArrayDeque;
+import java.util.Objects;
+import mcopt.metal.MetalResourceOwner;
 import mcopt.metal.bindings.MetalCalls;
 
 /** Single-render-thread, ordered retirement of upstream Metal command buffers and acquired drawables. */
-public final class MetalSubmission implements AutoCloseable {
+public final class MetalSubmission implements MetalResourceOwner, AutoCloseable {
+	private final long context;
 	private final long[] commands, drawables;
+	private record Retirement(long submission, Runnable action) {}
+	private final ArrayDeque<Retirement> retirements = new ArrayDeque<>();
+	private long submitted, completed;
 	private long encoder;
 	private int first, count;
 
 	public MetalSubmission(long context, int maxInFlight) {
 		if (context == 0 || maxInFlight < 0) throw new IllegalArgumentException("Invalid Metal submission queue");
+		this.context = context;
 		commands = new long[Math.addExact(maxInFlight, 1)];
 		drawables = new long[commands.length];
 		encoder = MetalCalls.mc_enc_new(context);
 		if (encoder == 0) throw new OutOfMemoryError("Cannot allocate Metal encoder");
+	}
+
+	@Override
+	public long context() { return context; }
+
+	@Override
+	public void afterGpuFinishes(Runnable action) {
+		Objects.requireNonNull(action);
+		if (encoder == 0) action.run();
+		else retirements.addLast(new Retirement(submitted + 1, action));
+	}
+
+	private void finishRetirements(long through) {
+		Throwable failure = null;
+		while (!retirements.isEmpty() && retirements.peek().submission() <= through) {
+			try {
+				retirements.removeFirst().action().run();
+			} catch (RuntimeException | Error error) {
+				if (failure == null) failure = error;
+				else failure.addSuppressed(error);
+			}
+		}
+		if (failure instanceof Error error) throw error;
+		if (failure instanceof RuntimeException error) throw error;
 	}
 
 	public long encoder() {
@@ -34,6 +66,7 @@ public final class MetalSubmission implements AutoCloseable {
 		commands[tail] = command;
 		drawables[tail] = drawable;
 		count++;
+		submitted++;
 		while (count > limit) retire();
 	}
 
@@ -48,11 +81,12 @@ public final class MetalSubmission implements AutoCloseable {
 		// MTLCommandBufferStatusError is complete for scheduling purposes, but its output is invalid.
 		int status = MetalCalls.mc_blaze_command_status(command);
 		MetalCalls.mc_release(command);
+		finishRetirements(++completed);
 		if (status == 5) throw new IllegalStateException("Metal reported a GPU command buffer error");
 	}
 
 	public void drain() {
-		if (MetalCalls.mc_enc_empty(encoder()) == 0) submit(0, commands.length - 1);
+		if (!retirements.isEmpty() || MetalCalls.mc_enc_empty(encoder()) == 0) submit(0, commands.length - 1);
 		while (count > 0) retire();
 	}
 
@@ -72,6 +106,7 @@ public final class MetalSubmission implements AutoCloseable {
 			}
 			MetalCalls.mc_blaze_encoder_free(encoder);
 			encoder = 0;
+			finishRetirements(Long.MAX_VALUE);
 		}
 	}
 }

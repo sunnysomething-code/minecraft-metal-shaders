@@ -1,7 +1,5 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.buffers.TransientMemory;
 import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
@@ -28,7 +26,7 @@ import org.lwjgl.system.MemoryUtil;
  * One MTLCommandBuffer per submit (per frame). Metal tracks hazards on its own, so unlike the Vulkan backend there
  * are no barriers: copies, clears and passes are simply recorded in order.
  */
-final class MetalEncoder implements CommandEncoderBackend {
+final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	/**
 	 * Same pacing as the Vulkan backend: submitting frame N waits for frame N-2. -Dmcopt.metal.inFlight=0 waits for each frame
 	 * itself, so no two frames' GPU work overlaps and a GPU trace times each encoder alone (slow; don't bench it).
@@ -184,8 +182,7 @@ final class MetalEncoder implements CommandEncoderBackend {
 	}
 
 	/** Marks a buffer as referenced by the submit being recorded. Every GPU reference to a buffer must go through here. */
-	MetalBuffer use(GpuBuffer buffer) {
-		MetalBuffer b = (MetalBuffer) buffer;
+	MetalBuffer use(MetalBuffer b) {
 		b.lastUse = this.submitIndex;
 		return b;
 	}
@@ -195,11 +192,11 @@ final class MetalEncoder implements CommandEncoderBackend {
 		return b.lastUse <= this.completedIndex;
 	}
 
-	void releaseLater(long handle) {
-		this.afterThisFrame.add(() -> Native.release(handle));
-	}
+	@Override
+	public long context() { return ctx; }
 
-	void afterGpuFinishes(Runnable r) {
+	@Override
+	public void afterGpuFinishes(Runnable r) {
 		this.afterThisFrame.add(r);
 	}
 
@@ -685,14 +682,14 @@ final class MetalEncoder implements CommandEncoderBackend {
 	}
 
 	@Override
-	public void writeToBuffer(GpuBufferSlice destination, ByteBuffer data) {
+	public void writeToBuffer(MetalBufferSlice destination, ByteBuffer data) {
 		if (FrameLog.ON) {
 			FrameLog.op(FrameLog.BUF_WRITES, 1);
 			FrameLog.op(FrameLog.BUF_KB, data.remaining() >> 10);
 		}
 		MetalEvents.Operation event = MetalEvents.begin("upload", this.submitIndex, data.remaining());
 		try {
-			MetalBuffer dst = (MetalBuffer) destination.buffer();
+			MetalBuffer dst = destination.buffer();
 			if (event != null) event.arena = dst.arena;
 			// A blit would end the open render encoder, and wait for every command before it that reads dst. A buffer the GPU isn't
 			// using can just be written, it is the same memory; one it is using can move to fresh memory if the write replaces all of it.
@@ -704,7 +701,7 @@ final class MetalEncoder implements CommandEncoderBackend {
 				return;
 			}
 			this.trace("writeToBuffer", data.remaining());
-			GpuBufferSlice staging = this.transientMemory.uploadGpu(data, 1L, GpuBuffer.USAGE_COPY_SRC);
+			MetalBufferSlice staging = this.transientMemory.uploadGpu(data, 1L, MetalBuffer.USAGE_COPY_SRC);
 			this.blitBuffer(this.use(staging.buffer()), staging.offset(), this.use(dst), destination.offset(), data.remaining());
 		} finally {
 			MetalEvents.end(event);
@@ -723,14 +720,14 @@ final class MetalEncoder implements CommandEncoderBackend {
 	}
 
 	@Override
-	public void copyToBuffer(GpuBufferSlice source, GpuBufferSlice target) {
+	public void copyToBuffer(MetalBufferSlice source, MetalBufferSlice target) {
 		if (FrameLog.ON) {
 			FrameLog.op(FrameLog.BUF_COPIES, 1);
 			FrameLog.op(FrameLog.COPY_KB, source.length() >> 10);
 		}
 		MetalEvents.Operation event = MetalEvents.begin("copy", this.submitIndex, source.length());
 		try {
-			MetalBuffer src = (MetalBuffer) source.buffer(), dst = (MetalBuffer) target.buffer();
+			MetalBuffer src = source.buffer(), dst = target.buffer();
 			if (event != null) event.arena = src.arena || dst.arena;
 			if (src.arena || dst.arena) MetalEvents.arenaTransfer("copy", source.length(), src.size(), dst.size());
 			if (source.length() <= CPU_COPY_MAX && src != dst && this.idle(src) && this.idle(dst)) {
@@ -754,14 +751,14 @@ final class MetalEncoder implements CommandEncoderBackend {
 		}
 		this.trace("writeToTexture", destination, width + "x" + height);
 		this.flushClear(destination);
-		GpuBufferSlice staging = this.transientMemory.uploadGpu(source, 16L, GpuBuffer.USAGE_COPY_SRC);
+		MetalBufferSlice staging = this.transientMemory.uploadGpu(source, 16L, MetalBuffer.USAGE_COPY_SRC);
 		int bytesPerRow = width * destination.getFormat().blockSize();
 		Native.blitBufferToTexture(this.enc, this.use(staging.buffer()).handle, staging.offset(), bytesPerRow, bytesPerRow * height,
 			((MetalTexture) destination).handle, layer, mip, x, y, width, height);
 	}
 
 	@Override
-	public void copyBufferToTexture(GpuBufferSlice source, int sourceX, int sourceY, int sourceWidth, int sourceHeight, GpuTexture destination,
+	public void copyBufferToTexture(MetalBufferSlice source, int sourceX, int sourceY, int sourceWidth, int sourceHeight, GpuTexture destination,
 		int destX, int destY, int copyWidth, int copyHeight, int mip, int layer) {
 		this.trace("copyBufferToTexture", destination, copyWidth + "x" + copyHeight);
 		this.flushClear(destination);
@@ -772,12 +769,12 @@ final class MetalEncoder implements CommandEncoderBackend {
 	}
 
 	@Override
-	public void copyTextureToBuffer(GpuTexture source, GpuBuffer destination, long offset, Runnable callback, int mip) {
+	public void copyTextureToBuffer(GpuTexture source, MetalBuffer destination, long offset, Runnable callback, int mip) {
 		this.copyTextureToBuffer(source, destination, offset, callback, mip, 0, 0, source.getWidth(mip), source.getHeight(mip));
 	}
 
 	@Override
-	public void copyTextureToBuffer(GpuTexture source, GpuBuffer destination, long offset, Runnable callback, int mip, int x, int y, int width, int height) {
+	public void copyTextureToBuffer(GpuTexture source, MetalBuffer destination, long offset, Runnable callback, int mip, int x, int y, int width, int height) {
 		this.trace("copyTextureToBuffer", source, width + "x" + height);
 		this.flushClear(source);
 		Native.blitTextureToBuffer(this.enc, ((MetalTexture) source).handle, mip, x, y, width, height, this.use(destination).handle, offset,

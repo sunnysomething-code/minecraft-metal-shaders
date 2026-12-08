@@ -2,7 +2,7 @@
 package mcopt.metal.shade.shadow.mixin;
 
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import mcopt.metal.MetalBufferSlice;
 import mcopt.metal.shade.ShadeShadows;
 import mcopt.metal.shade.shadow.ShadowPass;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LevelRenderer.class)
 abstract class ShadowLevelRendererMixin {
 	@Inject(method = "render", at = @At("HEAD"))
-	private void mcopt$shadowBegin(GraphicsResourceAllocator resourceAllocator, boolean renderOutline, CameraRenderState cameraState, GpuBufferSlice terrainFog,
+	private void mcopt$shadowBegin(GraphicsResourceAllocator resourceAllocator, boolean renderOutline, CameraRenderState cameraState, MetalBufferSlice terrainFog,
 		Vector4f fogColor, boolean shouldRenderSky, boolean consistentDepthRequired, CallbackInfo ci) {
 		ShadowPass.beginFrame(cameraState);
 	}
