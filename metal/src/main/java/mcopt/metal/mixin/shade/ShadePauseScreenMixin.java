@@ -41,7 +41,7 @@ abstract class ShadePauseScreenMixin extends Screen {
 		if (mc.level == null) return;
 		if (!mcopt.metal.shade.Shade.ENABLED) { // (1.2.1) shaders off: only "Shaders..." (ShadeOffScreen: the switch to turn them on)
 			Screen self = this;
-			this.addRenderableWidget(Button.builder(Component.literal("Shaders..."), button -> mc.gui.setScreen(new mcopt.metal.shade.ShadeOffScreen(self)))
+			this.addRenderableWidget(Button.builder(Component.literal("Shaders..."), button -> mc.setScreen(new mcopt.metal.shade.ShadeOffScreen(self)))
 				.bounds(this.width / 2 - 102, this.height - 28, 204, 20).build());
 			return;
 		}
@@ -70,7 +70,7 @@ abstract class ShadePauseScreenMixin extends Screen {
 		if (mcopt.metal.shade.Shade.ENABLED && !"false".equals(System.getProperty("mcopt.shade.settingsButton"))) {
 			Screen self = this;
 			this.addRenderableWidget(Button.builder(Component.literal(mcopt.metal.shade.ShadeLang.t("Shaders...", "Shaders...")),
-					button -> mc.gui.setScreen(new mcopt.metal.shade.ShadeSettingsScreen(self)))
+					button -> mc.setScreen(new mcopt.metal.shade.ShadeSettingsScreen(self)))
 				.tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(mcopt.metal.shade.ShadeLang.t(
 					"Ajustes de los shaders: estilo, brillo, rayos de sol, neblina, nubes y agua.",
 					"Shader settings: style, brightness, god rays, haze, clouds and water."))))

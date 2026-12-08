@@ -36,6 +36,7 @@ final class MixinTargets {
 		try (var paths = Files.walk(root.resolve("mcopt/metal/mixin"))) {
 			for (Path path : paths.filter(p -> p.toString().endsWith(".class")).toList()) {
 				ClassNode mixin = read(Files.newInputStream(path));
+				if (!path.equals(root.resolve(mixin.name + ".class"))) continue;
 				var marker = annotations(mixin.visibleAnnotations, mixin.invisibleAnnotations).stream()
 					.filter(a -> a.desc.endsWith("/Mixin;")).findFirst().orElseThrow();
 				Type target = (Type)((List<?>)value(marker, "value")).get(0);

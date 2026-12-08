@@ -794,66 +794,64 @@ public final class OwnQuads {
 		}
 	}
 
-	/** FluidRenderer's builder for an own layer: only the BLOCK-format addVertex it calls is supported. */
+	/** Receives LiquidBlockRenderer's section-local BLOCK vertices for an own layer. */
 	private final class FluidSink implements VertexConsumer {
 		private final int layer;
+		private float x, y, z, u, v;
+		private int color, packedLight;
+		private int defaultColor = -1;
 
 		FluidSink(int layer) {
 			this.layer = layer;
 		}
 
 		@Override
-		public void addVertex(float x, float y, float z, int color, float u, float v, int overlayCoords, int lightCoords, float nx, float ny, float nz) {
-			OwnQuads.this.fluidVertex(this.layer, x, y, z, color, u, v, lightCoords);
-		}
-
-		private static UnsupportedOperationException unsupported() {
-			return new UnsupportedOperationException("own mesh fluid sink: BLOCK-format addVertex only");
-		}
-
-		@Override
-		public VertexConsumer addVertex(float x, float y, float z) {
-			throw unsupported();
+		public VertexConsumer vertex(double x, double y, double z) {
+			this.x = (float) x;
+			this.y = (float) y;
+			this.z = (float) z;
+			this.color = this.defaultColor;
+			return this;
 		}
 
 		@Override
-		public VertexConsumer setColor(int r, int g, int b, int a) {
-			throw unsupported();
+		public VertexConsumer color(int r, int g, int b, int a) {
+			this.color = net.minecraft.util.FastColor.ARGB32.color(a, r, g, b);
+			return this;
 		}
 
 		@Override
-		public VertexConsumer setColor(int color) {
-			throw unsupported();
+		public VertexConsumer uv(float u, float v) {
+			this.u = u;
+			this.v = v;
+			return this;
 		}
 
 		@Override
-		public VertexConsumer setUv(float u, float v) {
-			throw unsupported();
+		public VertexConsumer overlayCoords(int u, int v) { return this; }
+
+		@Override
+		public VertexConsumer uv2(int u, int v) {
+			this.packedLight = u | v << 16;
+			return this;
 		}
 
 		@Override
-		public VertexConsumer setUv1(int u, int v) {
-			throw unsupported();
+		public VertexConsumer normal(float x, float y, float z) { return this; }
+
+		@Override
+		public void endVertex() {
+			OwnQuads.this.fluidVertex(this.layer, this.x, this.y, this.z, this.color, this.u, this.v, this.packedLight);
 		}
 
 		@Override
-		public VertexConsumer setUv2(int u, int v) {
-			throw unsupported();
+		public void defaultColor(int r, int g, int b, int a) {
+			this.defaultColor = net.minecraft.util.FastColor.ARGB32.color(a, r, g, b);
 		}
 
 		@Override
-		public VertexConsumer setUv3(float u, float v) {
-			throw unsupported();
-		}
-
-		@Override
-		public VertexConsumer setNormal(float x, float y, float z) {
-			throw unsupported();
-		}
-
-		@Override
-		public VertexConsumer setLineWidth(float width) {
-			throw unsupported();
+		public void unsetDefaultColor() {
+			this.defaultColor = -1;
 		}
 	}
 }

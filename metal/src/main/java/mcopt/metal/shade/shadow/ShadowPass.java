@@ -9,9 +9,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import mcopt.metal.MetalBackend;
 import mcopt.metal.MetalBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.world.level.dimension.DimensionType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -506,10 +508,10 @@ public final class ShadowPass {
 		return new int[] {w, h};
 	}
 
-	/** The block atlas the terrain is drawn with (cutout and translucent casters sample it), as a Metal texture view. */
+	/** The current block atlas sampled by cutout and translucent casters. */
 	private static long blockAtlas() {
-		return MetalBridge.viewHandle(net.minecraft.client.Minecraft.getInstance().getTextureManager()
-			.getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS).getTextureView());
+		int atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS).getId();
+		return MetalBackend.targets().texture(atlas);
 	}
 
 	/** v12: OwnShadowDraw (mcshadow.m) bytes. */
@@ -591,8 +593,9 @@ public final class ShadowPass {
 		mcopt.metal.own.OwnTerrain own = mcopt.metal.own.OwnTerrain.get();
 		long handle = mcopt.metal.shade.terrain.ShadeTerrain.ownHandle();
 		if (own == null || handle == 0 || this.ownReady != 1 || this.ownTintReady < 0 || own.translucentSections() <= 0) return 0;
-		net.minecraft.client.renderer.ViewArea va = Minecraft.getInstance().levelRenderer.viewArea();
-		if (va == null) return 0;
+		Minecraft mc = Minecraft.getInstance();
+		int viewDistance = (int) mc.levelRenderer.getLastViewDistance();
+		if (mc.level == null || viewDistance < 0) return 0;
 		if (this.ownTintReady == 0) {
 			long err = stack.ncalloc(1, 1024, 1);
 			if (ShadowNative.ownTintInit(this.shadow, handle, mcopt.metal.own.OwnTerrain.compact(), OWN_TINT_CAP, err, 1024) != 0) {
@@ -633,7 +636,7 @@ public final class ShadowPass {
 		MemoryUtil.memPutInt(f + 96, bx >> 4);
 		MemoryUtil.memPutInt(f + 100, by >> 4);
 		MemoryUtil.memPutInt(f + 104, bz >> 4);
-		MemoryUtil.memPutInt(f + 112, va.getViewDistance());
+		MemoryUtil.memPutInt(f + 112, viewDistance);
 		MemoryUtil.memPutInt(f + 116, (int) b[6]);
 		this.depthPlanes(this.castCascades[0], f + 128);
 		// own_shadow_tint_vs' OwnShadowFrame
@@ -1021,7 +1024,7 @@ public final class ShadowPass {
 		Object encoder = MetalBridge.currentEncoder();
 		if (encoder == null || MetalBridge.inRenderPass(encoder)) return;
 		RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
-		var color = main.getColorTexture();
+		var color = MetalBackend.targets().attachments(main.frameBufferId).colorTexture();
 		if (color == null) return;
 		MetalBridge.flushClear(encoder, color);
 		long enc = MetalBridge.enc(encoder);

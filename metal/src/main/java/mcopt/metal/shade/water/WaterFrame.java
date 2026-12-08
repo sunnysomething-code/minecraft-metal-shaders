@@ -15,9 +15,9 @@
  */
 package mcopt.metal.shade.water;
 
-import net.minecraft.client.Minecraft;
+import java.util.Arrays;
+import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandlerRegistry;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.block.FluidModel;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.material.FluidState;
@@ -29,17 +29,17 @@ import net.minecraft.world.level.material.Fluids;
  * vertex colour) and, under water, how far above the eye the surface is. Called from ShadeFrameUpdater.update.
  */
 public final class WaterFrame {
-	private static final float[] STILL = new float[4], FLOW = new float[4], NONE = new float[4];
+	private static final float[] STILL = new float[4], FLOW = new float[4];
 
 	private WaterFrame() {
 	}
 
 	public static void update(long ctx, ClientLevel level, double camX, double camY, double camZ, boolean underwater, float wetness) {
-		boolean sprites = sprites();
+		updateRects();
 		WaterFlowScan.update(level, camX, camY, camZ); // (FT2.11) moving water near: the translucent terrain's variant with its look
 		WaterOpenScan.update(level, camX, camZ); // (2026-11-02, S2) where the swell belongs (only while it is on)
 		float surface = underwater && level != null ? surfaceAbove(level, camX, camY, camZ) : 0f;
-		ShadeWater.frame(ctx, sprites ? STILL : NONE, sprites ? FLOW : NONE, surface, wetness);
+		ShadeWater.frame(ctx, STILL, FLOW, surface, wetness);
 	}
 
 	/** The water sprites' atlas rectangles as last found (still u0 v0 u1 v1, flowing u0 v0 u1 v1; zeros when unknown): M3 coloured shadows. */
@@ -48,15 +48,23 @@ public final class WaterFrame {
 		System.arraycopy(FLOW, 0, out, 4, 4);
 	}
 
-	private static boolean sprites() {
+	private static void updateRects() {
 		try {
-			FluidModel model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(Fluids.WATER.defaultFluidState());
-			rect(model.stillMaterial().sprite(), STILL);
-			rect(model.flowingMaterial().sprite(), FLOW);
-			return true;
+			var handler = FluidRenderHandlerRegistry.INSTANCE.get(Fluids.WATER);
+			if (handler != null) {
+				// No particular block is being drawn here: ask for the handler's default water sprites.
+				var sprites = handler.getFluidSprites(null, null, Fluids.WATER.defaultFluidState());
+				if (sprites != null && sprites.length >= 2 && sprites[0] != null && sprites[1] != null) {
+					rect(sprites[0], STILL);
+					rect(sprites[1], FLOW);
+					return;
+				}
+			}
 		} catch (RuntimeException e) {
-			return false; // models not loaded yet (resource reload): the shader guesses
+			// A reload may temporarily make sprites unavailable.
 		}
+		Arrays.fill(STILL, 0f);
+		Arrays.fill(FLOW, 0f);
 	}
 
 	private static void rect(TextureAtlasSprite s, float[] out) {

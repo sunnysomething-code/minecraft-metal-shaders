@@ -9,7 +9,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.color.block.BlockColors;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
-import net.minecraft.client.renderer.block.FluidStateModelSet;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.client.renderer.chunk.SectionCompiler;
@@ -32,14 +31,14 @@ public final class OwnMeshVerify {
 	}
 
 	/** Our mesher on the region, before vanilla's compile (so tint cache misses go through our blend and get checked). */
-	public static void before(boolean ambientOcclusion, boolean cutoutLeaves, BlockStateModelSet blockModelSet, FluidStateModelSet fluidModelSet,
+	public static void before(boolean ambientOcclusion, boolean cutoutLeaves, BlockStateModelSet blockModelSet,
 		BlockColors blockColors, SectionPos sectionPos, RenderSectionRegion region, SectionBufferBuilderPack builders) {
 		OwnQuads quads = OwnQuads.get();
 		SectionCompiler.Results ours = new SectionCompiler.Results();
 		boolean shade = OwnMaterials.ON, was = shade && OwnMaterials.compiling();
 		if (shade) OwnMaterials.compiling(true);
 		try {
-			OwnMesher.mesh(ambientOcclusion, cutoutLeaves, blockModelSet, fluidModelSet, blockColors, sectionPos, region, builders, ours, quads, null);
+			OwnMesher.mesh(ambientOcclusion, cutoutLeaves, blockModelSet, blockColors, sectionPos, region, builders, ours, quads, null);
 		} finally {
 			if (shade) OwnMaterials.compiling(was);  // vanilla's compile may already be bracketed (hook order)
 		}

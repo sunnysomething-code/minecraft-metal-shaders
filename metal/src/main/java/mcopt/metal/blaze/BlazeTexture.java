@@ -7,8 +7,9 @@ import mcopt.metal.bindings.MetalCalls;
 public final class BlazeTexture implements AutoCloseable {
 	private final long context;
 	private final TextureUploads uploads;
-	private long texture, sampler;
-	private int width, height, levels, channels, bytes;
+	private long texture, spare, sampler;
+	private int width, height, levels, channels, bytes, metalFormat;
+	private boolean doubleBufferUploads;
 	private int min = 9986, mag = 9729, wrapS = 10497, wrapT = 10497, maxLevel = 1000;
 	private float maxLod = 1000f;
 
@@ -19,14 +20,24 @@ public final class BlazeTexture implements AutoCloseable {
 			throw new IllegalArgumentException("Invalid texture size or mip count");
 		int count = TexturePixels.channels(format);
 		int metalFormat = switch (count) { case 1 -> 10; case 2 -> 30; default -> 70; };
-		long next = MetalCalls.mc_texture_new(context, metalFormat, w, h, 1, lastMip + 1, 1, 0);
-		if (next == 0) throw new OutOfMemoryError("Metal texture allocation failed for " + w + " x " + h);
+		long next = newStorage(metalFormat, w, h, lastMip + 1);
 		MetalCalls.mc_release(texture);
+		MetalCalls.mc_release(spare);
+		spare = 0;
 		texture = next;
+		this.metalFormat = metalFormat;
 		width = w; height = h; levels = lastMip + 1; channels = count; bytes = count == 3 ? 4 : count;
 		parameter(33085, lastMip);
 		parameter(33083, lastMip);
 	}
+
+	private long newStorage(int format, int w, int h, int levels) {
+		long handle = MetalCalls.mc_texture_new(context, format, w, h, 1, levels, 1, 0);
+		if (handle == 0) throw new OutOfMemoryError("Metal texture allocation failed for " + w + " x " + h);
+		return handle;
+	}
+
+	void doubleBufferUploads() { doubleBufferUploads = true; }
 
 	private void check(int level, int x, int y, int w, int h) {
 		if (texture == 0 || level < 0 || level >= levels || x < 0 || y < 0 || w < 0 || h < 0 ||
@@ -38,7 +49,14 @@ public final class BlazeTexture implements AutoCloseable {
 		check(level, x, y, w, h);
 		if (type != 0x1401 || source == 0) throw new IllegalArgumentException("Expected unsigned-byte texture data");
 		int n = TexturePixels.channels(format);
-		uploads.upload(texture, level, x, y, w, h, source + unpack.start(w, n), unpack.pitch(w, n), n, bytes, channels);
+		boolean swap = doubleBufferUploads && levels == 1 && x == 0 && y == 0 && w == width && h == height;
+		if (swap && spare == 0) spare = newStorage(metalFormat, width, height, levels);
+		uploads.upload(swap ? spare : texture, level, x, y, w, h, source + unpack.start(w, n), unpack.pitch(w, n), n, bytes, channels);
+		if (swap) {
+			long previous = texture;
+			texture = spare;
+			spare = previous;
+		}
 	}
 
 	public void read(long encoder, Runnable drain, int level, long dest, int format, int type, TexturePixels pack) {
@@ -100,7 +118,8 @@ public final class BlazeTexture implements AutoCloseable {
 	public long handle() { return texture; }
 	@Override public void close() {
 		MetalCalls.mc_release(texture);
+		MetalCalls.mc_release(spare);
 		MetalCalls.mc_release(sampler);
-		texture = sampler = 0;
+		texture = spare = sampler = 0;
 	}
 }

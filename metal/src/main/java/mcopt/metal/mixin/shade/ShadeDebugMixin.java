@@ -9,26 +9,23 @@
  */
 package mcopt.metal.mixin.shade;
 
+import java.util.ArrayList;
+import java.util.List;
 import mcopt.metal.shade.ShadeResolution;
-import net.minecraft.client.gui.components.debug.DebugEntryFps;
-import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.client.gui.components.DebugScreenOverlay;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * M3.3: a priority line with the world's real render resolution (ShadeResolution.debugLine; F3 alternates priority lines
- * between its columns, so it shows at the top of the right one, next to the fps line): F3's "Display" is the
- * window's size, which the pause menu's resolution choice and the dynamic resolution never change. The fps entry is in both
- * of F3's default profiles. Only with mcopt.shade=true (ShadeMixinPlugin); mcopt.shade.f3=false: no line.
- */
-@Mixin(DebugEntryFps.class)
+/** Display the internal world resolution in F3 alongside the window resolution. */
+@Mixin(DebugScreenOverlay.class)
 abstract class ShadeDebugMixin {
-	@Inject(method = "display", at = @At("TAIL"))
-	private void mcopt$worldResolution(DebugScreenDisplayer displayer, Level level, LevelChunk clientChunk, LevelChunk serverChunk, CallbackInfo ci) {
-		if (!"false".equals(System.getProperty("mcopt.shade.f3"))) displayer.addPriorityLine(ShadeResolution.debugLine());
+	@Inject(method = "getSystemInformation", at = @At("RETURN"), cancellable = true)
+	private void mcopt$worldResolution(CallbackInfoReturnable<List<String>> cir) {
+		if ("false".equals(System.getProperty("mcopt.shade.f3"))) return;
+		List<String> lines = new ArrayList<>(cir.getReturnValue());
+		lines.add(0, ShadeResolution.debugLine());
+		cir.setReturnValue(lines);
 	}
 }

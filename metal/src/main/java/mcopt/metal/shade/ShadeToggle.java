@@ -16,12 +16,12 @@
 package mcopt.metal.shade;
 
 import java.io.IOException;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
@@ -94,8 +94,8 @@ public final class ShadeToggle {
 	/** The small support button for a screen's top-right corner. */
 	public static Button supportButton(Screen screen) {
 		String text = ShadeLang.t("☕ Apoyar", "☕ Support");
-		int w = screen.getFont().width(text) + 12;
-		return Button.builder(Component.literal(text), ConfirmLinkScreen.confirmLink(screen, URI.create(KOFI)))
+		int w = Minecraft.getInstance().font.width(text) + 12;
+		return Button.builder(Component.literal(text), ConfirmLinkScreen.confirmLink(KOFI, screen, true))
 			.tooltip(Tooltip.create(Component.literal(ShadeLang.t(
 				"Metal Shaders es gratis. Si te gusta, puedes invitarme un café en Ko-fi.",
 				"Metal Shaders is free. If you enjoy it, you can buy me a coffee on Ko-fi."))))

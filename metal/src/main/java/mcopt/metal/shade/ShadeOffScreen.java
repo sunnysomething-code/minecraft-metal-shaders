@@ -16,8 +16,11 @@
 package mcopt.metal.shade;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.options.OptionsSubScreen;
+import net.minecraft.client.gui.screens.OptionsSubScreen;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -31,15 +34,18 @@ public final class ShadeOffScreen extends OptionsSubScreen {
 
 	@Override
 	protected void init() {
-		super.init();
+		var list = this.addRenderableWidget(new ShadeOptionsList(this.minecraft, this.width, this.height));
+		list.addHeader(Component.literal(ShadeLang.t("Los shaders están apagados: el juego usa mcopt 0.3 tal cual.",
+			"The shaders are off: the game runs plain mcopt 0.3.")));
+		list.addFullWidth(ShadeToggle.button(this.minecraft.gameDirectory.toPath()));
 		this.addRenderableWidget(ShadeToggle.supportButton(this));
+		this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, ignored -> this.onClose())
+			.bounds(this.width / 2 - 75, this.height - 26, 150, 20).build());
 	}
 
 	@Override
-	protected void addOptions() {
-		if (this.list == null) return;
-		this.list.addHeader(Component.literal(ShadeLang.t("Los shaders están apagados: el juego usa mcopt 0.3 tal cual.",
-			"The shaders are off: the game runs plain mcopt 0.3.")));
-		this.list.addBig(ShadeToggle.button(this.minecraft.gameDirectory.toPath()));
+	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		super.render(graphics, mouseX, mouseY, partialTick);
+		graphics.drawCenteredString(this.font, this.title, this.width / 2, 16, 0xFFFFFF);
 	}
 }

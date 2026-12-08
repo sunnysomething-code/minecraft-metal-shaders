@@ -9,33 +9,25 @@
  */
 package mcopt.metal.mixin.shade;
 
-import net.minecraft.client.renderer.GameRenderer;
+import mcopt.metal.MetalBackend;
+import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * M3.3: vanilla's "Improved Transparency" (26.3: order-independent transparency, also part of the Fabulous graphics preset)
- * stays off while the native shading runs, as Iris does with Fabulous: every one of the game's "use it?" checks goes through
- * GameRenderer.useImprovedTransparency(), and with it on the translucent terrain, rain and cutout leaves take the game's OIT
- * pipelines, which the shading doesn't own: unshaded water without reflections, opaque dark-blue rain streaks, greyed trees
- * (M3.3 robustness run rb1, rb_transp_on_*). The shading draws water, glass and rain itself. The option keeps its value and
- * comes back with mcopt.shade=false. {@code mcopt.shade.oitOff} (default true, read every call): false = M3.2 (the option
- * as set).
- */
-@Mixin(GameRenderer.class)
+/** Use the native shading passes in place of the Fabulous transparency chain while shading runs. */
+@Mixin(Minecraft.class)
 abstract class ShadeOitMixin {
 	@Unique private static boolean mcopt$logged;
 
-	@Inject(method = "useImprovedTransparency", at = @At("HEAD"), cancellable = true)
-	private void mcopt$noOit(CallbackInfoReturnable<Boolean> cir) {
-		if ("false".equals(System.getProperty("mcopt.shade.oitOff"))) return;
-		if (!mcopt$logged && net.minecraft.client.Minecraft.getInstance().options.improvedTransparency().get()) {
+	@Inject(method = "useShaderTransparency", at = @At("RETURN"), cancellable = true)
+	private static void mcopt$noOit(CallbackInfoReturnable<Boolean> cir) {
+		if (!cir.getReturnValueZ() || !MetalBackend.active() || "false".equals(System.getProperty("mcopt.shade.oitOff"))) return;
+		if (!mcopt$logged) {
 			mcopt$logged = true;
-			System.out.println("[mcopt] shade: Improved Transparency is on in the video settings: kept off while the shaders run (they draw water, glass and rain"
-				+ " themselves; -Dmcopt.shade.oitOff=false uses it anyway)");
+			System.out.println("[mcopt] shade: Fabulous transparency uses the native shading passes while shaders run");
 		}
 		cir.setReturnValue(false);
 	}

@@ -23,7 +23,6 @@ import mcopt.metal.shade.ShadeRender;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.util.ARGB;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
@@ -134,7 +133,7 @@ public final class ShadeClouds {
 			ByteBuffer mask = MemoryUtil.memAlloc(w * h);
 			try {
 				// a cell holds a cloud as vanilla's CloudRenderer.isCellEmpty says (alpha 10 and up)
-				for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) mask.put(y * w + x, (byte) (ARGB.alpha(img.getPixel(x, y)) >= 10 ? 255 : 0));
+				for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) mask.put(y * w + x, (byte) ((img.getPixelRGBA(x, y) >>> 24) >= 10 ? 255 : 0));
 				if (CloudNative.vanilla(state, ctx, MemoryUtil.memAddress(mask), w, h) == 0) return false;
 			} finally {
 				MemoryUtil.memFree(mask);
@@ -175,16 +174,16 @@ public final class ShadeClouds {
 		try {
 			Minecraft mc = Minecraft.getInstance();
 			ClientLevel level = mc.level;
-			var game = mc.gameRenderer.gameRenderState();
 			// the game's Clouds option OFF turns them off, except with Distant Horizons, which sets that option itself (its LODs
 			// would show through vanilla's clouds; ours draw behind the LODs, in the sky pass)
-			boolean option = game.optionsRenderState.cloudStatus != CloudStatus.OFF || DH;
+			boolean option = mc.options.getCloudsType() != CloudStatus.OFF || DH;
+			float vanillaHeight = level == null ? Float.NaN : level.effects().getCloudHeight();
 			// mcopt.shade.clouds.pause (read every frame; the bench's in-session A/B sets it): as if the module were off
 			// (1.1) the settings screen's choice (ShadeSettings, live): Minecraft = vanilla's clouds (lit by clouds.fs, as with the
 			// module off), Off = none at all (vanilla's skipped too, replacesVanilla; Distant Horizons' own kept off)
 			int userMode = mcopt.metal.shade.ShadeSettings.clouds();
 			userOff = userMode == mcopt.metal.shade.ShadeSettings.CLOUDS_OFF && level != null && f.dimension == ShadeFrame.DIM_OVERWORLD;
-			boolean want = level != null && f.dimension == ShadeFrame.DIM_OVERWORLD && option && ARGB.alpha(game.levelRenderState.cloudColor) > 0
+			boolean want = level != null && f.dimension == ShadeFrame.DIM_OVERWORLD && option && !Float.isNaN(vanillaHeight)
 				&& !Boolean.getBoolean("mcopt.shade.clouds.pause") && userMode <= mcopt.metal.shade.ShadeSettings.CLOUDS_BLOCKY;
 			dhClouds(want || userOff);
 			if (!want) {
@@ -207,7 +206,7 @@ public final class ShadeClouds {
 			// the history kept the old sky and, marched 1/9 of the pixels per frame and blended 1/age, took ~3.5 s at 90 fps
 			// (~11 s at 30 real fps, frame generation) to let go of it: smeared streaky clouds. More than 200 ticks (10 s of game
 			// time) between two frames now drops it like a teleport. mcopt.shade.clouds.timeSnap=false (read every frame): M3.2.
-			long dayTicks = level.getDefaultClockTime();
+			long dayTicks = level.getDayTime();
 			if (lastTicks != Long.MIN_VALUE && Math.abs(dayTicks - lastTicks) > 200 && !"false".equals(System.getProperty("mcopt.shade.clouds.timeSnap"))) snap = true;
 			lastTicks = dayTicks;
 			lastX = f.cameraX;
@@ -246,8 +245,7 @@ public final class ShadeClouds {
 			boolean resized = CloudNative.size(state, ctx, hw, hh, mw, mh, CloudConfig.DOME_W, CloudConfig.DOME_H) != 0;
 
 			// weather and wind
-			long ticks = level.getDefaultClockTime();
-			double days = (ticks + f.partialTick) / 24000.0;
+			double days = (dayTicks + f.partialTick) / 24000.0;
 			WEATHER.update(days, f.rain, f.thunder, dt, snap, CloudConfig.SEED);
 			// (M3.3: mcopt.shade.clouds.freeze, read every frame, default false: the clouds stand still, no wind displacement at
 			// all, for look comparisons of variants shot one after another inside one session; the bench sets it)
@@ -269,7 +267,6 @@ public final class ShadeClouds {
 			p.cirrusZ %= CloudParams.WEATHER_PERIOD * 64;
 			p.windStepX = sx;
 			p.windStepZ = sz;
-			float vanillaHeight = game.levelRenderState.cloudHeight;
 			// (1.1) the blocky style with the game's cloud texture: vanilla's cells at vanilla's height, 4 blocks thick (its fancy
 			// clouds; mcopt.shade.clouds.blockThickness overrides), drifting as its CloudRenderer moves them (0.03 blocks per tick
 			// along x, the texture offset 3.96 blocks along z)

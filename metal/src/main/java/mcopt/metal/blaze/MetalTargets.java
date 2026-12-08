@@ -130,6 +130,11 @@ public final class MetalTargets implements AutoCloseable {
 		return image;
 	}
 
+	public void doubleBufferUploads(int id) {
+		var image = images.get(id);
+		if (image != null) image.doubleBufferUploads();
+	}
+
 	public void pixelStore(int parameter, int value) {
 		switch (parameter) {
 			case 3314 -> unpack.rowLength(value); case 3315 -> unpack.skipRows(value);

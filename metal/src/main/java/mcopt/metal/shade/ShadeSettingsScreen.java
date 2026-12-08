@@ -22,13 +22,12 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.options.OptionsSubScreen;
+import net.minecraft.client.gui.screens.OptionsSubScreen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
@@ -76,62 +75,65 @@ public final class ShadeSettingsScreen extends OptionsSubScreen {
 		return new OptionInstance<>(cap, tooltip, (c, v) -> Component.literal(o.valueText(v)), new OptionInstance.Enum<>(values, Codec.INT), o.pos(), o::set);
 	}
 
-	@Override
-	protected void addOptions() {
-		if (this.list == null) return;
+	private void addOptions(ShadeOptionsList list) {
 		if (this.page == null) {
-			this.list.addHeader(header("Calidad", "Quality"));
-			this.list.addSmall(instance(ShadeOptions.PRESET), instance(ShadeOptions.STYLE));
-			this.list.addSmall(instance(ShadeOptions.ATMOSPHERE)); // (1.2.9 look pass)
-			this.list.addHeader(header("Ajustes", "Settings"));
+			list.addHeader(header("Calidad", "Quality"));
+			list.addOptions(List.of(instance(ShadeOptions.PRESET), instance(ShadeOptions.STYLE)));
+			list.addOptions(List.of(instance(ShadeOptions.ATMOSPHERE))); // (1.2.9 look pass)
+			list.addHeader(header("Ajustes", "Settings"));
 			List<AbstractWidget> buttons = new ArrayList<>();
 			for (ShadeOptions.Page p : ShadeOptions.PAGES) {
-				buttons.add(Button.builder(Component.literal(p.title() + "..."), b -> this.minecraft.gui.setScreen(new ShadeSettingsScreen(this, p)))
+				buttons.add(Button.builder(Component.literal(p.title() + "..."), b -> this.minecraft.setScreen(new ShadeSettingsScreen(this, p)))
 					.tooltip(Tooltip.create(Component.literal(t(p.tipEs(), p.tipEn())))).build());
 			}
-			this.list.addSmall(buttons);
+			list.addButtons(buttons);
 			// (1.2.1) the shaders' on/off switch, applied at the next start (off: plain mcopt 0.3)
-			this.list.addHeader(header("General", "General"));
-			this.list.addBig(ShadeToggle.button(this.minecraft.gameDirectory.toPath()));
+			list.addHeader(header("General", "General"));
+			list.addFullWidth(ShadeToggle.button(this.minecraft.gameDirectory.toPath()));
 			return;
 		}
 		// a page: pairs of options under their headers (an odd one out takes the left half)
 		List<OptionInstance<?>> row = new ArrayList<>();
 		for (Object item : this.page.items()) {
 			if (item instanceof String[] h) {
-				if (!row.isEmpty()) this.list.addSmall(row.toArray(OptionInstance[]::new));
+				if (!row.isEmpty()) list.addOptions(row);
 				row.clear();
-				this.list.addHeader(header(h[0], h[1]));
+				list.addHeader(header(h[0], h[1]));
 			} else if (item instanceof ShadeOption o) {
 				row.add(instance(o));
 			}
 		}
-		if (!row.isEmpty()) this.list.addSmall(row.toArray(OptionInstance[]::new));
+		if (!row.isEmpty()) list.addOptions(row);
 	}
 
 	/** (1.2.1) The main page's small "☕" support button in the top-right corner (ShadeToggle.supportButton). */
 	@Override
 	protected void init() {
-		super.init();
+		var list = this.addRenderableWidget(new ShadeOptionsList(this.minecraft, this.width, this.height));
+		this.addOptions(list);
+		this.addFooter();
 		if (this.page == null) this.addRenderableWidget(ShadeToggle.supportButton(this));
 	}
 
-	@Override
-	protected void addFooter() {
-		LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
+	private void addFooter() {
+		int buttonWidth = Math.min(150, (this.width - 24) / 2);
+		int y = this.height - 26;
 		boolean main = this.page == null;
-		footer.addChild(Button.builder(Component.literal(main ? t("Restaurar todo", "Reset all") : t("Restaurar página", "Reset page")), button -> {
+		this.addRenderableWidget(Button.builder(Component.literal(main ? t("Restaurar todo", "Reset all") : t("Restaurar página", "Reset page")), button -> {
 			// everything back to the released look (the preset stays: a performance choice, not a look)
 			for (ShadeOption o : main ? ShadeOptions.all() : this.page.options()) if (o != ShadeOptions.PRESET) o.reset();
-			this.minecraft.gui.setScreen(new ShadeSettingsScreen(this.lastScreen, this.page));
-		}).tooltip(Tooltip.create(Component.literal(main ? t("Todos los ajustes como vienen (el preset no cambia).", "Every setting back to default (the preset stays).")
+			this.minecraft.setScreen(new ShadeSettingsScreen(this.lastScreen, this.page));
+		}).bounds(this.width / 2 - buttonWidth - 4, y, buttonWidth, 20).tooltip(Tooltip.create(Component.literal(main ? t("Todos los ajustes como vienen (el preset no cambia).", "Every setting back to default (the preset stays).")
 			: t("Los ajustes de esta página como vienen.", "This page's settings back to default.")))).build());
-		footer.addChild(Button.builder(CommonComponents.GUI_DONE, button -> this.onClose()).build());
+		this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> this.onClose())
+			.bounds(this.width / 2 + 4, y, buttonWidth, 20).build());
 	}
 
 	/** No blur: the world behind shows each change as it is made. */
 	@Override
-	protected void extractBlurredBackground(GuiGraphicsExtractor graphics) {
+	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		super.render(graphics, mouseX, mouseY, partialTick);
+		graphics.drawCenteredString(this.font, this.title, this.width / 2, 16, 0xFFFFFF);
 	}
 
 	@Override

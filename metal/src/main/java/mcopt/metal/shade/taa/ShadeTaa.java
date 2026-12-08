@@ -217,7 +217,7 @@ public final class ShadeTaa {
 					DRS.restart(TaaConfig.SCALE);
 				}
 				Minecraft mc = Minecraft.getInstance();
-				var screen = mc.gui.screen();
+				var screen = mc.screen;
 				boolean pauseDrs = !mc.isWindowActive()
 					|| (mcopt.metal.shade.Live.b("mcopt.shade.drsPauseMenu", true)
 						&& (mc.isPaused() || (screen != null && !(screen instanceof net.minecraft.client.gui.screens.ChatScreen))));
@@ -375,14 +375,15 @@ public final class ShadeTaa {
 	}
 
 	/** GameRenderer.renderLevel: the projection every world draw uses this frame (jittered, view bobbing applied), its view rotation and camera position. */
-	public void camera(Matrix4fc projection, Matrix4fc viewRotation, Vec3 position) {
+	public void camera(Matrix4fc projection, Matrix4fc viewRotation, Vec3 position, float partialTick) {
 		if (!this.swapped) return;
 		Matrix4f p = this.scratchProj.set(projection);
 		if (this.jittered) this.scratchMat.translation(-2 * this.jitterX / this.width, -2 * this.jitterY / this.height, 0).mul(p, p);
+		mcopt.metal.blaze.ClipDepth.reversedProjection(p, p);
 		p.mul(viewRotation, this.viewProj);
 		this.position = position;
 		if (ShadeMotion.ON) { // M3: moving entities for the resolve's per-object reprojection
-			this.motion.update(position, this.viewProj);
+			this.motion.update(position, this.viewProj, partialTick);
 			this.motion.upload(this.taa);
 		}
 	}

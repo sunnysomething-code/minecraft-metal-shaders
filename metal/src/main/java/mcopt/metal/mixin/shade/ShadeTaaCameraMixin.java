@@ -15,25 +15,26 @@
  */
 package mcopt.metal.mixin.shade;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import mcopt.metal.shade.taa.ShadeTaa;
 import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
+import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Native shading's TAA jitter at the source: every world draw copies its projection from the camera state, so a sub-pixel
- * offset put in the projection matrix reaches vanilla, Sodium and Distant Horizons draws alike (far-terrain-plan §3.2-3).
- */
-@Mixin(Camera.class)
+/** Capture the projection and partial tick passed to the world draw for temporal reprojection. */
+@Mixin(LevelRenderer.class)
 abstract class ShadeTaaCameraMixin {
-	@Inject(method = "extractRenderState", at = @At("TAIL"))
-	private void mcopt$taaJitter(CameraRenderState cameraState, DeltaTracker deltaTracker, CallbackInfo ci) {
+	@Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V", at = @At("HEAD"))
+	private void mcopt$temporalCamera(PoseStack pose, float partialTick, long time, boolean outline, Camera camera,
+		GameRenderer game, LightTexture light, Matrix4f projection, CallbackInfo ci) {
 		if (!ShadeTaa.ON) return;
 		ShadeTaa taa = ShadeTaa.get();
-		if (taa != null) taa.jitter(cameraState.projectionMatrix);
+		if (taa != null) taa.camera(projection, pose.last().pose(), camera.getPosition(), partialTick);
 	}
 }

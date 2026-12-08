@@ -16,13 +16,13 @@
 package mcopt.metal.shade.terrain;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.block.BlockAndTintGetter;
-import net.minecraft.client.renderer.block.FluidRenderer;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.level.BlockAndTintGetter;
 
 /**
- * (1.2.4, GitHub issue #9) Smooth light on water faces. Vanilla's FluidRenderer gives every face of a water block one light
+ * (1.2.4, GitHub issue #9) Smooth light on water faces. Vanilla's LiquidBlockRenderer gives every face of a water block one light
  * value (max of the block and the one above it), so a lake lit by torches shows one flat square per block, a step of a whole
  * light level from each to the next; the shade's torch light makes those steps plain to see. Sodium (the terrain until 1.1)
  * lit fluids per corner, which 1.2's move to mcopt's own terrain lost. Here each vertex gets the average, over the four block
@@ -37,11 +37,9 @@ public final class ShadeFluidLight implements VertexConsumer {
 
 	private final BlockAndTintGetter level;
 	private final int ox, oy, oz;
-	private final FluidRenderer.Output inner;
 	private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 	private VertexConsumer out;
-	/** The fluid being tesselated is water (set by OwnMesher before each FluidRenderer.tesselate). */
-	public boolean water;
+	private int x, y, z;
 	/** The last corners and their light: a top face is sent twice (its back face for the view from below) with the same corners. */
 	private final long[] keys = new long[8];
 	private final int[] values = new int[8];
@@ -53,33 +51,24 @@ public final class ShadeFluidLight implements VertexConsumer {
 	private int[] samples;
 	private static final int UNREAD = Integer.MIN_VALUE, OPAQUE = -1, SPAN = 18;
 
-	private ShadeFluidLight(BlockAndTintGetter level, BlockPos origin, FluidRenderer.Output inner) {
+	public ShadeFluidLight(BlockAndTintGetter level, BlockPos origin) {
 		this.level = level;
 		this.ox = origin.getX();
 		this.oy = origin.getY();
 		this.oz = origin.getZ();
-		this.inner = inner;
 		java.util.Arrays.fill(this.keys, Long.MIN_VALUE);
 	}
 
-	/** An output whose builders get water's vertices with smooth light; origin: the section's (FluidRenderer's vertices are relative to it). */
-	public static FluidRenderer.Output wrap(FluidRenderer.Output inner, BlockAndTintGetter level, BlockPos origin, ShadeFluidLight[] holder) {
-		ShadeFluidLight light = new ShadeFluidLight(level, origin, inner);
-		holder[0] = light;
-		return layer -> {
-			light.out = inner.getBuilder(layer);
-			return light;
-		};
+	/** Attach the next water draw's consumer. One wrapper shares its light cache across a section compile. */
+	public VertexConsumer wrap(VertexConsumer out) {
+		this.out = out;
+		return this;
 	}
 
-	@Override
-	public void addVertex(float x, float y, float z, int color, float u, float v, int overlayCoords, int lightCoords, float nx, float ny, float nz) {
-		this.out.addVertex(x, y, z, color, u, v, overlayCoords, this.water ? this.corner(x, y, z, lightCoords) : lightCoords, nx, ny, nz);
-	}
-
-	/** The smooth light at the block corner nearest to a vertex (section-relative), or vanilla's when no column has light. */
-	private int corner(float x, float y, float z, int flat) {
-		int cx = this.ox + Math.round(x), cy = this.oy + Math.round(y), cz = this.oz + Math.round(z);
+	/** The smooth light at the block corner nearest to a vertex, or vanilla's when no column has light. */
+	private int corner(int flat) {
+		int cx = this.x, cy = this.y, cz = this.z;
+		if (cx < this.ox || cx > this.ox + 16 || cy < this.oy || cy > this.oy + 16 || cz < this.oz || cz > this.oz + 16) return flat;
 		long key = ((long) cx & 0x3FFFFFF) << 38 | ((long) cy & 0xFFF) << 26 | (long) cz & 0x3FFFFFF;
 		for (int i = 0; i < 8; i++) if (this.keys[i] == key) return this.values[i];
 		int block = 0, sky = 0, n = 0;
@@ -87,13 +76,14 @@ public final class ShadeFluidLight implements VertexConsumer {
 			for (int dx = -1; dx <= 0; dx++) {
 				int lo = this.sample(cx + dx, cy - 1, cz + dz), hi = this.sample(cx + dx, cy, cz + dz);
 				if (lo < 0 && hi < 0) continue;
-				int c = lo < 0 ? hi : hi < 0 ? lo : LightCoordsUtil.max(lo, hi);
-				block += LightCoordsUtil.smoothBlock(c);
-				sky += LightCoordsUtil.smoothSky(c);
+				block += Math.max(lo < 0 ? 0 : LightTexture.block(lo), hi < 0 ? 0 : LightTexture.block(hi));
+				sky += Math.max(lo < 0 ? 0 : LightTexture.sky(lo), hi < 0 ? 0 : LightTexture.sky(hi));
 				n++;
 			}
 		}
-		int value = n == 0 ? flat : LightCoordsUtil.smoothPack((block + n / 2) / n, (sky + n / 2) / n);
+		if (n == 0) return flat;
+		// The two 16-bit UV2 coordinates store light in sixteenths of a level.
+		int value = (block + n / 2) / n | ((sky + n / 2) / n << 16);
 		this.keys[this.next] = key;
 		this.values[this.next] = value;
 		this.next = (this.next + 1) & 7;
@@ -112,57 +102,62 @@ public final class ShadeFluidLight implements VertexConsumer {
 		if (v != UNREAD) return v;
 		BlockPos p = this.cursor.set(x, y, z);
 		net.minecraft.world.level.block.state.BlockState state = this.level.getBlockState(p);
-		v = state.isSolidRender() ? OPAQUE : LightCoordsUtil.getLightCoords(LightCoordsUtil.BrightnessGetter.DEFAULT, this.level, state, p);
+		v = state.isSolidRender(this.level, p) ? OPAQUE : LevelRenderer.getLightColor(this.level, state, p);
 		cache[i] = v;
 		return v;
 	}
 
-	private static UnsupportedOperationException unsupported() {
-		return new UnsupportedOperationException("shade fluid light: BLOCK-format addVertex only");
+	@Override
+	public VertexConsumer vertex(double x, double y, double z) {
+		this.x = this.ox + (int) Math.round(x);
+		this.y = this.oy + (int) Math.round(y);
+		this.z = this.oz + (int) Math.round(z);
+		this.out.vertex(x, y, z);
+		return this;
 	}
 
 	@Override
-	public VertexConsumer addVertex(float x, float y, float z) {
-		throw unsupported();
+	public VertexConsumer color(int r, int g, int b, int a) {
+		this.out.color(r, g, b, a);
+		return this;
 	}
 
 	@Override
-	public VertexConsumer setColor(int r, int g, int b, int a) {
-		throw unsupported();
+	public VertexConsumer uv(float u, float v) {
+		this.out.uv(u, v);
+		return this;
 	}
 
 	@Override
-	public VertexConsumer setColor(int color) {
-		throw unsupported();
+	public VertexConsumer overlayCoords(int u, int v) {
+		this.out.overlayCoords(u, v);
+		return this;
 	}
 
 	@Override
-	public VertexConsumer setUv(float u, float v) {
-		throw unsupported();
+	public VertexConsumer uv2(int u, int v) {
+		this.out.uv2(this.corner(u | v << 16));
+		return this;
 	}
 
 	@Override
-	public VertexConsumer setUv1(int u, int v) {
-		throw unsupported();
+	public VertexConsumer normal(float x, float y, float z) {
+		this.out.normal(x, y, z);
+		return this;
 	}
 
 	@Override
-	public VertexConsumer setUv2(int u, int v) {
-		throw unsupported();
+	public void endVertex() {
+		this.out.endVertex();
 	}
 
 	@Override
-	public VertexConsumer setUv3(float u, float v) {
-		throw unsupported();
+	public void defaultColor(int r, int g, int b, int a) {
+		this.out.defaultColor(r, g, b, a);
 	}
 
 	@Override
-	public VertexConsumer setNormal(float x, float y, float z) {
-		throw unsupported();
-	}
-
-	@Override
-	public VertexConsumer setLineWidth(float width) {
-		throw unsupported();
+	public void unsetDefaultColor() {
+		this.out.unsetDefaultColor();
 	}
 }

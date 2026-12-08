@@ -61,7 +61,7 @@ final class ShadeMotion {
 	 * on screen, so it is left out: the resolve tests every mover at every pixel with depth (~10 instructions each), and the
 	 * cap then keeps the nearest visible ones.
 	 */
-	void update(Vec3 camera, Matrix4fc viewProj) {
+	void update(Vec3 camera, Matrix4fc viewProj, float pt) {
 		this.frame++;
 		this.movers.clear();
 		this.count = 0;
@@ -72,7 +72,6 @@ final class ShadeMotion {
 			return;
 		}
 		double[][] planes = viewProj == null ? null : planes(viewProj);
-		float pt = mc.gameRenderer.gameRenderState().levelRenderState.worldPartialTicks;
 		Entity cameraEntity = mc.getCameraEntity();
 		boolean firstPerson = mc.options.getCameraType().isFirstPerson();
 		for (Entity e : level.entitiesForRendering()) {

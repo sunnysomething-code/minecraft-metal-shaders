@@ -77,6 +77,38 @@ public final class GpuChecks {
 		frames.drain();
 	}
 
+	private static void checkLightmapUploads(MetalSubmission frames, MetalTargets targets, long readback) {
+		int id = targets.newImage();
+		targets.bindTexture(id);
+		var lightmap = targets.currentImage();
+		lightmap.allocate(0x1908, 2, 1, 0);
+		try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
+			long first = lightmap.handle(), sampler = lightmap.sampler();
+			long source = MemoryUtil.memAddress(stack.ints(0xff123456, 0xff123456));
+			lightmap.upload(0, 0, 0, 2, 1, 0x1908, 0x1401, source, targets.unpack);
+			MetalCalls.mc_blit_texture_to_buffer(frames.encoder(), first, 0, 0, 0, 2, 1, readback, 0, 256);
+			targets.doubleBufferUploads(id);
+			source = MemoryUtil.memAddress(stack.ints(0xffabcdef, 0xffabcdef));
+			lightmap.upload(0, 0, 0, 2, 1, 0x1908, 0x1401, source, targets.unpack);
+			long second = targets.texture(id);
+			CoreChecks.check(first != second && sampler == lightmap.sampler(), "lightmap swaps storage behind the same texture name");
+			lightmap.upload(0, 1, 0, 1, 1, 0x1908, 0x1401,
+				MemoryUtil.memAddress(stack.ints(0xff234567)), targets.unpack);
+			CoreChecks.check(second == lightmap.handle(), "partial lightmap update keeps the current storage");
+			MetalCalls.mc_blit_texture_to_buffer(frames.encoder(), second, 0, 0, 0, 2, 1, readback, 256, 256);
+			lightmap.upload(0, 0, 0, 2, 1, 0x1908, 0x1401, source, targets.unpack);
+			CoreChecks.check(targets.texture(id) == first, "lightmap reuses the spare storage");
+			targets.deleteImage(id);
+			frames.drain();
+			long bytes = MetalCalls.mc_buffer_contents(readback);
+			CoreChecks.check(MemoryUtil.memGetInt(bytes) == 0xff123456
+				&& MemoryUtil.memGetInt(bytes + 256) == 0xffabcdef
+				&& MemoryUtil.memGetInt(bytes + 260) == 0xff234567, "lightmap storage readback across swaps and a partial update");
+		} finally {
+			targets.deleteImage(id);
+		}
+	}
+
 	public static void main(String[] args) throws java.io.IOException {
 		long context = MetalBackend.context();
 		long readback = MetalCalls.mcl_shared_tracked_buffer(context, 8192);
@@ -98,6 +130,7 @@ public final class GpuChecks {
 			checkSharedBuffers(frames, readback);
 			checkTransientMemory(frames, readback);
 			BlazeGpuChecks.draw(frames, targets, readback);
+			checkLightmapUploads(frames, targets, readback);
 			// Ordinary game image upload: cropped RGB source with row padding into the RGBA atlas, copied back synchronously.
 			int imageId = targets.newImage();
 			targets.bindTexture(imageId);

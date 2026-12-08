@@ -12,14 +12,16 @@ import java.util.Map;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
 import net.minecraft.ReportedException;
+import mcopt.metal.shade.terrain.ShadeFluidLight;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.BlockColors;
+import net.minecraft.client.renderer.ItemBlockRenderTypes;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
-import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockModelLighter;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
-import net.minecraft.client.renderer.block.FluidRenderer;
-import net.minecraft.client.renderer.block.FluidStateModelSet;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
@@ -36,7 +38,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Our own mesher (-Dmcopt.own.mesh=true, needs -Dmcopt.own.compact): vanilla's SectionCompiler.compile restated, with the solid
  * and cutout quads going into OwnQuads (compact vertices, facing buckets) instead of BufferBuilders. Vanilla's
- * ModelBlockRenderer and FluidRenderer still compute every quad, its AO, light and tint, so the picture is vanilla's.
+ * ModelBlockRenderer and LiquidBlockRenderer still compute every quad, its AO, light and tint, so the picture is vanilla's.
  * Translucent stays on vanilla's BufferBuilder (and its sort). Results carries the OwnQuads (OwnQuadHolder) to the upload
  * hook; each own layer appears in renderedLayers as a 4-byte placeholder MeshData whose draw state has the layer's real
  * counts, so vanilla's task flow (section draws, upload callbacks, mesh swap) is unchanged.
@@ -97,7 +99,7 @@ public final class OwnMesher {
 	private static final boolean PLANT_CUTOUT = mcopt.metal.shade.Shade.ENABLED && !"false".equals(System.getProperty("mcopt.shade.foliage.cutoutPlants"));
 
 	public static SectionCompiler.@Nullable Results compile(boolean ambientOcclusion, boolean cutoutLeaves, BlockStateModelSet blockModelSet,
-		FluidStateModelSet fluidModelSet, BlockColors blockColors, SectionPos sectionPos, RenderSectionRegion region, VertexSorting vertexSorting,
+		BlockColors blockColors, SectionPos sectionPos, RenderSectionRegion region, VertexSorting vertexSorting,
 		SectionBufferBuilderPack builders) {
 		if (OwnTerrain.get() == null) return null;
 		SectionCompiler.Results results = new SectionCompiler.Results();
@@ -106,7 +108,7 @@ public final class OwnMesher {
 		// (OwnIntCompilerMixin brackets vanilla's compile with this; our HEAD hook may cancel before it runs)
 		if (OwnMaterials.ON) OwnMaterials.compiling(true);
 		try {
-			mesh(ambientOcclusion, cutoutLeaves, blockModelSet, fluidModelSet, blockColors, sectionPos, region, builders, results, quads, startedLayers);
+			mesh(ambientOcclusion, cutoutLeaves, blockModelSet, blockColors, sectionPos, region, builders, results, quads, startedLayers);
 		} finally {
 			// cleared, not restored: vanilla's compile is cancelled, so OwnIntCompilerMixin's RETURN hook won't clear it
 			if (OwnMaterials.ON) OwnMaterials.compiling(false);
@@ -141,7 +143,7 @@ public final class OwnMesher {
 	 * The block loop of vanilla's compile. With startedLayers null (verify), translucent quads are dropped and nothing else of
 	 * results is touched but what vanilla's loop touches (block entities, visibility).
 	 */
-	static void mesh(boolean ambientOcclusion, boolean cutoutLeaves, BlockStateModelSet blockModelSet, FluidStateModelSet fluidModelSet,
+	static void mesh(boolean ambientOcclusion, boolean cutoutLeaves, BlockStateModelSet blockModelSet,
 		BlockColors blockColors, SectionPos sectionPos, RenderSectionRegion region, SectionBufferBuilderPack builders, SectionCompiler.Results results,
 		OwnQuads quads, @Nullable Map<ChunkSectionLayer, BufferBuilder> startedLayers) {
 		BlockPos minPos = sectionPos.origin();
@@ -149,7 +151,7 @@ public final class OwnMesher {
 		OwnVisGraph ownVis = OwnVisGraph.ON ? OwnVisGraph.get() : null;
 		BlockModelLighter.enableCaching();
 		ModelBlockRenderer blockRenderer = new ModelBlockRenderer(ambientOcclusion, true, blockColors);
-		FluidRenderer fluidRenderer = new FluidRenderer(fluidModelSet);
+		var blockDispatcher = Minecraft.getInstance().getBlockRenderer();
 		OwnRegion own = REGION ? OwnRegion.of(region, minPos) : null;
 		BlockAndTintGetter level = own != null ? own : region;
 		OwnBlockRenderer ownRenderer = own != null && OwnBlockRenderer.ON ? OwnBlockRenderer.get(ambientOcclusion, blockColors) : null;
@@ -164,12 +166,7 @@ public final class OwnMesher {
 			else if (startedLayers != null) translucent(startedLayers, builders, translucent).putBlockBakedQuad(x, y, z, quad, instance);
 		};
 		BlockQuadOutput opaqueQuadOutput = (x, y, z, quad, instance) -> quads.put(0, x, y, z, quad, instance);
-		FluidRenderer.Output fluidOutput = layer -> layer == ChunkSectionLayer.SOLID ? quads.fluid[0]
-			: layer == ChunkSectionLayer.CUTOUT ? quads.fluid[1]
-			: startedLayers != null ? translucent(startedLayers, builders, translucent) : Discard.INSTANCE;
-		// mcopt-shade (1.2.4, issue #9): water lit per corner, not one flat value per block (not in verify mode: vanilla's is flat)
-		mcopt.metal.shade.terrain.ShadeFluidLight[] fluidLight = new mcopt.metal.shade.terrain.ShadeFluidLight[1];
-		if (mcopt.metal.shade.terrain.ShadeFluidLight.ON && startedLayers != null) fluidOutput = mcopt.metal.shade.terrain.ShadeFluidLight.wrap(fluidOutput, level, minPos, fluidLight);
+		ShadeFluidLight fluidLight = ShadeFluidLight.ON && startedLayers != null ? new ShadeFluidLight(level, minPos) : null;
 		// With Fabric API's renderer API loaded, blocks go through its renderer as Fabric API's own compile patch does
 		OwnApi.Mesher api = OwnApi.mesher(ambientOcclusion, blockColors, quads, () -> startedLayers != null ? translucent(startedLayers, builders, translucent) : Discard.INSTANCE);
 		// BlockPos.betweenClosed's order (x fastest, then y, then z) with its one mutable cursor, without the iterator
@@ -182,7 +179,7 @@ public final class OwnMesher {
 			if (OwnMaterials.ON) OwnMaterials.block(pos.getX(), pos.getY(), pos.getZ(), blockState);  // as OwnIntCompilerMixin's redirect
 			if (!blockState.isAir()) {
 				try {
-					if (blockState.isSolidRender()) {
+					if (blockState.isSolidRender(level, pos)) {
 						if (ownVis != null) ownVis.setOpaque(i & 15, i >> 4 & 15, i >> 8);
 						else visGraph.setOpaque(pos);
 					}
@@ -192,8 +189,12 @@ public final class OwnMesher {
 					}
 					FluidState fluidState = blockState.getFluidState();
 					if (!fluidState.isEmpty()) {
-						if (fluidLight[0] != null) fluidLight[0].water = fluidState.is(net.minecraft.tags.FluidTags.WATER);
-						fluidRenderer.tesselate(level, pos, fluidOutput, blockState, fluidState);
+						RenderType layer = ItemBlockRenderTypes.getRenderLayer(fluidState);
+						VertexConsumer out = layer == RenderType.solid() ? quads.fluid[0]
+							: layer == RenderType.cutout() || layer == RenderType.cutoutMipped() ? quads.fluid[1]
+							: startedLayers != null ? translucent(startedLayers, builders, translucent) : Discard.INSTANCE;
+						if (fluidLight != null && fluidState.is(net.minecraft.tags.FluidTags.WATER)) out = fluidLight.wrap(out);
+						blockDispatcher.renderLiquid(pos, level, out, blockState, fluidState);
 					}
 					plant[0] = PLANT_CUTOUT && startedLayers != null && mcopt.metal.shade.ShadeFoliage.rootedPlant(blockState);
 					if (blockState.getRenderShape() == RenderShape.MODEL && api != null) {
@@ -237,53 +238,15 @@ public final class OwnMesher {
 	private enum Discard implements VertexConsumer {
 		INSTANCE;
 
-		@Override
-		public void addVertex(float x, float y, float z, int color, float u, float v, int overlayCoords, int lightCoords, float nx, float ny, float nz) {
-		}
 
-		@Override
-		public VertexConsumer addVertex(float x, float y, float z) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setColor(int r, int g, int b, int a) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setColor(int color) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setUv(float u, float v) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setUv1(int u, int v) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setUv2(int u, int v) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setUv3(float u, float v) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setNormal(float x, float y, float z) {
-			return this;
-		}
-
-		@Override
-		public VertexConsumer setLineWidth(float width) {
-			return this;
-		}
+		@Override public VertexConsumer vertex(double x, double y, double z) { return this; }
+		@Override public VertexConsumer color(int r, int g, int b, int a) { return this; }
+		@Override public VertexConsumer uv(float u, float v) { return this; }
+		@Override public VertexConsumer overlayCoords(int u, int v) { return this; }
+		@Override public VertexConsumer uv2(int u, int v) { return this; }
+		@Override public VertexConsumer normal(float x, float y, float z) { return this; }
+		@Override public void endVertex() {}
+		@Override public void defaultColor(int r, int g, int b, int a) {}
+		@Override public void unsetDefaultColor() {}
 	}
 }

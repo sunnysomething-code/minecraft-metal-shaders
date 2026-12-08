@@ -634,7 +634,7 @@ public final class ShadePost {
 			// TAAU (E18): the jittered internal-resolution world + last frame's history -> this frame's output-size history,
 			// which the final pass tone-maps (sharpened) into the game's real main target, before the hand
 			scene = taa.resolveHdr(scene, depth);
-			out = taa.outputTarget().getColorTexture();
+			out = mcopt.metal.MetalBackend.targets().attachments(taa.outputTarget().frameBufferId).colorTexture();
 			sharpen = mcopt.metal.shade.taa.TaaConfig.sharpen(taa.scale());
 		} else {
 			Resolver r = resolver;
