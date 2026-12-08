@@ -19,7 +19,7 @@ import mcopt.metal.Clamp;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
-import com.mojang.renderpearl.api.textures.GpuTexture;
+import mcopt.metal.MetalTexture;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -139,7 +139,7 @@ public final class ShadePost {
 	private static boolean bridgeOpen, bridgeUsed;
 	/** This HDR target pair has had a frame finished into it since its allocation (prevScene is readable next frame). */
 	private static boolean prevWritten;
-	private static @Nullable GpuTexture mainColor;
+	private static @Nullable MetalTexture mainColor;
 	private static @Nullable Object encoder;
 	private static long enc;
 	/** Textures waiting for the frames that may still use them to finish: {handle, frame to release at}. */
@@ -148,7 +148,7 @@ public final class ShadePost {
 	private static boolean loggedDh;
 	/** This frame's live render size (the TAAU sub-rect of the HDR targets; = width x height without TAAU) and world depth. */
 	private static int liveWidth, liveHeight;
-	private static @Nullable GpuTexture worldDepth;
+	private static @Nullable MetalTexture worldDepth;
 	/** M2.2: under TAAU the final pass reads depth and the volumetric light where this frame's jittered raster shows the pixel's
 	 * scene point (mcopt.shade.vl.unjitter, default true; false = at the output uv, M2/M2.1: they moved by the jitter). */
 	private static final boolean VL_UNJITTER = Boolean.parseBoolean(System.getProperty("mcopt.shade.vl.unjitter", "true"));
@@ -282,14 +282,14 @@ public final class ShadePost {
 		encoder = metalEncoder;
 		enc = nativeEnc;
 		releaseRetired();
-		GpuTexture color = main.getColorTexture();
+		MetalTexture color = mcopt.metal.MetalBackend.targets().attachments(main.frameBufferId).colorTexture();
 		if (color == null) return;
 		int w = color.getWidth(0), h = color.getHeight(0);
 		boolean resized = w != width || h != height || hdr[0] == 0;
 		if (resized) resize(w, h);
 		frame++;
 		mainColor = color;
-		worldDepth = main.getDepthTexture();
+		worldDepth = mcopt.metal.MetalBackend.targets().attachments(main.frameBufferId).depthTexture();
 		world = true;
 		bridgeOpen = false;
 		bridgeUsed = false;
@@ -604,7 +604,7 @@ public final class ShadePost {
 		prevWritten = true;
 		long scene = hdr[frame & 1], prev = hdr[0] != hdr[1] ? hdr[(frame + 1) & 1] : 0;
 		ShadeRender.resource(2, scene);
-		GpuTexture depthTexture = worldDepth != null ? worldDepth : main.getDepthTexture();
+		MetalTexture depthTexture = worldDepth != null ? worldDepth : mcopt.metal.MetalBackend.targets().attachments(main.frameBufferId).depthTexture();
 		long depth = 0;
 		if (depthTexture != null) {
 			MetalBridge.flushClear(encoder, depthTexture);
@@ -627,7 +627,7 @@ public final class ShadePost {
 		// (bible E19: bloom L0 before the upscale, a 0.45x read instead of the output-size history)
 		long bloomSource = scene;
 		float srcU = (float) liveWidth / width, srcV = (float) liveHeight / height;
-		GpuTexture out = mainColor;
+		MetalTexture out = mainColor;
 		mcopt.metal.shade.taa.ShadeTaa taa = taa();
 		float sharpen = 0f;
 		if (taa != null && depth != 0) {

@@ -16,7 +16,7 @@
 package mcopt.metal.shade.dims;
 
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
-import com.mojang.renderpearl.api.textures.GpuTexture;
+import mcopt.metal.MetalTexture;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,7 +52,7 @@ public final class DimsDebug {
 	}
 
 	/** Every render pass the redirect sees in the world phase (main: the game's main colour texture this frame). */
-	public static void pass(RenderPassDescriptor d, @Nullable GpuTexture main) {
+	public static void pass(RenderPassDescriptor d, @Nullable MetalTexture main) {
 		if (!logging) return;
 		StringBuilder s = new StringBuilder("[mcopt] passLog   #").append(passes++).append(" '").append(d.label().get()).append("' color:");
 		for (var a : d.colorAttachments()) {
@@ -60,7 +60,7 @@ public final class DimsDebug {
 				s.append(" -");
 				continue;
 			}
-			GpuTexture t = a.textureView().texture();
+			MetalTexture t = a.textureView().texture();
 			s.append(' ').append(t == main ? "MAIN" : t.getLabel()).append('[').append(t.getFormat()).append(' ').append(t.getWidth(0)).append('x')
 				.append(t.getHeight(0)).append(" mip").append(a.textureView().baseMipLevel()).append(']');
 			if (a.clearValue().isPresent()) s.append(" clear=").append(a.clearValue().get());

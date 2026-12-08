@@ -56,11 +56,19 @@ public final class GpuChecks {
 		long readback = MetalCalls.mcl_shared_tracked_buffer(context, 8192);
 		CoreChecks.check(readback != 0, "GPU readback allocation");
 		try (var frames = new MetalSubmission(context, 2);
-		     var target = new MetalAttachments(context, frames.encoder(), true);
-		     var targets = new MetalTargets(context, frames.encoder());
+		     var target = new MetalAttachments(frames, true);
+		     var targets = new MetalTargets(frames);
 		     var dh = new DhGeometry(context);
 		     var mesh = dh.createBuffer();
 		     var atlas = new DhAtlas(context, frames.encoder())) {
+			try (var mipTexture = mcopt.metal.MetalTexture.create(frames, "mip-view", mcopt.metal.MetalFormat.RGBA8_UNORM, 16, 8, 1, 4,
+				mcopt.metal.MetalTexture.USAGE_TEXTURE_BINDING, false); var view = mipTexture.view(1, 2)) {
+				CoreChecks.check(view.getWidth(0) == 8 && view.getHeight(1) == 2 && view.texture() == mipTexture, "native mip view dimensions");
+				try { mipTexture.view(3, 2); throw new AssertionError("Out of range mip view"); }
+				catch (IndexOutOfBoundsException expected) {}
+				mipTexture.close();
+				CoreChecks.check(view.isClosed(), "view invalidated by texture closure");
+			}
 			checkSharedBuffers(frames, readback);
 			BlazeGpuChecks.draw(frames, targets, readback);
 			// Ordinary game image upload: cropped RGB source with row padding into the RGBA atlas, copied back synchronously.

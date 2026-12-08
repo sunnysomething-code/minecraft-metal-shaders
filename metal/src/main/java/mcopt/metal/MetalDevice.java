@@ -1,6 +1,5 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
 import com.mojang.renderpearl.api.device.BackendCreationException;
 import com.mojang.renderpearl.api.device.DeviceFeatures;
@@ -8,11 +7,6 @@ import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.mojang.renderpearl.api.device.DeviceLimits;
 import com.mojang.renderpearl.api.device.DeviceType;
 import com.mojang.renderpearl.api.device.HintsAndWorkarounds;
-import com.mojang.renderpearl.api.textures.AddressMode;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
 import com.mojang.renderpearl.backend.api.GpuDeviceBackend;
@@ -100,8 +94,8 @@ final class MetalDevice implements GpuDeviceBackend {
 	}
 
 	@Override
-	public GpuSampler createSampler(AddressMode u, AddressMode v, FilterMode min, FilterMode mag, int maxAnisotropy, OptionalDouble maxLod) {
-		return MetalSampler.create(this.ctx, u, v, min, mag, maxAnisotropy, maxLod);
+	public MetalSampler createSampler(MetalConst.Address u, MetalConst.Address v, MetalConst.Filter min, MetalConst.Filter mag, int maxAnisotropy, OptionalDouble maxLod) {
+		return MetalSampler.create(this.encoder, u, v, min, mag, maxAnisotropy, maxLod);
 	}
 
 	/**
@@ -110,35 +104,21 @@ final class MetalDevice implements GpuDeviceBackend {
 	 * first pass of the next tick that samples them waits while they come back (on the base chips ~0.4-0.6 ms of GPU in the blocks atlas's
 	 * mip-0 animation pass, the same draws ~10 us on the mips after it). Resident, they stay wired. Pure residency: nothing drawn changes.
 	 */
-	private static long residentBytes, residentCount;
+
 
 	@Override
-	public GpuTexture createTexture(@Nullable String label, @GpuTexture.Usage int usage, GpuFormat format, int width, int height, int layers, int mips) {
-		// MTLTextureUsage: ShaderRead 1, RenderTarget 4. Copies need no usage bit in Metal.
-		int mtlUsage = ((usage & GpuTexture.USAGE_TEXTURE_BINDING) != 0 ? 1 : 0) | ((usage & GpuTexture.USAGE_RENDER_ATTACHMENT) != 0 ? 4 : 0);
-		// Split-pass occlusion builds its hi-Z from the main pass's depth.
-		// Shaderpacks sample the game's depth (depthtex0) too.
-		if (MetalTerrain.OCC && format == GpuFormat.D32_FLOAT) mtlUsage |= 1;
-		if (mcopt.metal.own.AnimCopy.creatingAnimatedAtlas) mtlUsage |= 2;  // ShaderWrite (-Dmcopt.own.int.atlasWrite)
-		boolean cube = (usage & GpuTexture.USAGE_CUBEMAP_COMPATIBLE) != 0;
-		long handle = Native.textureNew(this.ctx, MetalConst.pixelFormat(format), width, height, layers, mips, Math.max(1, mtlUsage), cube ? 1 : 0);
-		if (handle == 0) throw new IllegalStateException("Couldn't create " + width + "x" + height + " " + format + " texture " + label);
-		MetalTexture texture = new MetalTexture(this.encoder, handle, usage, label == null ? "" : label, format, width, height, layers, mips);
-		texture.shaderWrite = (mtlUsage & 2) != 0;
-		if (ResidentAnim.creating && Native.textureResident(this.ctx, handle, 1)) {
-			texture.resident = true;
-			long bytes = 0;
-			for (int m = 0; m < mips; m++) bytes += (long) Math.max(1, width >> m) * Math.max(1, height >> m) * format.blockSize() * Math.max(1, layers);
-			texture.residentBytes = bytes;
-			residentBytes += bytes;
-			if (++residentCount % 100 == 0) System.out.println("mcopt-metal: " + residentCount + " animation frame textures resident, " + residentBytes / 1024 + " KB");
-		}
+	public MetalTexture createTexture(@Nullable String label, int usage, MetalFormat format, int width, int height, int layers, int mips) {
+		// The occlusion pyramid and shader effects both sample the scene depth.
+		if (MetalTerrain.OCC && format == MetalFormat.D32_FLOAT) usage |= MetalTexture.USAGE_TEXTURE_BINDING;
+		MetalTexture texture = MetalTexture.create(encoder, label == null ? "" : label, format, width, height, layers, mips, usage,
+			mcopt.metal.own.AnimCopy.creatingAnimatedAtlas);
+		if (ResidentAnim.creating) texture.makeResident();
 		return texture;
 	}
 
 	@Override
-	public GpuTextureView createTextureView(GpuTexture texture, int baseMip, int mips) {
-		return new MetalTexture.View(this.encoder, (MetalTexture) texture, baseMip, mips);
+	public MetalTexture.View createTextureView(MetalTexture texture, int baseMip, int mips) {
+		return texture.view(baseMip, mips);
 	}
 
 	@Override
@@ -234,13 +214,8 @@ final class MetalDevice implements GpuDeviceBackend {
 		return this.info;
 	}
 
-	static void residentReleased(MetalTexture t) {
-		residentBytes -= t.residentBytes;
-		residentCount--;
-	}
-
 	/** The animation frame textures kept resident so far (count, bytes). */
 	public static long[] residentAnimation() {
-		return new long[] {residentCount, residentBytes};
+		return MetalTexture.residentAnimation();
 	}
 }

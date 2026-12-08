@@ -7,8 +7,7 @@ import mcopt.metal.MetalBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import mcopt.metal.MetalTexture;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -99,8 +98,8 @@ public final class AnimOnePass {
 		if (ON) mcopt.metal.AtlasDouble.takenOver = atlas -> OwnTerrain.get() != null && ensure(atlas) != null;
 	}
 	private static boolean dirty = true, warned;
-	private static GpuTexture scratch;
-	private static GpuTextureView scratchView;
+	private static MetalTexture scratch;
+	private static MetalTexture.View scratchView;
 	private static MetalBuffer ubos;
 	private static int stride, scratchH;
 	private static long verifyRects, verifyPixels, verifyBad;
@@ -169,7 +168,7 @@ public final class AnimOnePass {
 	 * otherwise why not (the atlas then stays with vanilla's upload). Sets the entry's copy kind.
 	 */
 	private static String preflight(TextureAtlas atlas, OwnAnimAtlasAccess a, Entry e) {
-		GpuTexture tex = atlas.getTexture();
+		MetalTexture tex = atlas.getTexture();
 		e.key = atlas.location().toString();
 		if (tex.getMipLevels() < e.maxMip + 1) return "the atlas texture has " + tex.getMipLevels() + " mip levels, its animations draw " + (e.maxMip + 1);
 		for (Map.Entry<TextureAtlas, Entry> o : ENTRIES.entrySet()) {
@@ -289,9 +288,9 @@ public final class AnimOnePass {
 		if (scratch == null || h != scratchH) {
 			if (scratchView != null) scratchView.close();
 			if (scratch != null) scratch.close();
-			GpuTexture any = ENTRIES.keySet().iterator().next().getTexture();
-			scratch = device.createTexture(() -> "mcopt one-pass animation scratch", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_SRC
-				| GpuTexture.USAGE_TEXTURE_BINDING, any.getFormat(), SCRATCH_W, h, 1, 1);
+			MetalTexture any = ENTRIES.keySet().iterator().next().getTexture();
+			scratch = device.createTexture(() -> "mcopt one-pass animation scratch", MetalTexture.USAGE_RENDER_ATTACHMENT | MetalTexture.USAGE_COPY_SRC
+				| MetalTexture.USAGE_TEXTURE_BINDING, any.getFormat(), SCRATCH_W, h, 1, 1);
 			scratchView = device.createTextureView(scratch);
 			scratchH = h;
 		}
@@ -357,7 +356,7 @@ public final class AnimOnePass {
 			boolean[] drawn = pe.getValue(), forced = PENDING_FORCED.get(atlas);
 			boolean verify = PENDING_VERIFY.getOrDefault(atlas, false);
 			// with two copies (-Dmcopt.metal.atlasDouble) the copy goes into the spare, which then becomes the atlas's texture
-			GpuTexture spare = mcopt.metal.AtlasDouble.spare(atlas);
+			MetalTexture spare = mcopt.metal.AtlasDouble.spare(atlas);
 			if (!verify) {
 				if (own == null) continue;  // (can't happen: upload() takes nothing over without it)
 				try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -378,7 +377,7 @@ public final class AnimOnePass {
 							count++;
 						}
 					}
-					GpuTexture dstTex = spare != null ? spare : atlas.getTexture();
+					MetalTexture dstTex = spare != null ? spare : atlas.getTexture();
 					long src = mcopt.metal.MetalBridge.textureHandle(scratch), dst = mcopt.metal.MetalBridge.textureHandle(dstTex);
 					boolean ok;
 					String why = "the native copy failed";
@@ -416,7 +415,7 @@ public final class AnimOnePass {
 	private static void compare(TextureAtlas atlas, Entry e, boolean[] drawn, String tag) {
 		GpuDevice device = RenderSystem.getDevice();
 		CommandEncoder encoder = device.createCommandEncoder();
-		GpuTexture at = atlas.getTexture();
+		MetalTexture at = atlas.getTexture();
 		int bpp = at.getFormat().blockSize();
 		ByteBuffer[] sc = new ByteBuffer[1];
 		MetalBuffer sb = device.createBuffer(() -> "mcopt one-pass verify scratch", MetalBuffer.USAGE_MAP_READ | MetalBuffer.USAGE_COPY_DST, (long) SCRATCH_W * scratchH * bpp);

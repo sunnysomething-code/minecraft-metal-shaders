@@ -4,8 +4,6 @@ import com.mojang.renderpearl.api.buffers.TransientMemory;
 import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
 import com.mojang.renderpearl.backend.api.RenderPassBackend;
 import java.nio.ByteBuffer;
@@ -133,10 +131,10 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	}
 
 	/** Native shading's dynamic resolution (MetalBridge.setSubRect): passes on these textures draw into (0, 0, subWidth, subHeight). */
-	private @Nullable GpuTexture subColor, subDepth;
+	private @Nullable MetalTexture subColor, subDepth;
 	private int subWidth, subHeight;
 
-	void setSubRect(@Nullable GpuTexture color, @Nullable GpuTexture depth, int width, int height) {
+	void setSubRect(@Nullable MetalTexture color, @Nullable MetalTexture depth, int width, int height) {
 		boolean on = width > 0 && height > 0 && (color != null || depth != null);
 		this.subColor = on ? color : null;
 		this.subDepth = on ? depth : null;
@@ -177,7 +175,7 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	void trace(String op, Object... args) {
 		if (!this.tracing()) return;
 		StringBuilder line = new StringBuilder("mcopt-metal trace: ").append(op);
-		for (Object a : args) line.append(' ').append(a instanceof GpuTexture t ? t.getLabel() : a instanceof GpuTextureView v ? v.texture().getLabel() : a);
+		for (Object a : args) line.append(' ').append(a instanceof MetalTexture t ? t.getLabel() : a instanceof MetalTexture.View v ? v.texture().getLabel() : a);
 		System.out.println(line);
 	}
 
@@ -230,8 +228,8 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		this.terrain.releaseHeld(true);
 		if (this.presentedThisSubmit && mcopt.metal.own.OwnProbe.bool("metal.frameDepthDiscard", FRAME_DEPTH_DISCARD)) {  // (in-run A/B: probe mode metal.frameDepthDiscard=true)
 			net.minecraft.client.renderer.GameRenderer game = net.minecraft.client.Minecraft.getInstance().gameRenderer;
-			GpuTexture depth = game != null ? game.mainRenderTarget().getDepthTexture() : null;
-			if (depth instanceof MetalTexture t) Native.discard(this.enc, t.handle);  // (no-op unless it is the open encoder's depth)
+			MetalTexture depth = game != null ? game.mainRenderTarget().getDepthTexture() : null;
+			if (depth != null) Native.discard(this.enc, depth.handle);  // (no-op unless it is the open encoder's depth)
 		}
 		this.presentedThisSubmit = false;
 		MetalEvents.Operation commitEvent = MetalEvents.begin("commit", this.submitIndex, 0);
@@ -627,11 +625,11 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		this.pendingClears.remove(t);
 	}
 
-	void flushClear(GpuTexture t) {
+	void flushClear(MetalTexture t) {
 		this.flushClear((MetalTexture) t);
 	}
 
-	private void deferClear(GpuTexture texture, @Nullable Vector4fc color, double depth) {
+	private void deferClear(MetalTexture texture, @Nullable Vector4fc color, double depth) {
 		MetalTexture t = (MetalTexture) texture;
 		if (t.getMipLevels() != 1) {
 			// Rare (only mip chains); clear every level for real rather than tracking per-level state.
@@ -646,18 +644,18 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	}
 
 	@Override
-	public void clearColorTexture(GpuTexture colorTexture, Vector4fc clearColor) {
+	public void clearColorTexture(MetalTexture colorTexture, Vector4fc clearColor) {
 		this.deferClear(colorTexture, clearColor, Double.NaN);
 	}
 
 	@Override
-	public void clearColorAndDepthTextures(GpuTexture colorTexture, Vector4fc clearColor, GpuTexture depthTexture, double clearDepth) {
+	public void clearColorAndDepthTextures(MetalTexture colorTexture, Vector4fc clearColor, MetalTexture depthTexture, double clearDepth) {
 		this.deferClear(colorTexture, clearColor, Double.NaN);
 		this.deferClear(depthTexture, null, clearDepth);
 	}
 
 	@Override
-	public void clearColorAndDepthTextures(GpuTexture colorTexture, Vector4fc clearColor, GpuTexture depthTexture, double clearDepth,
+	public void clearColorAndDepthTextures(MetalTexture colorTexture, Vector4fc clearColor, MetalTexture depthTexture, double clearDepth,
 		int x, int y, int width, int height, int mip) {
 		if (mip == 0 && x == 0 && y == 0 && width == colorTexture.getWidth(0) && height == colorTexture.getHeight(0)) {
 			this.clearColorAndDepthTextures(colorTexture, clearColor, depthTexture, clearDepth);
@@ -667,7 +665,7 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	}
 
 	@Override
-	public void clearDepthTexture(GpuTexture depthTexture, double clearDepth) {
+	public void clearDepthTexture(MetalTexture depthTexture, double clearDepth) {
 		this.deferClear(depthTexture, null, clearDepth);
 	}
 
@@ -744,7 +742,7 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	}
 
 	@Override
-	public void writeToTexture(GpuTexture destination, ByteBuffer source, int mip, int layer, int x, int y, int width, int height) {
+	public void writeToTexture(MetalTexture destination, ByteBuffer source, int mip, int layer, int x, int y, int width, int height) {
 		if (FrameLog.ON) {
 			FrameLog.op(FrameLog.TEX_WRITES, 1);
 			FrameLog.op(FrameLog.TEX_PX, (long) width * height);
@@ -758,7 +756,7 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	}
 
 	@Override
-	public void copyBufferToTexture(MetalBufferSlice source, int sourceX, int sourceY, int sourceWidth, int sourceHeight, GpuTexture destination,
+	public void copyBufferToTexture(MetalBufferSlice source, int sourceX, int sourceY, int sourceWidth, int sourceHeight, MetalTexture destination,
 		int destX, int destY, int copyWidth, int copyHeight, int mip, int layer) {
 		this.trace("copyBufferToTexture", destination, copyWidth + "x" + copyHeight);
 		this.flushClear(destination);
@@ -769,12 +767,12 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	}
 
 	@Override
-	public void copyTextureToBuffer(GpuTexture source, MetalBuffer destination, long offset, Runnable callback, int mip) {
+	public void copyTextureToBuffer(MetalTexture source, MetalBuffer destination, long offset, Runnable callback, int mip) {
 		this.copyTextureToBuffer(source, destination, offset, callback, mip, 0, 0, source.getWidth(mip), source.getHeight(mip));
 	}
 
 	@Override
-	public void copyTextureToBuffer(GpuTexture source, MetalBuffer destination, long offset, Runnable callback, int mip, int x, int y, int width, int height) {
+	public void copyTextureToBuffer(MetalTexture source, MetalBuffer destination, long offset, Runnable callback, int mip, int x, int y, int width, int height) {
 		this.trace("copyTextureToBuffer", source, width + "x" + height);
 		this.flushClear(source);
 		Native.blitTextureToBuffer(this.enc, ((MetalTexture) source).handle, mip, x, y, width, height, this.use(destination).handle, offset,
@@ -783,7 +781,7 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	}
 
 	@Override
-	public void copyTextureToTexture(GpuTexture source, GpuTexture destination, int mip, int destX, int destY, int sourceX, int sourceY, int width, int height) {
+	public void copyTextureToTexture(MetalTexture source, MetalTexture destination, int mip, int destX, int destY, int sourceX, int sourceY, int width, int height) {
 		if (FrameLog.ON) FrameLog.op(FrameLog.TEX_COPIES, 1);
 		this.trace("copyTextureToTexture", source, destination, width + "x" + height);
 		this.flushClear(source);
@@ -833,12 +831,12 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	private void discardMainDepth() {
 		if (!mcopt.metal.own.OwnProbe.bool("metal.frameDepthDiscard", FRAME_DEPTH_DISCARD)) return;
 		net.minecraft.client.renderer.GameRenderer game = net.minecraft.client.Minecraft.getInstance().gameRenderer;
-		GpuTexture depth = game != null ? game.mainRenderTarget().getDepthTexture() : null;
-		if (depth instanceof MetalTexture t) Native.discard(this.enc, t.handle);  // (no-op unless it is the open encoder's depth)
+		MetalTexture depth = game != null ? game.mainRenderTarget().getDepthTexture() : null;
+		if (depth != null) Native.discard(this.enc, depth.handle);  // (no-op unless it is the open encoder's depth)
 	}
 
 	/** -Dmcopt.metal.presentQueue=acquire: this frame's image goes to a staging slot; the present side acquires the drawable and presents it. */
-	void presentAcquire(long layer, GpuTextureView view) {
+	void presentAcquire(long layer, MetalTexture.View view) {
 		MetalEvents.Operation event = MetalEvents.begin("present", this.submitIndex, 0);
 		try {
 			this.trace("present", view);
@@ -854,7 +852,7 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		}
 	}
 
-	void presentTexture(long drawable, GpuTextureView view, boolean direct) {
+	void presentTexture(long drawable, MetalTexture.View view, boolean direct) {
 		MetalEvents.Operation event = MetalEvents.begin("present", this.submitIndex, 0);
 		try {
 			this.trace("present", view);

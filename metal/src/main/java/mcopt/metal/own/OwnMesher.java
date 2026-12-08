@@ -6,7 +6,7 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.renderpearl.api.pipeline.IndexType;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import mcopt.metal.MetalConst;
 import java.util.EnumMap;
 import java.util.Map;
 import net.minecraft.CrashReport;
@@ -127,7 +127,7 @@ public final class OwnMesher {
 			buffer.reserve(4);
 			ByteBufferBuilder.Result placeholder = buffer.build();
 			results.renderedLayers.put(layer, new MeshData(placeholder,
-				new MeshData.DrawState(layer.vertexFormat(), n * 4, n * 6, PrimitiveTopology.QUADS, IndexType.least(n * 4))));
+				new MeshData.DrawState(layer.vertexFormat(), n * 4, n * 6, MetalConst.Topology.QUADS, IndexType.least(n * 4))));
 		}
 		// (-Dmcopt.own.mesh.tieGroups: the identical-corner groups, here on the worker, from the final quads)
 		if (OwnTieGroups.ON) quads.groups = OwnTieGroups.build(quads, OwnTerrain.RUN);
@@ -226,7 +226,7 @@ public final class OwnMesher {
 	private static VertexConsumer translucent(Map<ChunkSectionLayer, BufferBuilder> startedLayers, SectionBufferBuilderPack builders, VertexConsumer[] cache) {
 		VertexConsumer c = cache[0];
 		if (c == null) {
-			BufferBuilder builder = new BufferBuilder(builders.buffer(ChunkSectionLayer.TRANSLUCENT), PrimitiveTopology.QUADS, ChunkSectionLayer.TRANSLUCENT.vertexFormat());
+			BufferBuilder builder = new BufferBuilder(builders.buffer(ChunkSectionLayer.TRANSLUCENT), MetalConst.Topology.QUADS, ChunkSectionLayer.TRANSLUCENT.vertexFormat());
 			startedLayers.put(ChunkSectionLayer.TRANSLUCENT, builder);
 			cache[0] = c = builder;
 		}

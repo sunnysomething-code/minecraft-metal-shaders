@@ -95,7 +95,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 		this.primitive = MetalConst.primitive(info.primitiveTopology());
 		// MetalDrawTap (native shading's entity shadow casters): quads with a position at 0 and a uv at location 2, sampled from "Sampler0"
 		int stride = 0, uv = -1, sampler = -1;
-		if (info.primitiveTopology() == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS && !info.vertexBuffers().isEmpty()) {
+		if (info.primitiveTopology() == mcopt.metal.MetalConst.Topology.QUADS && !info.vertexBuffers().isEmpty()) {
 			stride = info.vertexBuffers().get(0).stride();
 			for (CreateInfo.AttribBinding a : info.attribBindings()) {
 				if (a.location() == 2 && a.bufferSlot() == info.vertexBuffers().get(0).bufferSlot()) uv = a.offset();
@@ -182,7 +182,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 		long vlib = 0, flib = 0, plib = 0;
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long err = stack.nmalloc(1, 4096);
-			Translated v = translate(vertex.module(), info.uniforms().size(), info.primitiveTopology() == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.POINTS);
+			Translated v = translate(vertex.module(), info.uniforms().size(), info.primitiveTopology() == mcopt.metal.MetalConst.Topology.POINTS);
 			Translated f = translate(fragment.module(), info.uniforms().size(), false);
 			if (DUMP_DIR != null) dump(info.name(), v, f);
 			MetalShaderRegistry.Variant registered = useRegistry ? registered(info) : null;
@@ -394,7 +394,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 				d.put(new int[] {0, 1, 0, 0, 1, 0, 0});
 			}
 		}
-		d.put(hasDepth ? MetalConst.pixelFormat(com.mojang.renderpearl.api.GpuFormat.D32_FLOAT) : 0);
+		d.put(hasDepth ? MetalConst.pixelFormat(mcopt.metal.MetalFormat.D32_FLOAT) : 0);
 		d.put(MetalConst.topologyClass(info.primitiveTopology()));
 		return MemoryUtil.memAddress(d.flip());
 	}

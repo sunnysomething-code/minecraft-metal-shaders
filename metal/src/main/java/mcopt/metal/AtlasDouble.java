@@ -4,8 +4,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,9 +40,9 @@ public final class AtlasDouble {
 	private static final int VERIFY = Integer.getInteger("mcopt.metal.atlasDoubleVerify", 0);
 
 	private static final class State {
-		final GpuTexture[] tex = new GpuTexture[2];
-		final GpuTextureView[] view = new GpuTextureView[2];
-		final GpuTextureView[][] mips = new GpuTextureView[2][];
+		final MetalTexture[] tex = new MetalTexture[2];
+		final MetalTexture.View[] view = new MetalTexture.View[2];
+		final MetalTexture.View[][] mips = new MetalTexture.View[2][];
 		boolean[][] stale;
 		List<TextureAtlasSprite> sprites;
 		int cur, maxMip, width, height, swaps;
@@ -76,13 +74,13 @@ public final class AtlasDouble {
 		s.maxMip = a.mcopt$adMaxMip();
 		s.width = a.mcopt$adWidth();
 		s.height = a.mcopt$adHeight();
-		GpuTexture t0 = s.tex[0];
+		MetalTexture t0 = s.tex[0];
 		long ctx = ((FrontendCommandEncoder) device.createCommandEncoder()).backend() instanceof MetalEncoder me ? me.ctx : 0;
 		long before = ctx != 0 ? Native.deviceAllocated(ctx) : 0;
-		s.tex[1] = device.createTexture(() -> "mcopt atlas second copy " + atlas.location(), t0.usage() | GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_COPY_SRC,
+		s.tex[1] = device.createTexture(() -> "mcopt atlas second copy " + atlas.location(), t0.usage() | MetalTexture.USAGE_COPY_DST | MetalTexture.USAGE_COPY_SRC,
 			t0.getFormat(), s.width, s.height, 1, s.maxMip + 1);
 		s.view[1] = device.createTextureView(s.tex[1]);
-		s.mips[1] = new GpuTextureView[s.maxMip + 1];
+		s.mips[1] = new MetalTexture.View[s.maxMip + 1];
 		for (int m = 0; m <= s.maxMip; m++) s.mips[1][m] = device.createTextureView(s.tex[1], m, 1);
 		CommandEncoder encoder = device.createCommandEncoder();
 		for (int m = 0; m <= s.maxMip; m++) encoder.copyTextureToTexture(s.tex[0], s.tex[1], m, 0, 0, 0, 0, Math.max(1, s.width >> m), Math.max(1, s.height >> m));
@@ -105,7 +103,7 @@ public final class AtlasDouble {
 		((AtlasDoubleTextureAccess) atlas).mcopt$adSetTexture(s.tex[0]);
 		((AtlasDoubleTextureAccess) atlas).mcopt$adSetTextureView(s.view[0]);
 		((AtlasDoubleAtlasAccess) atlas).mcopt$adSetMipViews(s.mips[0]);
-		for (GpuTextureView v : s.mips[1]) v.close();
+		for (MetalTexture.View v : s.mips[1]) v.close();
 		s.view[1].close();
 		s.tex[1].close();
 	}
@@ -164,7 +162,7 @@ public final class AtlasDouble {
 	public static volatile java.util.function.Predicate<TextureAtlas> takenOver = atlas -> false;
 
 	/** The copy nothing in flight samples, or null if atlas isn't double-buffered. */
-	public static GpuTexture spare(TextureAtlas atlas) {
+	public static MetalTexture spare(TextureAtlas atlas) {
 		State s = STATES.get(atlas);
 		return s == null ? null : s.tex[1 - s.cur];
 	}

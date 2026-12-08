@@ -2,7 +2,7 @@ package mcopt.metal.own;
 
 import static mcopt.metal.bindings.MetalLibrary.bind;
 
-import com.mojang.renderpearl.api.textures.GpuSampler;
+import mcopt.metal.MetalSampler;
 import java.lang.invoke.MethodHandle;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -206,7 +206,7 @@ final class OwnCapture {
 	}
 
 	/** The samplers our draws bind (MetalSampler's mc_sampler_new arguments; frame mode records every sampler as it is made). */
-	static void sampler(GpuSampler s) {
+	static void sampler(MetalSampler s) {
 		if (active()) FrameCapture.samplerParams(MetalBridge.samplerHandle(s), MetalBridge.samplerParams(s));
 	}
 

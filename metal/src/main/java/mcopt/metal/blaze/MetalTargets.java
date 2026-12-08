@@ -8,6 +8,7 @@ import mcopt.metal.bindings.MetalCalls;
 
 /** 1.20.1 exposes integer framebuffer and sampler names to game code. Resolve those names only within this context. */
 public final class MetalTargets implements AutoCloseable {
+	private final MetalSubmission frames;
 	private final long context, encoder;
 	private final Map<Integer, Target> framebuffers = new HashMap<>();
 	private final Map<Integer, BlazeTexture> images = new HashMap<>();
@@ -28,11 +29,12 @@ public final class MetalTargets implements AutoCloseable {
 	private float cr, cg, cb, ca;
 	private double cd = 1;
 
-	public MetalTargets(long context, long encoder) {
-		this.context = context;
-		this.encoder = encoder;
+	public MetalTargets(MetalSubmission frames) {
+		this.frames = frames;
+		this.context = frames.context();
+		this.encoder = frames.encoder();
 		uploads = new TextureUploads(context, encoder);
-		defaultBuffer = new MetalAttachments(context, encoder, true);
+		defaultBuffer = new MetalAttachments(frames, true);
 	}
 
 	public void configureDefault(int width, int height) {
@@ -62,7 +64,7 @@ public final class MetalTargets implements AutoCloseable {
 			framebuffer = name();
 			color = name();
 			depth = useDepth ? name() : -1;
-			attachments = new MetalAttachments(context, encoder, useDepth);
+			attachments = new MetalAttachments(frames, useDepth);
 			attachments.resize(w, h);
 			framebuffers.put(framebuffer, this);
 			textures.put(color, attachments.color());
@@ -168,6 +170,12 @@ public final class MetalTargets implements AutoCloseable {
 	}
 
 	public long sampledTexture(int unit) { return texture(boundTextures[unit]); }
+	public MetalAttachments attachments(int framebuffer) {
+		if (framebuffer == 0) return defaultBuffer();
+		var target = framebuffers.get(framebuffer);
+		if (target == null) throw new IllegalArgumentException("Unknown Metal framebuffer " + framebuffer);
+		return target.attachments;
+	}
 	public MetalAttachments drawTarget() { return write != null ? write.attachments : defaultBuffer(); }
 	public MetalAttachments readTarget() { return read != null ? read.attachments : defaultBuffer(); }
 

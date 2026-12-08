@@ -1,13 +1,5 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.pipeline.BlendFactor;
-import com.mojang.renderpearl.api.pipeline.BlendOp;
-import com.mojang.renderpearl.api.pipeline.CompareOp;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
@@ -48,7 +40,7 @@ public final class MetalBridge {
 		Native.release(cmd);
 	}
 
-	public static long newTexture(long ctx, GpuFormat format, int width, int height, boolean sampled) {
+	public static long newTexture(long ctx, MetalFormat format, int width, int height, boolean sampled) {
 		return Native.textureNew(ctx, MetalConst.pixelFormat(format), width, height, 1, 1, 4 | (sampled ? 1 : 0), 0);
 	}
 
@@ -69,63 +61,63 @@ public final class MetalBridge {
 		Native.blitTextureToBuffer(enc, texture, 0, x, y, w, h, buffer, offset, w * bytesPerPixel);
 	}
 
-	public static int pixelFormat(GpuFormat format) {
+	public static int pixelFormat(MetalFormat format) {
 		return MetalConst.pixelFormat(format);
 	}
 
-	public static int vertexFormat(GpuFormat format) {
+	public static int vertexFormat(MetalFormat format) {
 		return MetalConst.vertexFormat(format);
 	}
 
-	public static int blendFactor(BlendFactor factor) {
+	public static int blendFactor(MetalConst.Factor factor) {
 		return MetalConst.blendFactor(factor);
 	}
 
-	public static int blendOp(BlendOp op) {
+	public static int blendOp(MetalConst.Blend op) {
 		return MetalConst.blendOp(op);
 	}
 
 	/** MTLCompareFunction for op. */
-	public static int compare(CompareOp op) {
+	public static int compare(MetalConst.Compare op) {
 		return MetalConst.compare(op);
 	}
 
 	/** The MTLPrimitiveType the backend draws topology with (5 = triangle fan, emulated). */
-	public static int primitive(PrimitiveTopology topology) {
+	public static int primitive(MetalConst.Topology topology) {
 		return MetalConst.primitive(topology);
 	}
 
-	public static int topologyClass(PrimitiveTopology topology) {
+	public static int topologyClass(MetalConst.Topology topology) {
 		return MetalConst.topologyClass(topology);
 	}
 
-	public static long textureHandle(GpuTexture texture) {
-		return ((MetalTexture) texture).handle;
+	public static long textureHandle(MetalTexture texture) {
+		return texture.handle();
 	}
 
 	/** The texture's MTLPixelFormat. */
-	public static int textureFormat(GpuTexture texture) {
+	public static int textureFormat(MetalTexture texture) {
 		return MetalConst.pixelFormat(texture.getFormat());
 	}
 
 	/** Whether the texture was created with ShaderWrite usage (a compute kernel may write it). */
-	public static boolean shaderWritable(GpuTexture texture) {
-		return texture instanceof MetalTexture t && t.shaderWrite;
+	public static boolean shaderWritable(MetalTexture texture) {
+		return texture != null && texture.shaderWrite;
 	}
 
-	public static long viewHandle(GpuTextureView view) {
-		return ((MetalTexture.View) view).handle;
+	public static long viewHandle(MetalTexture.View view) {
+		return view.handle;
 	}
 
-	public static long samplerHandle(GpuSampler sampler) {
-		return ((MetalSampler) sampler).handle();
+	public static long samplerHandle(MetalSampler sampler) {
+		return sampler.handle();
 	}
 
 	/**
 	 * mc_sampler_new's arguments for sampler, as MetalSampler.create computed them: {addressU, addressV, min, mag, mip, anisotropy,
 	 * maxLod} (the own renderer's frame capture, -Dmcopt.own.capture, records them for its replay).
 	 */
-	public static float[] samplerParams(GpuSampler sampler) {
+	public static float[] samplerParams(MetalSampler sampler) {
 		MetalSampler s = (MetalSampler) sampler;
 		double lod = s.getMaxLod().orElse(1000.0);
 		return new float[] {MetalConst.addressMode(s.getAddressModeU()), MetalConst.addressMode(s.getAddressModeV()), MetalConst.filter(s.getMinFilter()),
@@ -204,12 +196,12 @@ public final class MetalBridge {
 	}
 
 	/** Forgets a pending clear of texture: about to be overwritten whole. */
-	public static void dropPendingClear(Object encoder, GpuTexture texture) {
+	public static void dropPendingClear(Object encoder, MetalTexture texture) {
 		((MetalEncoder) encoder).dropPendingClear((MetalTexture) texture);
 	}
 
 	/** Native shading only: move the deferred main-depth clear to its tile-local replacement. */
-	public static float takePendingDepthClear(Object encoder, GpuTexture texture) {
+	public static float takePendingDepthClear(Object encoder, MetalTexture texture) {
 		MetalTexture t = (MetalTexture) texture;
 		float value = (float) t.pendingDepthClear;
 		((MetalEncoder) encoder).dropPendingClear(t);
@@ -220,7 +212,7 @@ public final class MetalBridge {
 	 * Native shading's HDR redirect: takes texture's pending (deferred) color clear, which the redirected pass applies to
 	 * its own target instead. rgba, or null when none is pending; a pending depth clear stays.
 	 */
-	public static float @Nullable [] takePendingColorClear(Object encoder, GpuTexture texture) {
+	public static float @Nullable [] takePendingColorClear(Object encoder, MetalTexture texture) {
 		return ((MetalEncoder) encoder).takePendingColorClear((MetalTexture) texture);
 	}
 
@@ -234,12 +226,12 @@ public final class MetalBridge {
 	 * (0, 0, width, height) of their attachments (viewport, scissor and the pass's own size, e.g. for terrain occlusion) instead
 	 * of the whole texture. width 0 (or null textures) turns it off. Render thread only; inert unless native shading is on.
 	 */
-	public static void setSubRect(Object encoder, @Nullable GpuTexture color, @Nullable GpuTexture depth, int width, int height) {
+	public static void setSubRect(Object encoder, @Nullable MetalTexture color, @Nullable MetalTexture depth, int width, int height) {
 		((MetalEncoder) encoder).setSubRect(color, depth, width, height);
 	}
 
 	/** A pending (deferred) clear of texture written to memory now, for reading it outside a render pass. */
-	public static void flushClear(Object encoder, GpuTexture texture) {
+	public static void flushClear(Object encoder, MetalTexture texture) {
 		((MetalEncoder) encoder).flushClear(texture);
 	}
 

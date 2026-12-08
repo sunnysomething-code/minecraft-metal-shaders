@@ -41,7 +41,7 @@ public final class MetalBackend {
 		if (surface != null) throw new IllegalStateException("A Metal window is already open");
 		surface = new MetalSurface(context(), glfwWindow);
 		try {
-			targets = new MetalTargets(context, surface.encoder());
+			targets = new MetalTargets(surface.submission());
 			programs = new BlazePrograms(surface.submission());
 			vertices = new BlazeVertices(surface.submission());
 		} catch (RuntimeException | Error failure) {

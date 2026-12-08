@@ -7,8 +7,7 @@ import mcopt.metal.MetalBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import mcopt.metal.MetalTexture;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,8 +60,8 @@ public final class AnimCopy {
 		List<TextureAtlasSprite> sprites;
 		int maxMip, width, height;
 		int[] sx, sy, pw, ph;
-		GpuTexture scratch;
-		GpuTextureView[] views;
+		MetalTexture scratch;
+		MetalTexture.View[] views;
 		MetalBuffer ubos;
 		int stride;
 	}
@@ -127,7 +126,7 @@ public final class AnimCopy {
 		int n = states.size();
 		boolean[] drawn = new boolean[n];
 		for (int i = 0; i < n; i++) drawn[i] = states.get(i).needsToDraw();
-		GpuTexture target = atlas.getTexture();
+		MetalTexture target = atlas.getTexture();
 		for (int mip = 0; mip <= l.maxMip; mip++) {
 			try (RenderPass pass = encoder.createRenderPass(() -> "mcopt animation copy", l.views[mip], Optional.of(new Vector4f(0, 0, 0, 0)))) {
 				RenderSystem.bindDefaultUniforms(pass);
@@ -203,7 +202,7 @@ public final class AnimCopy {
 	private static void compare(TextureAtlas atlas, Layout l, boolean[] drawn) {
 		GpuDevice device = RenderSystem.getDevice();
 		CommandEncoder encoder = device.createCommandEncoder();
-		GpuTexture atlasTex = atlas.getTexture();
+		MetalTexture atlasTex = atlas.getTexture();
 		int bpp = atlasTex.getFormat().blockSize();
 		for (int mip = 0; mip <= l.maxMip; mip++) {
 			int m = mip, aw = l.width >> mip, ah = l.height >> mip, sw = l.scratch.getWidth(mip), sh = l.scratch.getHeight(mip);
@@ -301,10 +300,10 @@ public final class AnimCopy {
 			return null;
 		}
 		GpuDevice device = RenderSystem.getDevice();
-		GpuTexture t = atlas.getTexture();
+		MetalTexture t = atlas.getTexture();
 		l.scratch = device.createTexture(() -> "mcopt animation scratch " + atlas.location(),
-			GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_SRC | GpuTexture.USAGE_TEXTURE_BINDING, t.getFormat(), sw, sh, 1, l.maxMip + 1);
-		l.views = new GpuTextureView[l.maxMip + 1];
+			MetalTexture.USAGE_RENDER_ATTACHMENT | MetalTexture.USAGE_COPY_SRC | MetalTexture.USAGE_TEXTURE_BINDING, t.getFormat(), sw, sh, 1, l.maxMip + 1);
+		l.views = new MetalTexture.View[l.maxMip + 1];
 		for (int mip = 0; mip <= l.maxMip; mip++) l.views[mip] = device.createTextureView(l.scratch, mip, 1);
 		l.stride = Mth.roundToward(SpriteContents.UBO_SIZE, device.getDeviceInfo().limits().minUniformOffsetAlignment());
 		ByteBuffer data = MemoryUtil.memAlloc(l.stride * n * (l.maxMip + 1));
@@ -343,7 +342,7 @@ public final class AnimCopy {
 	}
 
 	private static void close(Layout l) {
-		for (GpuTextureView v : l.views) v.close();
+		for (MetalTexture.View v : l.views) v.close();
 		l.scratch.close();
 		l.ubos.close();
 	}
@@ -356,7 +355,7 @@ public final class AnimCopy {
 		OwnAnimAtlasAccess a = (OwnAnimAtlasAccess) atlas;
 		GpuDevice device = RenderSystem.getDevice();
 		CommandEncoder encoder = device.createCommandEncoder();
-		GpuTexture t = atlas.getTexture();
+		MetalTexture t = atlas.getTexture();
 		int bpp = t.getFormat().blockSize();
 		for (int mip = 0; mip <= a.mcopt$maxMipLevel(); mip++) {
 			int m = mip, w = a.mcopt$width() >> mip, h = a.mcopt$height() >> mip;

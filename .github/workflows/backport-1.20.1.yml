@@ -51,7 +51,7 @@ jobs:
           }
           native=$(enabled metal/src/main/native tools/backport/bindings.py tools/backport/native-build.sh tools/backport/verify-artifacts.py)
           shaders=$(enabled ':(glob)metal/src/main/resources/**/*.metal' metal/src/main/java/mcopt/metal/shade/ShaderSources.java metal/src/main/java/mcopt/metal/shade/dh/DhShaderSources.java tools/backport/checks/ShaderChecks.java tools/backport/compile-shaders.sh tools/backport/shader-sources.sh)
-          gpu=$(enabled metal/src/main/java/mcopt/metal/blaze metal/src/main/java/mcopt/metal/compat/dh ':(glob)metal/src/main/java/mcopt/metal/MetalBuffer*.java' metal/src/main/java/mcopt/metal/MetalResourceOwner.java metal/src/main/java/mcopt/metal/MetalSurface.java metal/src/main/java/mcopt/metal/MetalBackend.java ':(glob)tools/backport/checks/*Gpu*.java' metal/build.gradle)
+          gpu=$(enabled metal/src/main/java/mcopt/metal/blaze metal/src/main/java/mcopt/metal/compat/dh ':(glob)metal/src/main/java/mcopt/metal/MetalBuffer*.java' metal/src/main/java/mcopt/metal/{MetalResourceOwner,MetalTexture,MetalFormat,MetalSampler,MetalConst}.java metal/src/main/java/mcopt/metal/MetalSurface.java metal/src/main/java/mcopt/metal/MetalBackend.java ':(glob)tools/backport/checks/*Gpu*.java' metal/build.gradle)
           echo "native=$native" >> "$GITHUB_OUTPUT"
           echo "shaders=$shaders" >> "$GITHUB_OUTPUT"
           echo "gpu=$gpu" >> "$GITHUB_OUTPUT"

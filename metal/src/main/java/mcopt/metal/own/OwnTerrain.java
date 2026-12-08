@@ -5,9 +5,9 @@ import mcopt.metal.Clamp;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mcopt.metal.MetalBuffer;
 import mcopt.metal.MetalBufferSlice;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import mcopt.metal.MetalConst;
+import mcopt.metal.MetalSampler;
+import mcopt.metal.MetalTexture;
 import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import java.io.IOException;
 import java.io.InputStream;
@@ -2073,7 +2073,7 @@ public final class OwnTerrain {
 	 * Vanilla's opaque terrain group (solid, cutout) for this frame, into the level's open render pass. False when nothing
 	 * could be drawn (no render encoder open): the caller then lets vanilla draw.
 	 */
-	public boolean drawOpaque(CameraRenderState camera, int renderDistance, long fadeMs, GpuSampler sampler, GpuTextureView atlas,
+	public boolean drawOpaque(CameraRenderState camera, int renderDistance, long fadeMs, MetalSampler sampler, MetalTexture.View atlas,
 		List<SectionRenderDispatcher.RenderSection> visible) {
 		if (!MetalBridge.inRenderPass(this.encoder)) return false;
 		if (NO_FADE) fadeMs = 0;
@@ -2212,8 +2212,8 @@ public final class OwnTerrain {
 			MemoryUtil.memPutLong(u + 40, terrain.offset());
 			MemoryUtil.memPutLong(u + 48, MetalBridge.useBuffer(this.encoder, fog.buffer()));
 			MemoryUtil.memPutLong(u + 56, fog.offset());
-			GpuTextureView light = Minecraft.getInstance().gameRenderer.lightmap();
-			GpuSampler lightSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+			MetalTexture.View light = Minecraft.getInstance().gameRenderer.lightmap();
+			MetalSampler lightSampler = RenderSystem.getSamplerCache().getClampToEdge(MetalConst.Filter.LINEAR);
 			long d = stack.ncalloc(16, 1, DRAW_FRAME_BYTES);
 			MemoryUtil.memPutInt(d + 4, fc != null ? nowMs : (int) (Util.getMillis() - this.baseMs));
 			MemoryUtil.memPutInt(d + 8, (int) fadeMs);
@@ -2733,7 +2733,7 @@ public final class OwnTerrain {
 		}
 	}
 
-	public boolean drawTranslucent(CameraRenderState camera, long fadeMs, GpuSampler sampler, GpuTextureView atlas, List<SectionRenderDispatcher.RenderSection> visible) {
+	public boolean drawTranslucent(CameraRenderState camera, long fadeMs, MetalSampler sampler, MetalTexture.View atlas, List<SectionRenderDispatcher.RenderSection> visible) {
 		if (!TRANSLUCENT || !MetalBridge.inRenderPass(this.encoder)) return false;
 		// (probe modes "notrans" / "skipall": our translucent terrain not drawn, the frame's translucent cost measured apart)
 		if (PROBE_MS > 0 && (PROBE_MODES[this.probeMode].equals("notrans") || PROBE_MODES[this.probeMode].equals("skipall"))) return true;
@@ -2953,8 +2953,8 @@ public final class OwnTerrain {
 			MemoryUtil.memPutLong(u + 40, terrain.offset());
 			MemoryUtil.memPutLong(u + 48, MetalBridge.useBuffer(this.encoder, fog.buffer()));
 			MemoryUtil.memPutLong(u + 56, fog.offset());
-			GpuTextureView light = Minecraft.getInstance().gameRenderer.lightmap();
-			GpuSampler lightSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+			MetalTexture.View light = Minecraft.getInstance().gameRenderer.lightmap();
+			MetalSampler lightSampler = RenderSystem.getSamplerCache().getClampToEdge(MetalConst.Filter.LINEAR);
 			long d = stack.ncalloc(16, 1, DRAW_FRAME_BYTES);
 			MemoryUtil.memPutInt(d + 4, (int) (Util.getMillis() - this.baseMs));
 			MemoryUtil.memPutInt(d + 8, (int) fadeMs);
@@ -2994,8 +2994,8 @@ public final class OwnTerrain {
 	}
 
 	/** The prefiltered frame (PREFILTER): the quads that can make a fragment, drawn from region 0's index lists. */
-	private void drawPrefiltered(long f, Matrix4f clip, long d, long arena, int k, long u, GpuTextureView atlas, GpuSampler sampler, GpuTextureView light,
-		GpuSampler lightSampler, boolean draw) {
+	private void drawPrefiltered(long f, Matrix4f clip, long d, long arena, int k, long u, MetalTexture.View atlas, MetalSampler sampler, MetalTexture.View light,
+		MetalSampler lightSampler, boolean draw) {
 		synchronized (this.quadAlloc) {
 			this.ensureQuadOwner(Math.max(1, quadIds(this.quadAlloc.capacity())));
 		}
@@ -3019,8 +3019,8 @@ public final class OwnTerrain {
 	}
 
 	/** The per-quad path's frame (QUADS): phase A, the split, phase B. */
-	private void drawQuads(long f, Matrix4f clip, CameraRenderState camera, long d, long arena, int k, long u, GpuTextureView atlas, GpuSampler sampler,
-		GpuTextureView light, GpuSampler lightSampler, boolean draw) {
+	private void drawQuads(long f, Matrix4f clip, CameraRenderState camera, long d, long arena, int k, long u, MetalTexture.View atlas, MetalSampler sampler,
+		MetalTexture.View light, MetalSampler lightSampler, boolean draw) {
 		this.ensureQuadOwner(1);
 		synchronized (this.quadAlloc) {
 			this.ensureQuadOwner(quadIds(this.quadAlloc.capacity()));
@@ -3078,7 +3078,7 @@ public final class OwnTerrain {
 		}
 	}
 
-	private void drawQuadList(int list, long d, long arena, int k, long u, GpuTextureView atlas, GpuSampler sampler, GpuTextureView light, GpuSampler lightSampler) {
+	private void drawQuadList(int list, long d, long arena, int k, long u, MetalTexture.View atlas, MetalSampler sampler, MetalTexture.View light, MetalSampler lightSampler) {
 		// (cutfirst: cutout before solid, solid with a strict depth test so cutout keeps winning its ties with it)
 		int greater = this.quadsCutFirst && (list & 1) == 0 ? OwnFrag.K_GREATER : 0;
 		// (OwnFrag.QMESH: the list by mesh shading; its count and start are read from qArgs by list number, its dispatch at qArgs 128 + list * 12)
@@ -3111,7 +3111,7 @@ public final class OwnTerrain {
 		}
 	}
 
-	private void drawList(int list, long d, long arena, int k, long u, GpuTextureView atlas, GpuSampler sampler, GpuTextureView light, GpuSampler lightSampler) {
+	private void drawList(int list, long d, long arena, int k, long u, MetalTexture.View atlas, MetalSampler sampler, MetalTexture.View light, MetalSampler lightSampler) {
 		MemoryUtil.memPutInt(d, (list & 3) * this.listCap);
 		int kind = ((list & 4) != 0 ? 2 : (list & 8) != 0 ? 4 + (list & 1) : list & 1) | (list >> 4 & 3) << 4;
 		if ((list & 256) != 0) kind = 6;          // the cutout depth pre-pass

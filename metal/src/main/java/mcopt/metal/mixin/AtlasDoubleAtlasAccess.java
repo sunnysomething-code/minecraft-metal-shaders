@@ -1,6 +1,6 @@
 package mcopt.metal.mixin;
 
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import mcopt.metal.MetalTexture;
 import java.util.List;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -18,10 +18,10 @@ public interface AtlasDoubleAtlasAccess {
 	List<SpriteContents.AnimationState> mcopt$adStates();
 
 	@Accessor("mipViews")
-	GpuTextureView[] mcopt$adMipViews();
+	MetalTexture.View[] mcopt$adMipViews();
 
 	@Accessor("mipViews")
-	void mcopt$adSetMipViews(GpuTextureView[] views);
+	void mcopt$adSetMipViews(MetalTexture.View[] views);
 
 	@Accessor("maxMipLevel")
 	int mcopt$adMaxMip();

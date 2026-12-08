@@ -1,10 +1,9 @@
 package mcopt.metal.mixin;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.GpuFormat;
+import mcopt.metal.MetalFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import mcopt.metal.MetalTexture;
 import net.minecraft.client.renderer.Lightmap;
 import org.joml.Vector4fc;
 import org.spongepowered.asm.mixin.Final;
@@ -32,25 +31,25 @@ public class LightmapDoubleMixin {
 
 	@Shadow
 	@Final
-	private GpuTextureView textureView;
+	private MetalTexture.View textureView;
 
 	@Shadow
 	@Final
 	private static Vector4fc CLEAR_COLOR;
 
 	@Unique
-	private GpuTexture mcopt$texture2;
+	private MetalTexture mcopt$texture2;
 	@Unique
-	private GpuTextureView mcopt$view2;
+	private MetalTexture.View mcopt$view2;
 	@Unique
 	private boolean mcopt$secondCurrent, mcopt$drew;
 
 	@Redirect(method = "render", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/Lightmap;textureView:Lcom/mojang/renderpearl/api/textures/GpuTextureView;"))
-	private GpuTextureView mcopt$target(Lightmap self) {
+	private MetalTexture.View mcopt$target(Lightmap self) {
 		if (!MCOPT_ON) return this.textureView;
 		if (this.mcopt$view2 == null) {
 			GpuDevice device = RenderSystem.getDevice();
-			this.mcopt$texture2 = device.createTexture("Lightmap 2", 13, GpuFormat.RGBA8_UNORM, 16, 16, 1, 1);
+			this.mcopt$texture2 = device.createTexture("Lightmap 2", 13, MetalFormat.RGBA8_UNORM, 16, 16, 1, 1);
 			this.mcopt$view2 = device.createTextureView(this.mcopt$texture2);
 			device.createCommandEncoder().clearColorTexture(this.mcopt$texture2, CLEAR_COLOR);
 		}
@@ -65,7 +64,7 @@ public class LightmapDoubleMixin {
 	}
 
 	@Inject(method = "getTextureView", at = @At("HEAD"), cancellable = true)
-	private void mcopt$current(CallbackInfoReturnable<GpuTextureView> cir) {
+	private void mcopt$current(CallbackInfoReturnable<MetalTexture.View> cir) {
 		if (MCOPT_ON && this.mcopt$secondCurrent) cir.setReturnValue(this.mcopt$view2);
 	}
 

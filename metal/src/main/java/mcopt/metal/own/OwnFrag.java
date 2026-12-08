@@ -1,8 +1,8 @@
 package mcopt.metal.own;
 
 import mcopt.metal.MetalBufferSlice;
-import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import mcopt.metal.MetalSampler;
+import mcopt.metal.MetalTexture;
 import mcopt.metal.MetalBridge;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
@@ -931,7 +931,7 @@ final class OwnFrag {
 	 * The layers' draws in c's order into the open render pass. d: the DrawFrame (listBase written here per draw). True if the pass was
 	 * split (the caller then restores the pass's state, MetalBridge.restorePass).
 	 */
-	boolean draw(Config c, long d, long arena, long table, long recs, long u, GpuTextureView atlas, GpuSampler sampler, GpuTextureView light, GpuSampler lightSampler) {
+	boolean draw(Config c, long d, long arena, long table, long recs, long u, MetalTexture.View atlas, MetalSampler sampler, MetalTexture.View light, MetalSampler lightSampler) {
 		boolean split = false;
 		this.hAtlas = MetalBridge.viewHandle(atlas);
 		this.hSampler = MetalBridge.samplerHandle(sampler);
@@ -1097,19 +1097,19 @@ final class OwnFrag {
 	 * bucket's last unit is short, so its quads still come after the bucket's full units (vanilla's order, which decides depth ties);
 	 * reversed (K_REVERSE) smallest first.
 	 */
-	private void layer(Config c, int layer, int kind, long d, long arena, long table, long recs, long u, GpuTextureView atlas, GpuSampler sampler,
-		GpuTextureView light, GpuSampler lightSampler) {
+	private void layer(Config c, int layer, int kind, long d, long arena, long table, long recs, long u, MetalTexture.View atlas, MetalSampler sampler,
+		MetalTexture.View light, MetalSampler lightSampler) {
 		this.layer(c, layer, kind, d, arena, table, recs, u, atlas, sampler, light, lightSampler, this.lists, this.args);
 	}
 
-	private void layer(Config c, int layer, int kind, long d, long arena, long table, long recs, long u, GpuTextureView atlas, GpuSampler sampler,
-		GpuTextureView light, GpuSampler lightSampler, long lists, long args) {
+	private void layer(Config c, int layer, int kind, long d, long arena, long table, long recs, long u, MetalTexture.View atlas, MetalSampler sampler,
+		MetalTexture.View light, MetalSampler lightSampler, long lists, long args) {
 		this.layer(c, layer, kind, d, arena, table, recs, u, atlas, sampler, light, lightSampler, lists, args, 0);
 	}
 
 	/** bank: an offset added to every list id (splitNear: c.listCount() for phase A's farther sections). */
-	private void layer(Config c, int layer, int kind, long d, long arena, long table, long recs, long u, GpuTextureView atlas, GpuSampler sampler,
-		GpuTextureView light, GpuSampler lightSampler, long lists, long args, int bank) {
+	private void layer(Config c, int layer, int kind, long d, long arena, long table, long recs, long u, MetalTexture.View atlas, MetalSampler sampler,
+		MetalTexture.View light, MetalSampler lightSampler, long lists, long args, int bank) {
 		boolean bins = layer == 1 && c.sort;
 		int classes = c.classes(), used = bins ? BINS : c.sizeClasses();
 		for (int i = 0; i < used; i++) {
@@ -1211,8 +1211,8 @@ final class OwnFrag {
 	}
 
 	/** The oracle's redraw of one list set (both layers) as drawn this frame: depth EQUAL, no writes, marks only. */
-	private void oracleLists(Config c, int base, long d, long arena, long table, long recs, long u, GpuTextureView atlas, GpuSampler sampler,
-		GpuTextureView light, GpuSampler lightSampler, long lists, long args) {
+	private void oracleLists(Config c, int base, long d, long arena, long table, long recs, long u, MetalTexture.View atlas, MetalSampler sampler,
+		MetalTexture.View light, MetalSampler lightSampler, long lists, long args) {
 		int k = (base & ~(K_MESH | K_MESH4)) | K_ORACLE | K_EQUAL;
 		this.layer(c, 0, k, d, arena, table, recs, u, atlas, sampler, light, lightSampler, lists, args);
 		this.layer(c, 1, k | 1, d, arena, table, recs, u, atlas, sampler, light, lightSampler, lists, args);

@@ -1,7 +1,7 @@
 package mcopt.metal.own;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.GpuTexture;
+import mcopt.metal.MetalTexture;
 import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import java.util.Arrays;
 import mcopt.metal.MetalBridge;
@@ -59,7 +59,7 @@ public final class OwnLatency {
 		// the frame from 3 frames ago: its pixel is in memory now
 		int old = (int) ((frame - 3) % SLOTS);
 		if (frame > 3) check(MemoryUtil.memGetInt(address + old * 16L), slotTime[old], slotFrame[old]);
-		GpuTexture color = mc.gameRenderer.mainRenderTarget().getColorTexture();
+		MetalTexture color = mc.gameRenderer.mainRenderTarget().getColorTexture();
 		int slot = (int) (frame % SLOTS);
 		MetalBridge.readTextureRegion(MetalBridge.enc(encoder), MetalBridge.textureHandle(color), color.getWidth(0) / 2, color.getHeight(0) / 2, 1, 1, 4, buffer,
 			slot * 16L);

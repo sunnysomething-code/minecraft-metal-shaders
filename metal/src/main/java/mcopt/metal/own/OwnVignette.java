@@ -1,7 +1,6 @@
 package mcopt.metal.own;
 
-import com.mojang.renderpearl.api.pipeline.BlendFactor;
-import com.mojang.renderpearl.api.pipeline.BlendOp;
+import mcopt.metal.MetalConst;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import java.util.Map;
@@ -65,9 +64,9 @@ public final class OwnVignette {
 		var target = pipeline.getColorTargetStates().get(0);
 		if (target == null || target.blendFunction().isEmpty()) return false;
 		var blend = target.blendFunction().get();
-		if (blend.color().sourceFactor() != BlendFactor.ZERO || blend.color().destFactor() != BlendFactor.ONE_MINUS_SRC_COLOR
-			|| blend.color().op() != BlendOp.ADD || blend.alpha().sourceFactor() != BlendFactor.ZERO
-			|| blend.alpha().destFactor() != BlendFactor.ONE || blend.alpha().op() != BlendOp.ADD) return false;
+		if (blend.color().sourceFactor() != MetalConst.Factor.ZERO || blend.color().destFactor() != MetalConst.Factor.ONE_MINUS_SRC_COLOR
+			|| blend.color().op() != MetalConst.Blend.ADD || blend.alpha().sourceFactor() != MetalConst.Factor.ZERO
+			|| blend.alpha().destFactor() != MetalConst.Factor.ONE || blend.alpha().op() != MetalConst.Blend.ADD) return false;
 		// Every vertex RGB is zero. The verified shader multiplies bounded texture * vertex colour * finite vanilla modulation.
 		// RGB source=0 exactly, destination factor=1 exactly; alpha factor=1. No depth/stencil writes. Discard also changes nothing.
 		if (AUDIT) { skips++; lastSkipped = true; }

@@ -3,8 +3,8 @@ package mcopt.metal.mixin.own;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import mcopt.metal.MetalBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import mcopt.metal.MetalSampler;
+import mcopt.metal.MetalTexture;
 import mcopt.metal.own.OwnSeam;
 import mcopt.metal.own.OwnTerrain;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -45,7 +45,7 @@ abstract class OwnLevelRendererMixin {
 
 	@Redirect(method = "executeSolid", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;renderGroup(Lnet/minecraft/client/renderer/chunk/ChunkSectionLayerGroup;Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Z)V"))
-	private void mcopt$ownOpaque(ChunkSectionsToRender sections, ChunkSectionLayerGroup group, RenderPass renderPass, GpuSampler sampler, GpuTextureView atlas,
+	private void mcopt$ownOpaque(ChunkSectionsToRender sections, ChunkSectionLayerGroup group, RenderPass renderPass, MetalSampler sampler, MetalTexture.View atlas,
 		boolean wireframe) {
 		OwnTerrain own = OwnTerrain.get();
 		if (own != null && group == ChunkSectionLayerGroup.OPAQUE && !wireframe && this.viewArea != null
@@ -58,7 +58,7 @@ abstract class OwnLevelRendererMixin {
 
 	@Redirect(method = "executeClassicTransparency", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;renderGroup(Lnet/minecraft/client/renderer/chunk/ChunkSectionLayerGroup;Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Z)V"))
-	private void mcopt$ownTranslucent(ChunkSectionsToRender sections, ChunkSectionLayerGroup group, RenderPass renderPass, GpuSampler sampler, GpuTextureView atlas,
+	private void mcopt$ownTranslucent(ChunkSectionsToRender sections, ChunkSectionLayerGroup group, RenderPass renderPass, MetalSampler sampler, MetalTexture.View atlas,
 		boolean wireframe) {
 		OwnTerrain own = OwnTerrain.get();
 		if (own != null && OwnTerrain.TRANSLUCENT && group == ChunkSectionLayerGroup.TRANSLUCENT && !wireframe
