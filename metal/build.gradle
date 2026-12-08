@@ -25,6 +25,22 @@ dependencies {
 	compileOnly('maven.modrinth:distanthorizons:2Y2KXD2Z') { transitive = false }
 }
 
+// 1.20.1 supplies LWJGL core and its native loader. Ship only the two additional shader modules.
+configurations { shaderMacLibraries; shaderCheckLibraries }
+dependencies {
+	for (module in ['lwjgl-spvc', 'lwjgl-shaderc']) {
+		def coordinate = "org.lwjgl:${module}:3.3.1"
+		include(implementation(coordinate)) { transitive = false }
+		shaderMacLibraries("${coordinate}:natives-macos-arm64") { transitive = false }
+	}
+	def host = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+	def arch = System.getProperty('os.arch')
+	def classifier = host.contains('mac') ? 'macos' : host.contains('win') ? 'windows' : 'linux'
+	if (arch in ['aarch64', 'arm64']) classifier += '-arm64'
+	for (module in ['lwjgl', 'lwjgl-spvc', 'lwjgl-shaderc'])
+		shaderCheckLibraries("org.lwjgl:${module}:3.3.1:natives-${classifier}") { transitive = false }
+}
+
 def bindings = layout.buildDirectory.dir('generated/metal-bindings')
 def generateBindings = tasks.register('generateMetalBindings', Exec) {
 	inputs.file rootProject.file('tools/backport/bindings.py')
@@ -67,6 +83,7 @@ processResources {
 jar {
 	dependsOn 'compileNative'
 	from(layout.buildDirectory.dir('natives'))
+	from({ configurations.shaderMacLibraries.collect { zipTree(it) } }) { include 'macos/arm64/**' }
 	manifest { attributes 'Main-Class': 'mcopt.metal.InstallHelp', 'Implementation-Version': version }
 	// Apache-2.0 asks for LICENSE and NOTICE in every copy; LICENSES/ holds the other licences NOTICE refers to.
 	from(rootProject.file('LICENSE'))
@@ -135,3 +152,12 @@ tasks.register('verifyBackportShaders', JavaExec) {
 	if (providers.gradleProperty('backportShaderReference').present) args providers.gradleProperty('backportShaderReference').get()
 	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
 }
+
+tasks.register('verifyBlazePrograms', JavaExec) {
+	group = 'verification'
+	dependsOn compileChecks
+	classpath = files(compileChecks.flatMap { it.destinationDirectory }, core.flatMap { it.destinationDirectory }) + sourceSets.main.compileClasspath + configurations.shaderCheckLibraries
+	mainClass = 'BlazeShaderChecks'
+	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
+}
+tasks.named('verifyBackportGpu') { classpath += configurations.shaderCheckLibraries }

@@ -72,3 +72,11 @@ The 1.20.1 labPBR hook reads actual SpriteLoader preparations and native ABGR pi
 The native renderer, terrain, animation and shadow callers now use the project's own MTLBuffer allocation, slices and mapped views. The resource owner can retire allocations on either the original encoder or the GLFW frame submission queue. Sub-slices check boundaries with 64-bit arithmetic, shared uploads preserve the caller's byte position, and an outstanding mapping holds its storage across buffer closure. The Java 17 headless core suite passed, including 47 mapped mixin selectors. A new standalone Apple test exercises a heap-to-Metal upload, nested mapping and closure around a real GPU blit. The workflow selects native, shader-reference and GPU checks based on changed components, with the full mapped compile and release build still enabled.
 
 The full production compile still fails on the higher-level rendering interfaces and newer Minecraft APIs. Program translation, vertex dispatch, game frame ordering and DH definition registration remain open. No remapped Metal Shaders JAR was produced.
+
+## Blaze3D program compilation
+
+The target now uses the project's original SPIRV-Cross MSL translation path with the 1.20.1 LWJGL ABI. Shaderc accepts the game's preprocessed GLSL with OpenGL uniform and interface semantics. The linker reflects typed uniforms, reconciles sampler and buffer slots across both stages, resolves attributes and matches varyings by name. The vertex output applies reversed Metal clip depth and the original target Y orientation. The compiler reads game and resource-pack stage bodies directly.
+
+On Java 17, `:metal:verifyBlazePrograms` read the mapped game's own assets, expanded the actual Mojang includes and translated all 156 distinct stages used by all 61 core and 28 post-effect program definitions. This checks GLSL compilation, SPIR-V reflection and MSL generation. Runtime program binding and draw calls are the next integration step. The legacy pipeline still has unresolved creation and render-pass types.
+
+[Run 47991341343](https://github.com/sunnysomething-code/minecraft-metal-shaders/actions/runs/47991341343) passed the changed shared-buffer/retirement GPU suite on an Apple paravirtual device. Unchanged Apple reference compilation was skipped. Both full game compilation and packaging remain red.

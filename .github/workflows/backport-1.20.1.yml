@@ -30,7 +30,7 @@ jobs:
       - name: Check shader, preset and translation fidelity
         run: git diff --exit-code 471a0eb0a39d0a0667df297e8c32388ac4ae83bd HEAD -- ':(glob)metal/src/main/resources/**/*.metal' metal/src/main/resources/mcopt/profiles metal/src/main/resources/mcopt/shade/lang
       - name: Verify Java 17 ABI, mapped adapters and optional HUD
-        run: ./gradlew :metal:compileBindingHeaders :metal:verifyBackportCore :fpshud:build "-PbackportJava17=$BACKPORT_JAVA17"
+        run: ./gradlew :metal:compileBindingHeaders :metal:verifyBackportCore :metal:verifyBlazePrograms :fpshud:build "-PbackportJava17=$BACKPORT_JAVA17"
       - name: Compile the complete mod against mapped Minecraft
         run: ./gradlew :metal:compileJava
 

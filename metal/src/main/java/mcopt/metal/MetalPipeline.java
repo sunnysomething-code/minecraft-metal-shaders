@@ -4,9 +4,8 @@ import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PolygonMode;
-import com.mojang.renderpearl.api.pipeline.ShaderType;
+import mcopt.metal.blaze.SpirvStage;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
-import com.mojang.renderpearl.backend.api.SpvModule;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -18,11 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
-import org.lwjgl.util.spvc.Spv;
-import org.lwjgl.util.spvc.SpvcMslResourceBinding;
 
 import static org.lwjgl.util.spvc.Spvc.*;
 
@@ -182,7 +178,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 	private static @Nullable MetalPipeline compile(MetalEncoder encoder, CreateInfo info, boolean useRegistry) {
 		long ctx = encoder.ctx;
 		long t0 = System.nanoTime(), t1 = t0, t2 = t0;
-		CreateInfo.Shader vertex = shader(info, ShaderType.VERTEX), fragment = shader(info, ShaderType.FRAGMENT);
+		CreateInfo.Shader vertex = shader(info, SpirvStage.Type.VERTEX), fragment = shader(info, SpirvStage.Type.FRAGMENT);
 		long vlib = 0, flib = 0, plib = 0;
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long err = stack.nmalloc(1, 4096);
@@ -358,7 +354,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 		}
 	}
 
-	private static CreateInfo.Shader shader(CreateInfo info, ShaderType type) {
+	private static CreateInfo.Shader shader(CreateInfo info, SpirvStage.Type type) {
 		return info.shaders().stream().filter(s -> s.module().type() == type).findFirst()
 			.orElseThrow(() -> new IllegalStateException(info.name() + " has no " + type + " shader"));
 	}
@@ -432,7 +428,7 @@ final class MetalPipeline implements BackendRenderPipeline {
 	}
 	static int mslHits, mslMisses;
 
-	private static Translated translate(SpvModule module, int uniformCount, boolean pointSize) {
+	private static Translated translate(SpirvStage module, int uniformCount, boolean pointSize) {
 		if (!MSL_CACHE) return translateNow(module, uniformCount, pointSize);
 		String key;
 		try {
@@ -472,53 +468,12 @@ final class MetalPipeline implements BackendRenderPipeline {
 		return t;
 	}
 
-	private static Translated translateNow(SpvModule module, int uniformCount, boolean pointSize) {
-		boolean vertex = module.type() == ShaderType.VERTEX;
-		int model = vertex ? Spv.SpvExecutionModelVertex : Spv.SpvExecutionModelFragment;
-		IntBuffer spirv = module.spv().asIntBuffer();
-		try (MemoryStack stack = MemoryStack.stackPush()) {
-			PointerBuffer out = stack.callocPointer(1);
-			check(0, spvc_context_create(out), "context");
-			long context = out.get(0);
-			try {
-				check(context, spvc_context_parse_spirv(context, spirv, spirv.remaining(), out), "parse");
-				long ir = out.get(0);
-				check(context, spvc_context_create_compiler(context, SPVC_BACKEND_MSL, ir, SPVC_CAPTURE_MODE_TAKE_OWNERSHIP, out), "compiler");
-				long compiler = out.get(0);
-				check(context, spvc_compiler_create_compiler_options(compiler, out), "options");
-				long options = out.get(0);
-				spvc_compiler_options_set_uint(options, SPVC_COMPILER_OPTION_MSL_VERSION, 30000);
-				spvc_compiler_options_set_uint(options, SPVC_COMPILER_OPTION_MSL_PLATFORM, SPVC_MSL_PLATFORM_MACOS);
-				spvc_compiler_options_set_bool(options, SPVC_COMPILER_OPTION_MSL_TEXTURE_BUFFER_NATIVE, true);
-				if (vertex) {
-					spvc_compiler_options_set_bool(options, SPVC_COMPILER_OPTION_FLIP_VERTEX_Y, true);
-					// OpenGL ignores gl_PointSize for lines/triangles. Metal rejects that output on
-					// non-point pipelines (e.g. MaLiLib outlines); preserve it only for actual points.
-					spvc_compiler_options_set_bool(options, SPVC_COMPILER_OPTION_MSL_ENABLE_POINT_SIZE_BUILTIN, pointSize);
-				}
-				check(context, spvc_compiler_install_compiler_options(compiler, options), "install options");
-				for (int i = 0; i < uniformCount; i++) bind(stack, compiler, model, 0, i, i);
-				bind(stack, compiler, model, SPVC_MSL_PUSH_CONSTANT_DESC_SET, SPVC_MSL_PUSH_CONSTANT_BINDING, MetalConst.PUSH_CONSTANTS_INDEX);
-				check(context, spvc_compiler_compile(compiler, out), "compile");
-				String msl = MemoryUtil.memUTF8(out.get(0));
-				return new Translated(msl, spvc_compiler_get_cleansed_entry_point_name(compiler, "main", model));
-			} finally {
-				spvc_context_destroy(context);
-			}
-		}
-	}
-
-	private static void bind(MemoryStack stack, long compiler, int model, int set, int binding, int slot) {
-		SpvcMslResourceBinding b = SpvcMslResourceBinding.calloc(stack);
-		spvc_msl_resource_binding_init(b);
-		b.stage(model).desc_set(set).binding(binding).msl_buffer(slot).msl_texture(slot).msl_sampler(slot);
-		spvc_compiler_msl_add_resource_binding(compiler, b);
-	}
-
-	private static void check(long context, int result, String step) {
-		if (result != 0) {
-			throw new IllegalStateException("SPIRV-Cross " + step + " failed: " + (context != 0 ? spvc_context_get_last_error_string(context) : result));
-		}
+	private static Translated translateNow(SpirvStage module, int uniformCount, boolean pointSize) {
+		var source = module.translate(pointSize, false, (compiler, stack) -> {
+			for (int slot = 0; slot < uniformCount; slot++) module.bind(compiler, stack, 0, slot, slot);
+			module.bind(compiler, stack, SPVC_MSL_PUSH_CONSTANT_DESC_SET, SPVC_MSL_PUSH_CONSTANT_BINDING, MetalConst.PUSH_CONSTANTS_INDEX);
+		});
+		return new Translated(source.msl(), source.entry());
 	}
 
 	/**
