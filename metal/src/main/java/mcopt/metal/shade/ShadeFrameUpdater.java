@@ -16,21 +16,20 @@
 package mcopt.metal.shade;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import mcopt.metal.MetalBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.fog.FogData;
-import net.minecraft.client.renderer.state.GameRenderState;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.state.level.LevelRenderState;
-import net.minecraft.client.renderer.state.level.SkyRenderState;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.DimensionSpecialEffects.SkyType;
+import net.minecraft.world.effect.MobEffects;
+import mcopt.metal.MetalBackend;
+import mcopt.metal.blaze.ClipDepth;
 import net.minecraft.world.level.LightLayer;
-import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.material.FogType;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
-import org.joml.Vector3fc;
 import org.joml.Vector4f;
 
 /**
@@ -44,15 +43,12 @@ public final class ShadeFrameUpdater {
 	static final ShadeLook LOOK = new ShadeLook();
 	private static int moonPhaseIndex;
 	private static long lastLog;
-	/** The projection the world is drawn with this frame (view bobbing, hurt tilt, nausea), from ShadeGameRendererMixin. */
-	private static final Matrix4f PROJECTION = new Matrix4f();
-	private static boolean projectionSet;
+	private static ClientLevel previousLevel;
 	private static final Matrix4f PREVIOUS_VIEW_PROJ = new Matrix4f();
 	private static double prevX, prevY, prevZ;
 	private static boolean hasPrevious;
 	private static long lastNanos;
 	private static int lastDimension = -1;
-	private static boolean warnedOit;
 	private static final double[] DIR = new double[3];
 	private static final float[] MOON_BRIGHTNESS = {1f, 0.75f, 0.5f, 0.25f, 0f, 0.25f, 0.5f, 0.75f};
 
@@ -67,26 +63,10 @@ public final class ShadeFrameUpdater {
 	/** Every chunk meshed again (F3+A), e.g. after the face shade setting changed. */
 	static void rebuildChunks() {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc != null && mc.level != null) mc.execute(() -> mc.levelExtractor.allChanged());
+		if (mc != null && mc.level != null) mc.execute(() -> mc.levelRenderer.allChanged());
 	}
 
-	/** 1 the game runs on mcopt's Metal backend, -1 another backend (OpenGL fallback), 0 not known yet. */
-	private static volatile int metal;
-
-	/**
-	 * Whether chunks mesh without vanilla's face shade (ShadeFaceShadeMixin): Shade.faceShadeOff() and the Metal backend
-	 * actually running (the device's backend name, read once it exists), so falling back to OpenGL keeps vanilla's look.
-	 */
-	public static boolean faceShadeOff() {
-		if (!Shade.faceShadeOff()) return false;
-		int m = metal;
-		if (m == 0) {
-			var device = RenderSystem.tryGetDevice();
-			if (device == null) return false;
-			metal = m = "Metal".equals(device.getDeviceInfo().backendName()) ? 1 : -1;
-		}
-		return m > 0;
-	}
+	public static boolean faceShadeOff() { return Shade.faceShadeOff() && MetalBackend.active(); }
 
 	/**
 	 * The fog (and clear) colour under water while shading is on in the overworld (ShadeFogMixin): the light scattered in
@@ -108,33 +88,25 @@ public final class ShadeFrameUpdater {
 		dest.set(c[0], c[1], c[2], dest.w);
 	}
 
-	/** Called with the matrix RenderSystem.setProjectionMatrix receives in GameRenderer.renderLevel. */
-	public static void projection(Matrix4fc projection) {
-		PROJECTION.set(projection);
-		projectionSet = true;
-	}
-
-	public static void update(CameraRenderState camera) {
-		Object encoder = MetalBridge.encoder(((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).backend());
-		if (encoder == null) return; // not on the Metal backend
-		long enc = MetalBridge.enc(encoder);
-		if (!ShadeBindings.ready() && !ShadeBindings.init(MetalBridge.ctx(encoder))) return;
-		ShadeCompile.frame(); // the startup compile summary, once
+	public static void update(Camera camera, Matrix4fc view, Matrix4fc projection, float partial) {
 		Minecraft mc = Minecraft.getInstance();
 		ClientLevel level = mc.level;
-		GameRenderState game = mc.gameRenderer.gameRenderState();
-		LevelRenderState state = game.levelRenderState;
-		SkyRenderState sky = state.skyRenderState;
+		if (level == null || !MetalBackend.active()) return;
+		var encoder = MetalBridge.currentEncoder();
+		long enc = MetalBridge.enc(encoder);
+		if (!ShadeBindings.ready() && !ShadeBindings.init(MetalBackend.context())) return;
+		ShadeCompile.frame();
+		if (level != previousLevel) {
+			hasPrevious = false;
+			lastDimension = -1;
+			previousLevel = level;
+		}
 		ShadeFrame f = FRAME;
-		float partial = state.worldPartialTicks;
-
-		// camera
-		f.view.set(camera.viewRotationMatrix);
-		f.proj.set(projectionSet ? PROJECTION : camera.projectionMatrix);
-		projectionSet = false;
+		f.view.set(view);
+		ClipDepth.reversedProjection(projection, f.proj);
 		f.proj.mul(f.view, f.viewProj);
 		f.viewProj.invert(f.invViewProj);
-		double x = camera.pos.x, y = camera.pos.y, z = camera.pos.z;
+		double x = camera.getPosition().x, y = camera.getPosition().y, z = camera.getPosition().z;
 		if (hasPrevious && Math.abs(x - prevX) + Math.abs(y - prevY) + Math.abs(z - prevZ) < 64) {
 			// last frame's clip space from this frame's camera-relative positions: shift by the camera's motion first
 			PREVIOUS_VIEW_PROJ.translate((float) (x - prevX), (float) (y - prevY), (float) (z - prevZ), f.prevViewProj);
@@ -151,7 +123,7 @@ public final class ShadeFrameUpdater {
 		f.cameraZ = z;
 		f.prevJitterX = f.jitterX;
 		f.prevJitterY = f.jitterY;
-		var target = mc.gameRenderer.mainRenderTarget();
+		var target = mc.getMainRenderTarget();
 		f.width = Math.max(1, target.width);
 		f.height = Math.max(1, target.height);
 		f.jitterX = f.jitterY = 0f;
@@ -170,27 +142,25 @@ public final class ShadeFrameUpdater {
 		}
 
 		// sky, dimension
-		f.dimension = sky.skybox == DimensionType.Skybox.OVERWORLD ? ShadeFrame.DIM_OVERWORLD
-			: sky.skybox == DimensionType.Skybox.END ? ShadeFrame.DIM_END : ShadeFrame.DIM_NETHER;
+		f.dimension = level.effects().skyType() == SkyType.NORMAL ? ShadeFrame.DIM_OVERWORLD
+			: level.effects().skyType() == SkyType.END ? ShadeFrame.DIM_END : ShadeFrame.DIM_NETHER;
 		if (f.dimension == ShadeFrame.DIM_OVERWORLD) {
 			// SkyRenderer: RotY(-90) * RotX(angle) * (0, 1, 0); (1.2.7) the angles through SunClock (no once-a-second step back)
-			double sunAngle = SunClock.angle(sky.sunAngle, 0);
+			double sunAngle = SunClock.angle(level.getSunAngle(partial), 0);
 			Shade.celestial(sunAngle, DIR);
 			f.sunDir.set((float) DIR[0], (float) DIR[1], (float) DIR[2]);
-			Shade.celestial(SunClock.angle(sky.moonAngle, 1), DIR);
+			Shade.celestial(SunClock.angle((level.getSunAngle(partial) + Math.PI), 1), DIR);
 			f.moonDir.set((float) DIR[0], (float) DIR[1], (float) DIR[2]);
 			// (1.1) user.moonPhases false: always a full moon (its light and its disc)
-			int phase = Live.b(ShadeLook.U + "moonPhases", true) ? sky.moonPhase.index() : 0;
+			int phase = Live.b(ShadeLook.U + "moonPhases", true) ? level.getMoonPhase() : 0;
 			f.moonPhase = MOON_BRIGHTNESS[Math.floorMod(phase, 8)];
 			moonPhaseIndex = phase;
-			f.starBrightness = sky.starBrightness;
+			f.starBrightness = level.getStarBrightness(partial);
 			f.dayTime = (float) (sunAngle / (2 * Math.PI) - Math.floor(sunAngle / (2 * Math.PI)));
-			Vector3fc skyColor = sky.skyColor;
-			if (skyColor != null) {
-				f.skyColor[0] = skyColor.x();
-				f.skyColor[1] = skyColor.y();
-				f.skyColor[2] = skyColor.z();
-			}
+			var skyColor = level.getSkyColor(camera.getPosition(), partial);
+			f.skyColor[0] = (float)skyColor.x;
+			f.skyColor[1] = (float)skyColor.y;
+			f.skyColor[2] = (float)skyColor.z;
 		} else {
 			f.sunDir.set(0f, 1f, 0f);
 			f.moonDir.set(0f, -1f, 0f);
@@ -199,48 +169,51 @@ public final class ShadeFrameUpdater {
 		if (ShadeBindings.fallback()) f.dimension = ShadeFrame.DIM_VANILLA;
 		f.rain = level != null ? level.getRainLevel(partial) : 0f;
 		f.thunder = level != null ? level.getThunderLevel(partial) : 0f;
-		f.gameTimeSeconds = ((state.gameTime % 72000L) + partial) / 20f;
+		f.gameTimeSeconds = ((level.getGameTime() % 72000L) + partial) / 20f;
 		f.partialTick = partial;
 
 		// fog
-		FogData fog = camera.fogData;
-		FogType fogType = camera.fogType;
+		float distance = mc.gameRenderer.getRenderDistance();
+		boolean thickFog = level.effects().isFoggyAt(net.minecraft.util.Mth.floor(x), net.minecraft.util.Mth.floor(y)) || mc.gui.getBossOverlay().shouldCreateWorldFog();
+		FogRenderer.setupFog(camera, FogRenderer.FogMode.FOG_TERRAIN, Math.max(32f, distance), thickFog, partial);
+		float fogStart = RenderSystem.getShaderFogStart(), fogEnd = RenderSystem.getShaderFogEnd();
+		FogRenderer.setupFog(camera, FogRenderer.FogMode.FOG_SKY, distance, thickFog, partial);
+		FogType fogType = camera.getFluidInCamera();
 		f.fogType = fogType == FogType.WATER ? ShadeFrame.FOG_WATER : fogType == FogType.LAVA ? ShadeFrame.FOG_LAVA
 			: fogType == FogType.POWDER_SNOW ? ShadeFrame.FOG_POWDER_SNOW : ShadeFrame.FOG_AIR;
 		f.underwater = fogType == FogType.WATER;
-		Vector4f fogColor = fog.color;
-		f.fogColor[0] = fogColor.x;
-		f.fogColor[1] = fogColor.y;
-		f.fogColor[2] = fogColor.z;
+		float[] fogColor = RenderSystem.getShaderFogColor();
+		f.fogColor[0] = fogColor[0];
+		f.fogColor[1] = fogColor[1];
+		f.fogColor[2] = fogColor[2];
 		// The game's fog colour wins under water, in lava and powder snow, outside the overworld, and with fog that closes in
 		// (blindness, darkness, the boss fog): there the atmosphere has nothing to say.
 		float vanilla = f.fogType != ShadeFrame.FOG_AIR || f.dimension != ShadeFrame.DIM_OVERWORLD ? 1f
-			: Math.min(Math.max((64f - fog.environmentalEnd) / 32f, 0f), 1f);
+			: Math.min(Math.max((64f - fogEnd) / 32f, 0f), 1f);
 		f.fogColor[3] = vanilla;
-		f.fogEnvStart = fog.environmentalStart;
-		f.fogEnvEnd = fog.environmentalEnd;
+		f.fogEnvStart = fogStart;
+		f.fogEnvEnd = fogEnd;
 		if (f.fogType == ShadeFrame.FOG_WATER) {
 			// (1.1) user.underwaterView: how far the eye sees under water (vanilla's water fog range, stretched)
 			float uw = Live.f(ShadeLook.U + "underwaterView", 1f, 0.25f, 4f);
 			f.fogEnvStart *= uw;
 			f.fogEnvEnd *= uw;
 		}
-		f.fogRenderStart = fog.renderDistanceStart;
-		f.fogRenderEnd = fog.renderDistanceEnd;
-		f.fogSkyEnd = fog.skyEnd;
-		f.fogCloudEnd = fog.cloudEnd;
+		f.fogRenderStart = fogStart;
+		f.fogRenderEnd = fogEnd;
+		f.fogSkyEnd = RenderSystem.getShaderFogEnd();
+		f.fogCloudEnd = mc.gameRenderer.getDepthFar();
 
 		// light around the camera, brightness, night vision
-		f.eyeSkyLight = level != null ? level.getBrightness(LightLayer.SKY, camera.blockPos) : 15;
-		var lightmap = game.lightmapRenderState;
-		f.nightVision = lightmap.nightVisionEffectIntensity;
-		// (1.1) user.caveLight: the least light a place gets (caves; the game's Brightness option raises it too)
-		f.minAmbient = (0.0025f + 0.02f * lightmap.brightness) * Live.f(ShadeLook.U + "caveLight", 1f, 0f, 6f) + 0.25f * f.nightVision;
+		f.eyeSkyLight = level != null ? level.getBrightness(LightLayer.SKY, camera.getBlockPosition()) : 15;
+		var player = mc.player;
+		f.nightVision = player != null && player.hasEffect(MobEffects.NIGHT_VISION) ? GameRenderer.getNightVisionScale(player, partial)
+			: player != null && player.hasEffect(MobEffects.CONDUIT_POWER) ? player.getWaterVision() : 0;
+		float darkness = ((mcopt.metal.mixin.blaze.LightTextureAccess)(Object)mc.gameRenderer.lightTexture()).mcopt$darkness(partial)
+			* mc.options.darknessEffectScale().get().floatValue();
+		float brightness = Math.max(0, mc.options.gamma().get().floatValue() - darkness);
+		f.minAmbient = (0.0025f + 0.02f * brightness) * Live.f(ShadeLook.U + "caveLight", 1f, 0f, 6f) + 0.25f * f.nightVision;
 
-		if (!warnedOit && mc.gameRenderer.useImprovedTransparency()) {
-			warnedOit = true; // Sodium's OIT pipelines aren't shaded (M2): water and glass then keep vanilla's light
-			System.out.println("[mcopt] shade: Improved Transparency is on; translucent blocks are not shaded with it (turn it off for shaders)");
-		}
 		f.debug = Shade.DEBUG;
 		f.frameIndex++;
 		long now = System.nanoTime();
@@ -272,13 +245,13 @@ public final class ShadeFrameUpdater {
 		if (snap) LOOK.snapExposure();
 		// M3 sky and dimensions (mcopt.shade.dims / aurora): Nether and End light, palettes and exposure; the aurora's state
 		if (mcopt.metal.shade.dims.DimsConfig.DIMS || mcopt.metal.shade.dims.DimsConfig.aurora() != 0) {
-			mcopt.metal.shade.dims.ShadeDims.update(f, level, sky, camera.blockPos, Math.min(dt, 0.25f), snap);
+			mcopt.metal.shade.dims.ShadeDims.update(f, level, camera.getBlockPosition(), Math.min(dt, 0.25f), snap);
 		}
 		ShadeShadows.beforePack(camera, f);
 		LOOK.update(f, moonPhaseIndex, dt); // grades f.sky.light: before f.pack
 		if (mcopt.metal.shade.weather.ShadeWeather.ON) { // M3 weather: wetness, snow, wind, lightning (ShadeLook.wet/wind/flash)
 			mcopt.metal.shade.weather.WeatherFrame.update(level, x, y, z, f.rain, f.thunder, f.dimension == ShadeFrame.DIM_OVERWORLD, Math.min(dt, 0.25f),
-				(float) (state.gameTime / 24000L), (float) ((now / 1_000_000L) % 3_600_000L) / 1000f, snap);
+				(float) (level.getGameTime() / 24000L), (float) ((now / 1_000_000L) % 3_600_000L) / 1000f, snap);
 		}
 
 		if (mcopt.metal.shade.water.ShadeWater.ON) {
@@ -309,7 +282,7 @@ public final class ShadeFrameUpdater {
 		if (mcopt.metal.shade.terrain.ShadeTerrain.ON) mcopt.metal.shade.terrain.ShadeTerrain.frame(); // (v12) own terrain's shaded stage for it
 		if (mcopt.metal.shade.water.ShadeWater.ON) mcopt.metal.shade.water.ShadeWater.bake(ShadeBindings.ctx(), enc);
 		if (ShadeConfig.HDR && !ShadeBindings.fallback()) mcopt.metal.shade.weather.ShadeWeather.bakeNoise(enc);
-		if (ShadeConfig.HDR && !ShadeBindings.fallback()) ShadePost.beginWorld(encoder, enc, mc.gameRenderer.mainRenderTarget());
+		if (ShadeConfig.HDR && !ShadeBindings.fallback()) ShadePost.beginWorld(encoder, enc, mc.getMainRenderTarget());
 		// (1.2.7 candidate 8) last frame's image into the reflections' panorama (what mirrors past the screen's sides); after
 		// beginWorld: ShadeResources.prevScene / prevDepth and ShadeLook.ssr are this frame's
 		if (ShadeConfig.HDR && !ShadeBindings.fallback()) mcopt.metal.shade.water.ShadeWaterPano.update(enc, f);

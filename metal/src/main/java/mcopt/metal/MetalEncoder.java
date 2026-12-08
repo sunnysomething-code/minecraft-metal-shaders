@@ -3,8 +3,7 @@ package mcopt.metal;
 import com.mojang.renderpearl.api.buffers.TransientMemory;
 import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
-import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
-import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
+import mcopt.metal.blaze.MetalSubmission;
 import com.mojang.renderpearl.backend.api.RenderPassBackend;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
@@ -24,7 +23,7 @@ import org.lwjgl.system.MemoryUtil;
  * One MTLCommandBuffer per submit (per frame). Metal tracks hazards on its own, so unlike the Vulkan backend there
  * are no barriers: copies, clears and passes are simply recorded in order.
  */
-final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
+public final class MetalEncoder implements MetalSubmission.FrameObserver, MetalResourceOwner {
 	/**
 	 * Same pacing as the Vulkan backend: submitting frame N waits for frame N-2. -Dmcopt.metal.inFlight=0 waits for each frame
 	 * itself, so no two frames' GPU work overlaps and a GPU trace times each encoder alone (slow; don't bench it).
@@ -88,7 +87,9 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	final MetalTransientMemory transientMemory;
 	/** Draws Sodium's solid and cutout terrain with occlusion on (-Dmcopt.metal.occ=true); see MetalRenderPass.recording. */
 	final MetalTerrain terrain;
-	private final ArrayDeque<Frame> inFlight = new ArrayDeque<>();
+	final MetalSubmission frames;
+	private long frameSamples;
+	private int frameSampleCount;
 	private List<Runnable> afterThisFrame = new ArrayList<>();
 	private final Set<MetalTexture> pendingClears = new HashSet<>();
 	/**
@@ -113,7 +114,7 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	private boolean passLazy;
 	private long lazySplits, lazySplitLog;
 	private long submitIndex;
-	private long completedIndex = -1;
+
 	/** Render encoders opened in this submit; the trace's #numbers, which the GPU profile lines refer to. */
 	private int encoderIndex;
 	private @Nullable MetalRenderPass currentPass;
@@ -143,7 +144,7 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	}
 
 	/** Whether the pass with these attachments draws into the sub-rect. */
-	private boolean inSubRect(List<RenderPassDescriptor.@Nullable Attachment<Optional<Vector4fc>>> colors, RenderPassDescriptor.@Nullable Attachment<OptionalDouble> depth) {
+	private boolean inSubRect(List<MetalPassDescriptor.@Nullable Attachment<Optional<Vector4fc>>> colors, MetalPassDescriptor.@Nullable Attachment<OptionalDouble> depth) {
 		if (this.subWidth == 0) return false;
 		for (var c : colors) {
 			if (c != null && c.textureView().texture() == this.subColor && c.textureView().baseMipLevel() == 0) return true;
@@ -151,12 +152,15 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		return depth != null && depth.textureView().texture() == this.subDepth;
 	}
 
-	MetalEncoder(long ctx) {
-		this.ctx = ctx;
-		this.enc = Native.encNew(ctx);
+	MetalEncoder(MetalSubmission frames) {
+		this.frames = frames;
+		this.ctx = frames.context();
+		this.enc = frames.encoder();
+		this.submitIndex = frames.recordingIndex() - 1;
 		if (GPU_TIMES) GpuTimes.initialize();
 		this.transientMemory = new MetalTransientMemory(ctx, this);
 		this.terrain = new MetalTerrain(this);
+		frames.observe(this);
 	}
 
 	boolean tracing() {
@@ -187,19 +191,21 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 
 	/** True when no recorded or in-flight GPU work touches b, so the CPU may read and write it right now. */
 	private boolean idle(MetalBuffer b) {
-		return b.lastUse <= this.completedIndex;
+		return b.lastUse < frames.completedIndex();
 	}
 
-	@Override
 	public long context() { return ctx; }
 
-	@Override
 	public void afterGpuFinishes(Runnable r) {
-		this.afterThisFrame.add(r);
+		frames.afterGpuFinishes(r);
 	}
 
-	@Override
 	public void submit() {
+		int limit = FrameWait.isVsyncDirect() && VSYNC_IN_FLIGHT >= 0 ? Math.min(MAX_IN_FLIGHT, VSYNC_IN_FLIGHT) : MAX_IN_FLIGHT;
+		frames.submit(0, limit);
+	}
+
+	public void beforeCommit() {
 		if (this.currentPass != null) throw new IllegalStateException("Cannot submit inside a render pass");
 		this.trace("submit");
 		this.transientMemory.endSubmit();
@@ -228,18 +234,18 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		this.terrain.releaseHeld(true);
 		if (this.presentedThisSubmit && mcopt.metal.own.OwnProbe.bool("metal.frameDepthDiscard", FRAME_DEPTH_DISCARD)) {  // (in-run A/B: probe mode metal.frameDepthDiscard=true)
 			net.minecraft.client.renderer.GameRenderer game = net.minecraft.client.Minecraft.getInstance().gameRenderer;
-			MetalTexture depth = game != null ? game.mainRenderTarget().getDepthTexture() : null;
+			MetalTexture depth = game != null ? MetalBackend.targets().attachments(net.minecraft.client.Minecraft.getInstance().getMainRenderTarget().frameBufferId).depthTexture() : null;
 			if (depth != null) Native.discard(this.enc, depth.handle);  // (no-op unless it is the open encoder's depth)
 		}
 		this.presentedThisSubmit = false;
-		MetalEvents.Operation commitEvent = MetalEvents.begin("commit", this.submitIndex, 0);
-		long cmd;
-		try {
-			if (GPU_TIMES) GpuTimes.submit(this.submitIndex, this.encoderIndex);
-			cmd = Native.encCommit(this.enc);
-		} finally {
-			MetalEvents.end(commitEvent);
-		}
+		if (GPU_TIMES) GpuTimes.submit(this.submitIndex, this.encoderIndex);
+		frameSamples = samples;
+		frameSampleCount = sampleCount;
+	}
+
+	public Runnable committed(long cmd) {
+		long samples = frameSamples;
+		int sampleCount = frameSampleCount;
 		this.terrain.endFrame();
 		if (samples != 0) {
 			long s = samples;
@@ -252,7 +258,7 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 				this.afterThisFrame.add(() -> this.accumulateProfile(cmd, s, n));
 			}
 		}
-		this.inFlight.add(new Frame(this.submitIndex++, cmd, this.afterThisFrame));
+		Frame retired = new Frame(this.submitIndex++, cmd, this.afterThisFrame);
 		if (TracePhase.PHASE != null && TRACE_SUBMIT < 0 && TracePhase.in()) TRACE_SUBMIT = this.submitIndex + TracePhase.OFFSET;
 		if (TRACE_SUBMIT >= 0) Native.rpLog(this.submitIndex == TRACE_SUBMIT);  // (measurement: the traced submit's render encoders, mcmetal.m rpLog)
 		if (mcopt.metal.cpu.Cpu.FENCE_STATS) mcopt.metal.cpu.Cpu.fenceTick(this.submitIndex); // opt-in
@@ -269,10 +275,8 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 			Native.passTest(this.enc, PASS_TEST_N, PASS_TEST_MODE);
 			this.passTestPending = false;
 		}
-		int maxInFlight = FrameWait.isVsyncDirect() && VSYNC_IN_FLIGHT >= 0 ? Math.min(MAX_IN_FLIGHT, VSYNC_IN_FLIGHT) : MAX_IN_FLIGHT;
-		while (this.inFlight.size() > maxInFlight) this.retire(this.inFlight.poll(), WaitStats.INFLIGHT);
 		if (STATS) this.stats();
-		if (WaitStats.ON) WaitStats.frame(this.submitIndex - 1);
+		return () -> this.retire(retired);
 	}
 
 	/** Once a second: how much of each frame the render thread spent blocked on the GPU. Near zero means the CPU is the limit. */
@@ -328,46 +332,28 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 	}
 
 	private void retire(Frame frame) {
-		this.retire(frame, WaitStats.DRAIN);
+		// The GLFW queue has waited for this exact command and still holds its retained reference.
+		if (GPU_TIMES) GpuTimes.retire(frame.index, frame.cmd);
+		if (mcopt.metal.shade.ShadeBindings.ON && mcopt.metal.shade.taa.ShadeTaa.ON)
+			mcopt.metal.shade.taa.ShadeTaa.gpuFrame(Native.cmdGpuStart(frame.cmd), Native.cmdGpuEnd(frame.cmd));
+		for (Runnable action : frame.after) action.run();
 	}
 
-	private void retire(Frame frame, int site) {
-		long waitStart = System.nanoTime();
-		MetalEvents.Operation event = MetalEvents.begin("wait", frame.index, 0);
-		try {
-			Native.cmdWait(frame.cmd);
-			if (WaitStats.ON) WaitStats.wait(site, System.nanoTime() - waitStart, this.submitIndex - frame.index);
-			if (GPU_TIMES) GpuTimes.retire(frame.index, frame.cmd);
-			if (mcopt.metal.shade.ShadeBindings.ON && mcopt.metal.shade.taa.ShadeTaa.ON) mcopt.metal.shade.taa.ShadeTaa.gpuFrame(Native.cmdGpuStart(frame.cmd), Native.cmdGpuEnd(frame.cmd));
-			if (event != null) event.gpuMicros = Native.cmdGpuMicros(frame.cmd);
-		} finally {
-			MetalEvents.end(event);
-		}
-		this.waitNanos += System.nanoTime() - waitStart;
-		frame.after.forEach(Runnable::run);
-		Native.release(frame.cmd);
-		this.completedIndex = frame.index;
-	}
+	void waitIdle() { frames.drain(); }
 
-	void waitIdle() {
-		while (!this.inFlight.isEmpty()) this.retire(this.inFlight.poll());
-	}
-
-	@Override
 	public TransientMemory transientMemory() {
 		return this.transientMemory;
 	}
 
-	@Override
-	public RenderPassBackend createRenderPass(RenderPassDescriptor descriptor) {
+	public RenderPassBackend createRenderPass(MetalPassDescriptor descriptor) {
 		if (FrameLog.ON) FrameLog.op(FrameLog.PASSES, 1);
 		// Shaderpack runtime (-Dmcopt.pack): the pass may draw into the pack's targets instead of its color attachments.
 		MetalHooks.Redirect redirect = MetalHooks.hasRedirectors() ? MetalHooks.redirect(descriptor) : null;
 		// A redirect that keeps the pass's attachments only hands its pipelines to the delegate (native shading's lite tier).
 		PassDelegate keptDelegate = redirect != null && redirect.keepsAttachments() ? redirect.delegate() : null;
 		if (keptDelegate != null) redirect = null;
-		List<RenderPassDescriptor.@Nullable Attachment<Optional<Vector4fc>>> colors = redirect != null ? List.of() : descriptor.colorAttachments();
-		RenderPassDescriptor.@Nullable Attachment<OptionalDouble> depth = redirect != null && redirect.depth() != 0 ? null : descriptor.depthAttachment();
+		List<MetalPassDescriptor.@Nullable Attachment<Optional<Vector4fc>>> colors = redirect != null ? List.of() : descriptor.colorAttachments();
+		MetalPassDescriptor.@Nullable Attachment<OptionalDouble> depth = redirect != null && redirect.depth() != 0 ? null : descriptor.depthAttachment();
 		// Anything sampled inside this pass must have its deferred clear in memory before the pass starts (with lazyClears: when it's bound)
 		boolean lazy = LAZY_CLEARS && redirect == null && keptDelegate == null;
 		if (!this.pendingClears.isEmpty()) {
@@ -511,8 +497,8 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		return this.currentPass;
 	}
 
-	private boolean isAttachment(MetalTexture t, List<RenderPassDescriptor.@Nullable Attachment<Optional<Vector4fc>>> colors,
-		RenderPassDescriptor.@Nullable Attachment<OptionalDouble> depth) {
+	private boolean isAttachment(MetalTexture t, List<MetalPassDescriptor.@Nullable Attachment<Optional<Vector4fc>>> colors,
+		MetalPassDescriptor.@Nullable Attachment<OptionalDouble> depth) {
 		for (var c : colors) {
 			if (c != null && c.textureView().texture() == t && c.textureView().baseMipLevel() == 0) return true;
 		}
@@ -531,7 +517,6 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		MemoryUtil.memPutFloat(at + 16, c.w());
 	}
 
-	@Override
 	public void submitRenderPass() {
 		if (this.currentPass == null) throw new IllegalStateException("No render pass to submit");
 		this.currentPass.end();
@@ -643,18 +628,15 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		this.trace("deferClear", t);
 	}
 
-	@Override
 	public void clearColorTexture(MetalTexture colorTexture, Vector4fc clearColor) {
 		this.deferClear(colorTexture, clearColor, Double.NaN);
 	}
 
-	@Override
 	public void clearColorAndDepthTextures(MetalTexture colorTexture, Vector4fc clearColor, MetalTexture depthTexture, double clearDepth) {
 		this.deferClear(colorTexture, clearColor, Double.NaN);
 		this.deferClear(depthTexture, null, clearDepth);
 	}
 
-	@Override
 	public void clearColorAndDepthTextures(MetalTexture colorTexture, Vector4fc clearColor, MetalTexture depthTexture, double clearDepth,
 		int x, int y, int width, int height, int mip) {
 		if (mip == 0 && x == 0 && y == 0 && width == colorTexture.getWidth(0) && height == colorTexture.getHeight(0)) {
@@ -664,7 +646,6 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		}
 	}
 
-	@Override
 	public void clearDepthTexture(MetalTexture depthTexture, double clearDepth) {
 		this.deferClear(depthTexture, null, clearDepth);
 	}
@@ -679,7 +660,6 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 			Double.isNaN(clearDepth) ? -1 : (float) clearDepth, x, y, width, height, mip);
 	}
 
-	@Override
 	public void writeToBuffer(MetalBufferSlice destination, ByteBuffer data) {
 		if (FrameLog.ON) {
 			FrameLog.op(FrameLog.BUF_WRITES, 1);
@@ -717,7 +697,6 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		if (dst.arena) this.terrain.invalidate(dst, dstOffset, size);
 	}
 
-	@Override
 	public void copyToBuffer(MetalBufferSlice source, MetalBufferSlice target) {
 		if (FrameLog.ON) {
 			FrameLog.op(FrameLog.BUF_COPIES, 1);
@@ -741,7 +720,6 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		}
 	}
 
-	@Override
 	public void writeToTexture(MetalTexture destination, ByteBuffer source, int mip, int layer, int x, int y, int width, int height) {
 		if (FrameLog.ON) {
 			FrameLog.op(FrameLog.TEX_WRITES, 1);
@@ -755,7 +733,6 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 			((MetalTexture) destination).handle, layer, mip, x, y, width, height);
 	}
 
-	@Override
 	public void copyBufferToTexture(MetalBufferSlice source, int sourceX, int sourceY, int sourceWidth, int sourceHeight, MetalTexture destination,
 		int destX, int destY, int copyWidth, int copyHeight, int mip, int layer) {
 		this.trace("copyBufferToTexture", destination, copyWidth + "x" + copyHeight);
@@ -766,12 +743,10 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 			sourceWidth * texel * sourceHeight, ((MetalTexture) destination).handle, layer, mip, destX, destY, copyWidth, copyHeight);
 	}
 
-	@Override
 	public void copyTextureToBuffer(MetalTexture source, MetalBuffer destination, long offset, Runnable callback, int mip) {
 		this.copyTextureToBuffer(source, destination, offset, callback, mip, 0, 0, source.getWidth(mip), source.getHeight(mip));
 	}
 
-	@Override
 	public void copyTextureToBuffer(MetalTexture source, MetalBuffer destination, long offset, Runnable callback, int mip, int x, int y, int width, int height) {
 		this.trace("copyTextureToBuffer", source, width + "x" + height);
 		this.flushClear(source);
@@ -780,7 +755,6 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		this.afterGpuFinishes(callback);
 	}
 
-	@Override
 	public void copyTextureToTexture(MetalTexture source, MetalTexture destination, int mip, int destX, int destY, int sourceX, int sourceY, int width, int height) {
 		if (FrameLog.ON) FrameLog.op(FrameLog.TEX_COPIES, 1);
 		this.trace("copyTextureToTexture", source, destination, width + "x" + height);
@@ -790,7 +764,6 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 			width, height);
 	}
 
-	@Override
 	public GpuFence createFence() {
 		long current = this.submitIndex;
 		// opt-in (-Dmcopt.cpu.fence): a fence made right after submit() with nothing recorded since (vanilla's uniform
@@ -801,21 +774,9 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		return new GpuFence() {
 			@Override
 			public boolean awaitCompletion(long timeoutNs) {
-				if (MetalEncoder.this.completedIndex >= index) return true;
-				if (index == MetalEncoder.this.submitIndex) {
-					if (timeoutNs == 0) return false;
+				if (index == MetalEncoder.this.submitIndex && timeoutNs != 0)
 					throw new IllegalStateException("Cannot wait on a fence for the current submit");
-				}
-				boolean cpuStats = mcopt.metal.cpu.Cpu.FENCE_STATS && timeoutNs != 0;
-				long t0 = WaitStats.ON || cpuStats ? System.nanoTime() : 0;
-				while (MetalEncoder.this.completedIndex < index) {
-					Frame oldest = MetalEncoder.this.inFlight.peek();
-					if (timeoutNs == 0 && !Native.cmdDone(oldest.cmd)) return false;
-					MetalEncoder.this.retire(MetalEncoder.this.inFlight.poll(), WaitStats.FENCE);
-				}
-				if (WaitStats.ON) WaitStats.fenceCaller(System.nanoTime() - t0);
-				if (cpuStats) mcopt.metal.cpu.Cpu.fenceWaited(System.nanoTime() - t0);
-				return true;
+				return frames.await(index + 1, timeoutNs);
 			}
 
 			@Override
@@ -824,14 +785,13 @@ final class MetalEncoder implements CommandEncoderBackend, MetalResourceOwner {
 		};
 	}
 
-	@Override
 	public void writeTimestamp(GpuQueryPool pool, int index) {
 	}
 
 	private void discardMainDepth() {
 		if (!mcopt.metal.own.OwnProbe.bool("metal.frameDepthDiscard", FRAME_DEPTH_DISCARD)) return;
 		net.minecraft.client.renderer.GameRenderer game = net.minecraft.client.Minecraft.getInstance().gameRenderer;
-		MetalTexture depth = game != null ? game.mainRenderTarget().getDepthTexture() : null;
+		MetalTexture depth = game != null ? MetalBackend.targets().attachments(net.minecraft.client.Minecraft.getInstance().getMainRenderTarget().frameBufferId).depthTexture() : null;
 		if (depth != null) Native.discard(this.enc, depth.handle);  // (no-op unless it is the open encoder's depth)
 	}
 

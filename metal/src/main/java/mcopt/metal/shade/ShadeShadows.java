@@ -17,7 +17,7 @@ package mcopt.metal.shade;
 
 import mcopt.metal.shade.shadow.ShadowConfig;
 import mcopt.metal.shade.shadow.ShadowPass;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.Camera;
 import org.joml.Matrix4f;
 
 /**
@@ -35,7 +35,7 @@ public final class ShadeShadows {
 	}
 
 	/** At LevelRenderer.render HEAD, after the atmosphere was updated and before the frame is packed. */
-	static void beforePack(CameraRenderState camera, ShadeFrame f) {
+	static void beforePack(Camera camera, ShadeFrame f) {
 		if (!ShadowConfig.SHADOWS || ShadeBindings.fallback()) return;
 		ShadowPass.beginFrame(camera);
 		boolean on = ShadowPass.enabled() && ShadowPass.texture() != 0;

@@ -65,7 +65,7 @@ public final class AbShots {
 	public static void frameEnd() {
 		if (done || step < 0 || step >= 4) return;
 		Minecraft mc = Minecraft.getInstance();
-		Screenshot.grab(mc.gameDirectory, NAMES[step], mc.gameRenderer.mainRenderTarget(), 1, message -> { });
+		Screenshot.grab(mc.gameDirectory, NAMES[step], mc.getMainRenderTarget(), 1, message -> { });
 		System.out.println("mcopt-cpu: abShots " + WHAT + " grabbed " + NAMES[step]);
 		if (step == 3) {
 			done = true;

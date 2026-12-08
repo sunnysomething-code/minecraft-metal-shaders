@@ -15,20 +15,20 @@
  */
 package mcopt.metal.mixin.shade;
 
-import com.llamalad7.mixinextras.sugar.Local;
-import mcopt.metal.shade.ShadeFrameUpdater;
-import net.minecraft.client.renderer.GameRenderer;
-import org.joml.Matrix4f;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import mcopt.metal.shade.taa.ShadeTaa;
+import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** The projection every world draw uses (view bobbing, hurt tilt and nausea applied), for ShadeFrame's matrices. */
-@Mixin(GameRenderer.class)
-abstract class ShadeGameRendererMixin {
-	@Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;setProjectionMatrix(Lcom/mojang/renderpearl/api/buffers/MetalBufferSlice;Lcom/mojang/blaze3d/ProjectionType;)V"))
-	private void mcopt$shadeProjection(CallbackInfo ci, @Local Matrix4f projectionMatrix) {
-		ShadeFrameUpdater.projection(projectionMatrix);
+/** All 1.20.1 world passes ask Minecraft for the main target during the TAA world interval. */
+@Mixin(Minecraft.class)
+abstract class ShadeWorldTargetMixin {
+	@Inject(method = "getMainRenderTarget()Lcom/mojang/blaze3d/pipeline/RenderTarget;", at = @At("HEAD"), cancellable = true)
+	private void mcopt$worldTarget(CallbackInfoReturnable<RenderTarget> result) {
+		var target = ShadeTaa.activeWorldTarget();
+		if (target != null) result.setReturnValue(target);
 	}
 }

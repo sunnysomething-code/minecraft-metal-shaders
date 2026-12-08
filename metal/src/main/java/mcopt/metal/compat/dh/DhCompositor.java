@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+package mcopt.metal.compat.dh;
+
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiRenderPass;
+import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiFarFadeRenderer;
+import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiMetaRenderer;
+import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
+import com.seibel.distanthorizons.core.util.RenderUtil;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import com.seibel.distanthorizons.api.enums.config.EDhApiDepthRange;
+import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import mcopt.metal.MetalBuffer;
+import mcopt.metal.MetalShaderRegistry;
+import mcopt.metal.Native;
+import mcopt.metal.bindings.MetalCalls;
+import mcopt.metal.blaze.MetalAttachments;
+import mcopt.metal.blaze.MetalSubmission;
+import mcopt.metal.blaze.SpirvStage;
+import mcopt.metal.shade.ShaderSources;
+import org.joml.Matrix4f;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+
+/** Native DH 3.4 frame targets, original far-fade pass and LDR/HDR copy. All methods run on the render thread. */
+public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRenderer, AutoCloseable {
+	public record Output(long color, int format, int width, int height) {
+		public Output {
+			if (color == 0 || width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid DH output");
+		}
+		public static Output of(MetalAttachments a) { return new Output(a.color(), a.colorFormat(), a.width(), a.height()); }
+	}
+	private record Pipeline(boolean fade, int format) {}
+	private final MetalSubmission frames;
+	private final Supplier<MetalAttachments> main;
+	private final Supplier<Output> output;
+	private final Runnable shadeGlobals;
+	private final String prelude;
+	private final Map<Pipeline, Long> pipelines = new HashMap<>();
+	private final MetalAttachments terrain, fade;
+	private MetalBuffer triangle;
+	private long vertexLibrary, sampler, noDepth;
+	private boolean began, faded, closed;
+	private Object level;
+
+	/** Main is the display-referred scene, while output is the active world target selected for the final DH copy. */
+	public DhCompositor(MetalSubmission frames, Supplier<MetalAttachments> main, Supplier<Output> output, String prelude, Runnable shadeGlobals) {
+		this.frames = frames; this.main = main; this.output = output; this.prelude = prelude; this.shadeGlobals = shadeGlobals;
+		terrain = new MetalAttachments(frames, true);
+		fade = new MetalAttachments(frames, false);
+		try (var stack = MemoryStack.stackPush()) {
+			String path = "/assets/distanthorizons/shaders/copy/blaze/vert.vsh";
+			String source;
+			try (var stream = DhCompositor.class.getResourceAsStream(path)) {
+				if (stream == null) throw new IllegalArgumentException("Missing installed DH shader " + path);
+				source = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+			} catch (IOException e) { throw new java.io.UncheckedIOException(e); }
+			var vs = SpirvStage.compile(SpirvStage.Type.VERTEX, path, source).translate(false, false, (compiler, scratch) -> {});
+			vertexEntry = vs.entry();
+			vertexLibrary = library(vs.msl());
+			var points = stack.malloc(24);
+			points.asFloatBuffer().put(new float[]{-1,-1, 3,-1, -1,3});
+			triangle = MetalBuffer.upload(frames, MetalBuffer.USAGE_VERTEX, points);
+			sampler = MetalCalls.mc_sampler_new(frames.context(), 0, 0, 0, 0, 0, 1, 0);
+			noDepth = Native.depthStateNew(frames.context(), 7, 0);
+			if (sampler == 0 || noDepth == 0) throw new OutOfMemoryError("DH composite state");
+		} catch (RuntimeException | Error failure) { close(); throw failure; }
+	}
+	private final String vertexEntry;
+
+	private long library(String source) {
+		var bytes = MemoryUtil.memUTF8(source);
+		try (var stack = MemoryStack.stackPush()) {
+			long error = stack.ncalloc(1, 4096, 1);
+			long lib = Native.libraryNew(frames.context(), MemoryUtil.memAddress(bytes), error, 4096);
+			if (lib == 0) throw new IllegalStateException("DH composite library: " + MemoryUtil.memUTF8(error));
+			return lib;
+		} finally { MemoryUtil.memFree(bytes); }
+	}
+	private long create(Pipeline key) {
+		String prefix = key.fade ? MetalShaderRegistry.slotDefines(List.of("fragUniformBlock", "uMcColorTexture", "uDhColorTexture", "uDhDepthTexture"))
+			: MetalShaderRegistry.slotDefines(List.of("uCopyTexture"));
+		String source = (key.format != 70 && !key.fade ? "#define MCOPT_HDR\n" : "") + prefix + prelude
+			+ ShaderSources.resource(key.fade ? "dh_far_fade.fs.metal" : "dh_copy.fs.metal");
+		long fs = library(source);
+		try (var stack = MemoryStack.stackPush()) {
+			var desc = stack.ints(1, 27, 8, 0, 1, 0, 27, 0, 29, 1, key.format, 15, 0, 1, 0, 0, 1, 0, 0, 0, 3);
+			long error = stack.ncalloc(1, 4096, 1);
+			long pso = Native.pipelineNew(frames.context(), vertexLibrary, MemoryUtil.memAddress(stack.UTF8(vertexEntry)), fs,
+				MemoryUtil.memAddress(stack.UTF8("main0")), MemoryUtil.memAddress(desc), error, 4096);
+			if (pso == 0) throw new IllegalStateException("DH composite PSO " + key + ": " + MemoryUtil.memUTF8(error));
+			return pso;
+		} finally { MetalCalls.mc_release(fs); }
+	}
+	public MetalAttachments terrain() { return terrain; }
+	public void size(int width, int height) { terrain.resize(width, height); fade.resize(width, height); }
+
+	@Override public void runRenderPassSetup(DhApiRenderParam event) {
+		if (closed) throw new IllegalStateException("DH compositor is closed");
+		if (level != event.clientLevelWrapper) { unload(); level = event.clientLevelWrapper; }
+		var scene = main.get();
+		size(scene.width(), scene.height());
+		began = true; faded = false;
+	}
+	@Override public void clearDhDepthAndColorTextures(DhApiRenderParam event) {
+		if (!began) throw new IllegalStateException("DH setup must precede clear");
+		if (event.renderPass != EDhApiRenderPass.TRANSPARENT) terrain.begin(true, 0, 0, 0, 0, true, 1.0);
+	}
+	@Override public void runRenderPassCleanup(DhApiRenderParam event) { began = false; }
+
+	private void begin(Output dest, boolean fading) {
+		var p = new Pipeline(fading, dest.format);
+		long pso = pipelines.computeIfAbsent(p, this::create);
+		long enc = frames.encoder();
+		try (var stack = MemoryStack.stackPush()) {
+			Native.renderBegin(enc, 1, MemoryUtil.memAddress(stack.longs(dest.color)), MemoryUtil.memAddress(stack.callocFloat(5)),
+				0, 0, 0, dest.width, dest.height);
+			MetalCalls.mc_blaze_viewport(enc, 0, 0, dest.width, dest.height);
+			Native.scissor(enc, 0, 0, dest.width, dest.height);
+			Native.pipeline(enc, pso, noDepth, 0, 0, 0, 0, 3);
+			Native.vertexBuffer(enc, 27, triangle.handle(), 0);
+			shadeGlobals.run();
+		}
+	}
+	/** Pack the inverse of the exact reversed [0,1] matrix used when producing the sampled DH depth. */
+	public static void fadeUniforms(ByteBuffer block, DhApiRenderParam event, float far) {
+		var m = event.dhInverseMvmProjectionMatrix;
+		var inverse = new Matrix4f(m.m00, m.m10, m.m20, m.m30, m.m01, m.m11, m.m21, m.m31,
+			m.m02, m.m12, m.m22, m.m32, m.m03, m.m13, m.m23, m.m33);
+		// Undo the final z conversion before applying DH's already computed inverse.
+		boolean negative = event.renderDefinition.getDepthRange() == EDhApiDepthRange.NEG_ONE_TO_POS_ONE;
+		boolean reverse = event.renderDefinition.getDepthDirection() == EDhApiDepthDirection.REVERSE_Z;
+		float scale = (reverse ? 1 : -1) * (negative ? 2 : 1);
+		float bias = negative ? (reverse ? -1 : 1) : (reverse ? 0 : 1);
+		inverse.translate(0, 0, bias).scale(1, 1, scale);
+		int start = block.position();
+		block.order(ByteOrder.nativeOrder()).putFloat(far * 0.5f).putFloat(far * 0.9f).putLong(0);
+		inverse.get(start + 16, block);
+		block.position(start + 80).putInt(1).putInt(0).putLong(0);
+	}
+	@Override public void render(DhApiRenderParam event) {
+		begin(Output.of(fade), true);
+		long enc = frames.encoder();
+		try (var stack = MemoryStack.stackPush()) {
+			var block = stack.calloc(96);
+			fadeUniforms(block, event, RenderUtil.getFarClipPlaneDistanceInBlocks());
+			Native.bytes(enc, 0, MemoryUtil.memAddress(block.flip()), 96);
+			Native.texture(enc, 1, main.get().color(), sampler);
+			Native.texture(enc, 2, terrain.color(), sampler);
+			Native.texture(enc, 3, terrain.depth(), sampler);
+			Native.draw(enc, 3, 1, 0, 0);
+		}
+		faded = true;
+	}
+	@Override public void copyToMcTexture(DhApiRenderParam event) {
+		begin(output.get(), false);
+		Native.texture(frames.encoder(), 0, faded ? fade.color() : terrain.color(), sampler);
+		Native.draw(frames.encoder(), 3, 1, 0, 0);
+	}
+	public void unload() {
+		began = faded = false; level = null;
+		terrain.close(); fade.close();
+	}
+	@Override public void close() {
+		if (closed) return;
+		closed = true; unload();
+		for (long pso : pipelines.values()) frames.releaseLater(pso);
+		pipelines.clear();
+		if (triangle != null) triangle.close();
+		frames.releaseLater(vertexLibrary); frames.releaseLater(sampler); frames.releaseLater(noDepth);
+	}
+}

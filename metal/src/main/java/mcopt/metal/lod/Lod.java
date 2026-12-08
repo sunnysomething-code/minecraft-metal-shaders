@@ -3,7 +3,6 @@ package mcopt.metal.lod;
 import mcopt.metal.Clamp;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -146,7 +145,7 @@ public final class Lod {
 	private static @Nullable Lod get() {
 		if (instance != null || failed || !LodConfig.ENABLED) return instance;
 		try {
-			Object encoder = MetalBridge.encoder(((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).backend());
+			Object encoder = MetalBridge.currentEncoder();
 			if (encoder == null) {
 				System.out.println("mcopt-lod: the game isn't on the Metal backend; far terrain disabled");
 				failed = true;
@@ -222,7 +221,7 @@ public final class Lod {
 		l.seamArmed = false;
 		try {
 			if (l.taaTile != null) {
-				var t = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+				var t = Minecraft.getInstance().getMainRenderTarget();
 				if (l.taaTile.frame(MetalBridge.enc(l.encoder), t.width, t.height, l.viewProj, l.camX, l.camY, l.camZ)) MetalBridge.reapplyPipeline(l.encoder);
 			}
 			if (l.seam != null) l.seamFrame();
@@ -258,7 +257,7 @@ public final class Lod {
 		LodClip clip = this.clip;
 		LodField field = this.field;
 		if (seam == null || clip == null || field == null) return;
-		var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		var target = Minecraft.getInstance().getMainRenderTarget();
 		if (target.getColorTexture() == null || target.getDepthTexture() == null) return;
 		int changed = 0;
 		for (int i = 0; i < this.mask.length; i++) {
@@ -326,7 +325,7 @@ public final class Lod {
 		this.haveFrame = true;
 		LodTaa taa = this.taa;
 		if (taa != null && this.mesh != null) {
-			var target = mc.gameRenderer.mainRenderTarget();
+			var target = mc.getMainRenderTarget();
 			if (target.getColorTexture() != null) taa.beginLevel(MetalBridge.enc(this.encoder), MetalBridge.textureHandle(target.getColorTexture()), target.width,
 				target.height, this.lastR0, this.lastR1);
 		}

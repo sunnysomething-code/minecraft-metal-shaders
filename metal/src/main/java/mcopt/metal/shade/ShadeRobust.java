@@ -10,7 +10,6 @@
 package mcopt.metal.shade;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import mcopt.metal.MetalBridge;
 
 /**
@@ -81,7 +80,7 @@ public final class ShadeRobust {
 
 	/** Bytes the Metal device has allocated now (MTLDevice.currentAllocatedSize), or -1 off the Metal backend. Render thread. */
 	public static long deviceAllocatedBytes() {
-		Object encoder = MetalBridge.encoder(((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).backend());
+		Object encoder = MetalBridge.currentEncoder();
 		return encoder == null ? -1 : MetalBridge.deviceAllocated(MetalBridge.ctx(encoder));
 	}
 }

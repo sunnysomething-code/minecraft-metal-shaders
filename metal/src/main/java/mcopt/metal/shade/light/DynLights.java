@@ -26,7 +26,7 @@ import mcopt.metal.shade.ShadeMsl;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.Camera;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
@@ -203,16 +203,16 @@ public final class DynLights {
 	 * This frame's lights: gather, fade, pick, pack into the next ring slot (bound from now on), refresh the occupancy and
 	 * encode the visibility volumes (enc's frame command buffer, before the world passes).
 	 */
-	public static void frame(long ctx, long enc, CameraRenderState camera, ClientLevel level, float partial) {
+	public static void frame(long ctx, long enc, Camera camera, ClientLevel level, float partial) {
 		if (!init(ctx)) return;
 		long t0 = System.nanoTime();
 		float dt = lastNanos == 0 ? 0f : Math.min((t0 - lastNanos) / 1e9f, 0.25f);
 		lastNanos = t0;
 		time = (time + dt) % 4096f;
 		frame++;
-		camX = camera.pos.x;
-		camY = camera.pos.y;
-		camZ = camera.pos.z;
+		camX = camera.getPosition().x;
+		camY = camera.getPosition().y;
+		camZ = camera.getPosition().z;
 		slot = (slot + 1) % RING;
 		DynLightNative.slot(state, slot);
 		ByteBuffer b = ring[slot];
@@ -467,10 +467,10 @@ public final class DynLights {
 		return (long) e.getId() << 3 | kind;
 	}
 
-	private static void gather(ClientLevel level, CameraRenderState camera, float partial) {
+	private static void gather(ClientLevel level, Camera camera, float partial) {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
-		boolean firstPerson = camera.isFirstPerson && player != null && mc.getCameraEntity() == player;
+		boolean firstPerson = !camera.isDetached() && player != null && mc.getCameraEntity() == player;
 		double range = DynLightConfig.range(), range2 = range * range; // (1.1) range, hand and others live
 		if (player != null && DynLightConfig.hand() && !player.isSpectator()) {
 			hands(player, partial, firstPerson ? camera : null);
@@ -581,14 +581,14 @@ public final class DynLights {
 	 * hand's side in a bright disc (Gael). Otherwise in first person at the visible item (in front of the eye, low, to the side
 	 * of its arm), in third person like any other player's.
 	 */
-	private static void hands(LocalPlayer player, float partial, CameraRenderState fp) {
+	private static void hands(LocalPlayer player, float partial, Camera fp) {
 		if (!"false".equalsIgnoreCase(System.getProperty("mcopt.shade.dynLights.playerLight", "true").trim())) {
 			DynLightTable.Def dm = DynLightTable.of(player.getMainHandItem()), doff = DynLightTable.of(player.getOffhandItem());
 			DynLightTable.Def d = doff.level() > dm.level() ? doff : dm;
 			if (d.level() > 0) {
 				Src s = source(key(player, KIND_MAIN));
 				if (fp != null) {
-					set(s, fp.pos.x, fp.pos.y, fp.pos.z, d, 1f);
+					set(s, fp.getPosition().x, fp.getPosition().y, fp.getPosition().z, d, 1f);
 				} else {
 					Vec3 e = player.getEyePosition(partial);
 					set(s, e.x, e.y, e.z, d, 1f);
@@ -606,14 +606,14 @@ public final class DynLights {
 		}
 		DynLightTable.Def dm = DynLightTable.of(player.getMainHandItem()), doff = DynLightTable.of(player.getOffhandItem());
 		if (dm.level() <= 0 && doff.level() <= 0) return;
-		double yaw = Math.toRadians(fp.yRot), pitch = Math.toRadians(fp.xRot);
+		double yaw = Math.toRadians(fp.getYRot()), pitch = Math.toRadians(fp.getXRot());
 		double cp = Math.cos(pitch);
 		double fx = -Math.sin(yaw) * cp, fy = -Math.sin(pitch), fz = Math.cos(yaw) * cp;
 		double rx = -Math.cos(yaw), rz = -Math.sin(yaw);
 		// up = right x forward
 		double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
 		double mainSide = player.getMainArm() == HumanoidArm.RIGHT ? 1 : -1;
-		double cx = fp.pos.x, cy = fp.pos.y, cz = fp.pos.z;
+		double cx = fp.getPosition().x, cy = fp.getPosition().y, cz = fp.getPosition().z;
 		if (dm.level() > 0) {
 			double s = 0.42 * mainSide;
 			setInAir(source(key(player, KIND_MAIN)), cx, cy, cz, cx + fx * 0.45 + rx * s - ux * 0.32, cy + fy * 0.45 - uy * 0.32, cz + fz * 0.45 + rz * s - uz * 0.32, dm);

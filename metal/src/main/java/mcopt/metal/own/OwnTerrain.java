@@ -8,7 +8,6 @@ import mcopt.metal.MetalBufferSlice;
 import mcopt.metal.MetalConst;
 import mcopt.metal.MetalSampler;
 import mcopt.metal.MetalTexture;
-import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -519,7 +518,7 @@ public final class OwnTerrain {
 	public static @Nullable OwnTerrain init() {
 		if (instance != null || failed) return instance;
 		try {
-			Object encoder = MetalBridge.encoder(((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).backend());
+			Object encoder = MetalBridge.currentEncoder();
 			if (encoder == null) {
 				failed = true;
 				System.out.println("mcopt-own: not on the Metal backend, off");
@@ -2169,7 +2168,7 @@ public final class OwnTerrain {
 			if (this.solid != null) {
 				this.solid.update();
 				net.minecraft.client.multiplayer.ClientLevel level = Minecraft.getInstance().level;
-				int fw = Minecraft.getInstance().gameRenderer.mainRenderTarget().width, fh = Minecraft.getInstance().gameRenderer.mainRenderTarget().height;
+				int fw = Minecraft.getInstance().getMainRenderTarget().width, fh = Minecraft.getInstance().getMainRenderTarget().height;
 				if (solid && level != null && fw > 0 && fh > 0) {
 					long sp = stack.ncalloc(16, 1, SOLID_BYTES);
 					clip.getToAddress(sp);
@@ -3005,8 +3004,8 @@ public final class OwnTerrain {
 			clip.getToAddress(q);
 			MemoryUtil.memCopy(f + 64, q + 64, 12);
 			MemoryUtil.memCopy(f + 80, q + 80, 12);
-			MemoryUtil.memPutInt(q + 96, Minecraft.getInstance().gameRenderer.mainRenderTarget().width);
-			MemoryUtil.memPutInt(q + 100, Minecraft.getInstance().gameRenderer.mainRenderTarget().height);
+			MemoryUtil.memPutInt(q + 96, Minecraft.getInstance().getMainRenderTarget().width);
+			MemoryUtil.memPutInt(q + 100, Minecraft.getInstance().getMainRenderTarget().height);
 			MemoryUtil.memPutInt(q + 116, this.qcap);
 			MemoryUtil.memPutInt(q + 120, RUN);
 			MemoryUtil.memPutInt(q + 124, COMPACT ? 1 : 0);

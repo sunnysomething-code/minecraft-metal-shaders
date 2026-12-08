@@ -20,7 +20,6 @@ import java.nio.ByteOrder;
 import mcopt.metal.shade.ShadeFrame;
 import mcopt.metal.shade.ShadeLook;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
@@ -180,7 +179,9 @@ public final class ShadeDims {
 	 * After ShadeFrame.updateAtmosphere (which, outside the overworld, computed a noon sky we don't use), before the shadow
 	 * glue and the art layer: the dimension's light, ambient, palette and exposure, or the aurora's state in the overworld.
 	 */
-	public static void update(ShadeFrame f, ClientLevel level, SkyRenderState sky, BlockPos camera, float dt, boolean snap) {
+	private static final EndSkyFlash END_FLASH = new EndSkyFlash();
+
+	public static void update(ShadeFrame f, ClientLevel level, BlockPos camera, float dt, boolean snap) {
 		dimension = f.dimension;
 		boolean changed = lastDim != f.dimension;
 		lastDim = f.dimension;
@@ -203,7 +204,7 @@ public final class ShadeDims {
 		f.exposure = f.dimension == ShadeFrame.DIM_END ? E_REF * END_EXPOSURE : E_REF;
 		for (int i = 0; i < 8; i++) java.util.Arrays.fill(f.sky.horizon[i], 0f);
 		if (f.dimension == ShadeFrame.DIM_NETHER) nether(f, level, camera, k);
-		else end(f, sky, k);
+		else end(f, level.getGameTime(), k);
 	}
 
 	private static void nether(ShadeFrame f, ClientLevel level, BlockPos camera, float k) {
@@ -254,7 +255,7 @@ public final class ShadeDims {
 	private static float fogDensity;
 	private static boolean bossFog;
 
-	private static void end(ShadeFrame f, SkyRenderState sky, float k) {
+	private static void end(ShadeFrame f, long tick, float k) {
 		float[] key = srgbLin(0xC7B8FF);
 		for (int c = 0; c < 3; c++) key[c] = 0.6f * key[c] / Math.max(luma(key), 1e-6f) + 0.4f; // half way to white: End stone keeps its tint
 		// (1.1) the player's End light (mcopt.shade.user.endLight, live; 1 = as released): the key light and the ambient
@@ -289,10 +290,10 @@ public final class ShadeDims {
 		bossFog = net.minecraft.client.Minecraft.getInstance().gui.hud.getBossOverlay().shouldCreateWorldFog();
 		fogDensity = END_FOG_SIGMA * DimsConfig.user("mcopt.shade.user.endFog") * (bossFog ? 2.5f : 1f); // (1.1) the player's End haze, live
 		// the End flash (26.x): direction from the sky state's angles, as SkyRenderer places its sprite
-		float target = sky.endFlashIntensity;
+		float target = END_FLASH.intensity(tick, f.partialTick);
 		flash += (target - flash) * Math.min(1f, k * 6f);
 		if (target > 1e-4f) {
-			Matrix3f m = new Matrix3f().rotateY((float) Math.toRadians(180f - sky.endFlashYAngle)).rotateX((float) Math.toRadians(-90f - sky.endFlashXAngle));
+			Matrix3f m = new Matrix3f().rotateY((float) Math.toRadians(180f - END_FLASH.yAngle)).rotateX((float) Math.toRadians(-90f - END_FLASH.xAngle));
 			m.transform(new Vector3f(0, 1, 0), flashDir).normalize();
 		}
 	}

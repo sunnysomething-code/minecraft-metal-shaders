@@ -18,7 +18,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.CardinalLighting;
@@ -50,9 +50,9 @@ final class LodColors {
 	}
 
 	private static final ConcurrentHashMap<BlockState, Look> LOOKS = new ConcurrentHashMap<>();
-	private static final ConcurrentHashMap<Identifier, Integer> TEXTURES = new ConcurrentHashMap<>();
+	private static final ConcurrentHashMap<ResourceLocation, Integer> TEXTURES = new ConcurrentHashMap<>();
 	private static final Look FALLBACK = new Look(0x7F7F7F, 0x6F6F6F, TINT_NONE, TINT_NONE, 0, new float[4], new float[4], false, new int[4]);
-	private static final ConcurrentHashMap<Identifier, int[]> PROFILES = new ConcurrentHashMap<>();
+	private static final ConcurrentHashMap<ResourceLocation, int[]> PROFILES = new ConcurrentHashMap<>();
 
 	private LodColors() {
 	}
@@ -157,9 +157,9 @@ final class LodColors {
 		return PROFILES.computeIfAbsent(sprite.contents().name(), LodColors::loadProfile);
 	}
 
-	private static int[] loadProfile(Identifier name) {
+	private static int[] loadProfile(ResourceLocation name) {
 		int[] out = new int[4];
-		Identifier file = name.withPath("textures/" + name.getPath() + ".png");
+		ResourceLocation file = name.withPath("textures/" + name.getPath() + ".png");
 		Optional<Resource> res = Minecraft.getInstance().getResourceManager().getResource(file);
 		if (res.isEmpty()) return out;
 		try (InputStream in = res.get().open(); NativeImage img = NativeImage.read(in)) {
@@ -223,12 +223,12 @@ final class LodColors {
 
 	/** Average of a sprite's first frame, weighted by alpha (cutout textures count only what is drawn). */
 	static int average(TextureAtlasSprite sprite) {
-		Identifier name = sprite.contents().name();
+		ResourceLocation name = sprite.contents().name();
 		return TEXTURES.computeIfAbsent(name, LodColors::load);
 	}
 
-	private static int load(Identifier name) {
-		Identifier file = name.withPath("textures/" + name.getPath() + ".png");
+	private static int load(ResourceLocation name) {
+		ResourceLocation file = name.withPath("textures/" + name.getPath() + ".png");
 		Optional<Resource> res = Minecraft.getInstance().getResourceManager().getResource(file);
 		if (res.isEmpty()) return 0x7F7F7F;
 		try (InputStream in = res.get().open(); NativeImage img = NativeImage.read(in)) {

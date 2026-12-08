@@ -8,8 +8,15 @@ import mcopt.metal.bindings.MetalCalls;
 
 /** Single-render-thread, ordered retirement of upstream Metal command buffers and acquired drawables. */
 public final class MetalSubmission implements MetalResourceOwner, AutoCloseable {
+	public interface FrameObserver {
+		void beforeCommit();
+		Runnable committed(long command);
+	}
+
+	private FrameObserver observer;
 	private final long context;
 	private final long[] commands, drawables;
+	private final Runnable[] completions;
 	private record Retirement(long submission, Runnable action) {}
 	private final ArrayDeque<Retirement> retirements = new ArrayDeque<>();
 	private long submitted, completed;
@@ -21,6 +28,7 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 		this.context = context;
 		commands = new long[Math.addExact(maxInFlight, 1)];
 		drawables = new long[commands.length];
+		completions = new Runnable[commands.length];
 		encoder = MetalCalls.mc_enc_new(context);
 		if (encoder == 0) throw new OutOfMemoryError("Cannot allocate Metal encoder");
 	}
@@ -49,6 +57,10 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 		if (failure instanceof RuntimeException error) throw error;
 	}
 
+	public void observe(FrameObserver observer) {
+		if (this.observer != null) throw new IllegalStateException("Metal frame observer already attached");
+		this.observer = Objects.requireNonNull(observer);
+	}
 	public long recordingIndex() { return submitted + 1; }
 	public long completedIndex() { return completed; }
 
@@ -61,7 +73,14 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 	public void submit(long drawable, int limit) {
 		if (limit < 0 || limit >= commands.length) throw new IllegalArgumentException("Invalid in-flight limit");
 		int tail = (first + count) % commands.length;
-		long command = MetalCalls.mc_enc_commit(encoder());
+		long command;
+		try {
+			if (observer != null) observer.beforeCommit();
+			command = MetalCalls.mc_enc_commit(encoder());
+		} catch (RuntimeException | Error failure) {
+			MetalCalls.mc_release(drawable);
+			throw failure;
+		}
 		if (command == 0) {
 			MetalCalls.mc_release(drawable);
 			throw new IllegalStateException("Metal command buffer submission failed");
@@ -70,11 +89,14 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 		drawables[tail] = drawable;
 		count++;
 		submitted++;
+		if (observer != null) completions[tail] = observer.committed(command);
 		while (count > limit) retire();
 	}
 
 	private void retire() {
 		long command = commands[first];
+		Runnable completion = completions[first];
+		completions[first] = null;
 		MetalCalls.mc_cmd_wait(command);
 		MetalCalls.mc_release(drawables[first]);
 		drawables[first] = 0;
@@ -83,9 +105,26 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 		count--;
 		// MTLCommandBufferStatusError is complete for scheduling purposes, but its output is invalid.
 		int status = MetalCalls.mc_blaze_command_status(command);
-		MetalCalls.mc_release(command);
-		finishRetirements(++completed);
+		try { finishRetirements(++completed); }
+		finally {
+			try { if (completion != null) completion.run(); }
+			finally { MetalCalls.mc_release(command); }
+		}
 		if (status == 5) throw new IllegalStateException("Metal reported a GPU command buffer error");
+	}
+
+	/** Wait for an already committed submission. Zero timeout polls; a negative timeout waits until completion. */
+	public boolean await(long index, long timeoutNanos) {
+		if (index > submitted) return false;
+		long start = System.nanoTime();
+		while (completed < index) {
+			if (timeoutNanos >= 0 && MetalCalls.mc_cmd_done(commands[first]) == 0) {
+				long left = timeoutNanos - (System.nanoTime() - start);
+				if (left <= 0) return false;
+				java.util.concurrent.locks.LockSupport.parkNanos(Math.min(left, 100_000));
+			} else retire();
+		}
+		return true;
 	}
 
 	public void drain() {
@@ -101,11 +140,8 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 		} finally {
 			// Release every retained command and drawable even if an earlier submission failed.
 			while (count > 0) {
-				MetalCalls.mc_cmd_wait(commands[first]);
-				MetalCalls.mc_release(drawables[first]);
-				MetalCalls.mc_release(commands[first]);
-				first = (first + 1) % commands.length;
-				count--;
+				try { retire(); }
+				catch (RuntimeException error) { System.err.println("[mcopt] Metal queue teardown: " + error); }
 			}
 			MetalCalls.mc_blaze_encoder_free(encoder);
 			encoder = 0;

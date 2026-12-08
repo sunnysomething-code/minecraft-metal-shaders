@@ -15,23 +15,24 @@
  */
 package mcopt.metal.mixin.shade;
 
-import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
-import mcopt.metal.MetalBufferSlice;
+import com.mojang.blaze3d.vertex.PoseStack;
 import mcopt.metal.shade.ShadeFrameUpdater;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
-import org.joml.Vector4f;
+import net.minecraft.client.renderer.LightTexture;
+import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Native shading's per-frame values, at the top of the level's frame (before its sky and terrain passes). */
-@Mixin(LevelRenderer.class)
+/** Fog color and light updates are ready. Prepare the original scene passes before the first sky primitive. */
+@Mixin(value = LevelRenderer.class, priority = 1100)
 abstract class ShadeLevelRendererMixin {
-	@Inject(method = "render", at = @At("HEAD"))
-	private void mcopt$shadeFrame(GraphicsResourceAllocator resourceAllocator, boolean renderOutline, CameraRenderState cameraState, MetalBufferSlice terrainFog,
-		Vector4f fogColor, boolean shouldRenderSky, boolean consistentDepthRequired, CallbackInfo ci) {
-		ShadeFrameUpdater.update(cameraState);
+	@Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;renderSky(Lcom/mojang/blaze3d/vertex/PoseStack;Lorg/joml/Matrix4f;FLnet/minecraft/client/Camera;ZLjava/lang/Runnable;)V"))
+	private void mcopt$shadeFrame(PoseStack pose, float partial, long time, boolean outline, Camera camera, GameRenderer game,
+		LightTexture light, Matrix4f projection, CallbackInfo ci) {
+		ShadeFrameUpdater.update(camera, pose.last().pose(), projection, partial);
 	}
 }

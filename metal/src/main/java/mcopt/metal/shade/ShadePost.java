@@ -18,7 +18,7 @@ package mcopt.metal.shade;
 import mcopt.metal.Clamp;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
+import mcopt.metal.MetalPassDescriptor;
 import mcopt.metal.MetalTexture;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -465,7 +465,7 @@ public final class ShadePost {
 	}
 
 	// ---- the redirect ------------------------------------------------------------------------------------------------------
-	private static MetalHooks.@Nullable Redirect redirect(RenderPassDescriptor d) {
+	private static MetalHooks.@Nullable Redirect redirect(MetalPassDescriptor d) {
 		if (!world && ShadeEntity.HAND) return handRedirect(d);
 		if (!world || mainColor == null) return null;
 		if (mcopt.metal.shade.dims.DimsDebug.logging()) mcopt.metal.shade.dims.DimsDebug.pass(d, mainColor); // M3.3 dev
@@ -541,7 +541,7 @@ public final class ShadePost {
 	 * through tagged variants of its pipelines (ShadeEntity.HAND_FORMAT): lit by the shade model and tone-mapped like the
 	 * world, instead of vanilla's two cardinal lights.
 	 */
-	private static MetalHooks.@Nullable Redirect handRedirect(RenderPassDescriptor d) {
+	private static MetalHooks.@Nullable Redirect handRedirect(MetalPassDescriptor d) {
 		String label = d.label().get();
 		if (!"Item in hand".equals(label)) return null;
 		var colors = d.colorAttachments();

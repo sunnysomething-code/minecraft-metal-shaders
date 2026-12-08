@@ -8,7 +8,7 @@ import mcopt.metal.mixin.lod.LodMaterialContextAccess;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.biome.Biome;
@@ -184,7 +184,7 @@ final class LodNoise {
 		}
 		this.aquifers = picker != null ? aq : null;
 		this.fluidPicker = picker;
-		this.aquiferRandom = picker != null ? random.getOrCreateRandomFactory(Identifier.withDefaultNamespace("aquifer")) : null;
+		this.aquiferRandom = picker != null ? random.getOrCreateRandomFactory(new net.minecraft.resources.ResourceLocation("aquifer")) : null;
 		ChunkGenerator gen = level.getChunkSource().getGenerator();
 		this.biomes = gen.getBiomeSource();
 		this.multi = this.biomes instanceof MultiNoiseBiomeSource m ? m : null;
@@ -204,7 +204,7 @@ final class LodNoise {
 		DensityFunction terrain = settings.noiseRouter().finalDensity();
 		boolean slide = false;
 		Optional<? extends Holder<DensityFunction>> cheese = level.registryAccess().lookupOrThrow(Registries.DENSITY_FUNCTION)
-			.get(ResourceKey.create(Registries.DENSITY_FUNCTION, Identifier.withDefaultNamespace("overworld/sloped_cheese")));
+			.get(ResourceKey.create(Registries.DENSITY_FUNCTION, new net.minecraft.resources.ResourceLocation("overworld/sloped_cheese")));
 		if (cheese.isPresent() && gen.stable(NoiseGeneratorSettings.OVERWORLD)) {
 			terrain = cheese.get().value();
 			slide = true;

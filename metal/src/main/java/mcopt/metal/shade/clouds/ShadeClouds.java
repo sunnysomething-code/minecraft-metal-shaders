@@ -128,7 +128,7 @@ public final class ShadeClouds {
 	private static boolean loadVanillaMask(long ctx) {
 		vanillaTried = true;
 		Minecraft mc = Minecraft.getInstance();
-		try (java.io.InputStream in = mc.getResourceManager().open(net.minecraft.resources.Identifier.withDefaultNamespace("textures/environment/clouds.png"));
+		try (java.io.InputStream in = mc.getResourceManager().open(new net.minecraft.resources.ResourceLocation("textures/environment/clouds.png"));
 			com.mojang.blaze3d.platform.NativeImage img = com.mojang.blaze3d.platform.NativeImage.read(in)) {
 			int w = img.getWidth(), h = img.getHeight();
 			ByteBuffer mask = MemoryUtil.memAlloc(w * h);

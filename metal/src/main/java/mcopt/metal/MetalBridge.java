@@ -1,6 +1,6 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
+
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -129,7 +129,17 @@ public final class MetalBridge {
 	}
 
 	/** The backend's encoder behind a frontend command encoder, or null when the game isn't on the Metal backend. */
-	public static @Nullable Object encoder(CommandEncoderBackend backend) {
+	private static MetalEncoder sceneEncoder;
+
+	/** Scene/shadow code records onto the exact command buffer used by Blaze3D and GLFW presentation. */
+	public static @Nullable MetalEncoder currentEncoder() {
+		if (!MetalBackend.active()) return null;
+		var frames = MetalBackend.submission();
+		if (sceneEncoder == null || sceneEncoder.frames != frames) sceneEncoder = new MetalEncoder(frames);
+		return sceneEncoder;
+	}
+
+	public static @Nullable Object encoder(Object backend) {
 		return backend instanceof MetalEncoder e ? e : null;
 	}
 

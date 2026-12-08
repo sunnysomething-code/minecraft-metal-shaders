@@ -1,6 +1,5 @@
 package mcopt.metal;
 
-import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -61,7 +60,7 @@ public final class MetalHooks {
 
 	/** Decides for each render pass whether it is taken over. */
 	public interface PassRedirector {
-		@Nullable Redirect redirect(RenderPassDescriptor descriptor);
+		@Nullable Redirect redirect(MetalPassDescriptor descriptor);
 	}
 
 	/**
@@ -77,7 +76,7 @@ public final class MetalHooks {
 	}
 
 	/** The first redirect any installed redirector makes for descriptor, or null (no redirector: null at once). */
-	static @Nullable Redirect redirect(RenderPassDescriptor descriptor) {
+	static @Nullable Redirect redirect(MetalPassDescriptor descriptor) {
 		Entry[] c = chain;
 		for (Entry e : c) {
 			Redirect r = e.redirector.redirect(descriptor);

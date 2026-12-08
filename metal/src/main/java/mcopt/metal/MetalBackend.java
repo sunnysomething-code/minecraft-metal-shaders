@@ -58,7 +58,7 @@ public final class MetalBackend {
 	public static BlazeVertices vertices() { return vertices; }
 	public static boolean active() { return surface != null; }
 	public static void drain() { surface.drain(); }
-	public static MetalResourceOwner resources() { return surface.submission(); }
+	public static mcopt.metal.blaze.MetalSubmission submission() { return surface.submission(); }
 	public static long encoder() { return surface.encoder(); }
 	public static long layer() { return surface.layer(); }
 

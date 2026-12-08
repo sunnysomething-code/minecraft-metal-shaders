@@ -10,7 +10,7 @@ import java.util.HexFormat;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 
 /** Exact opt-in removal of a HUD vignette whose packed RGB is zero. No texture-dependent or rounded-positive-source skip. */
 public final class OwnVignette {
@@ -18,7 +18,7 @@ public final class OwnVignette {
 	private static final boolean CHECK = ON || OwnProbe.ON;
 	private static volatile RenderPipeline verifiedPipeline;
 	private static final boolean AUDIT = Boolean.getBoolean("mcopt.own.vignetteAudit");
-	private static final Identifier SHADER = Identifier.withDefaultNamespace("core/position_tex_color");
+	private static final ResourceLocation SHADER = new net.minecraft.resources.ResourceLocation("core/position_tex_color");
 	private static int lastColor;
 	private static long calls, skips;
 	private static boolean lastSkipped;
@@ -46,7 +46,7 @@ public final class OwnVignette {
 	}
 
 	private static boolean matches(String file, String expected) {
-		try (InputStream in = Minecraft.getInstance().getResourceManager().open(Identifier.withDefaultNamespace("shaders/core/" + file))) {
+		try (InputStream in = Minecraft.getInstance().getResourceManager().open(new net.minecraft.resources.ResourceLocation("shaders/core/" + file))) {
 			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(in.readAllBytes())).equals(expected);
 		} catch (Exception e) {
 			return false;

@@ -52,7 +52,7 @@ final class MetalDevice implements GpuDeviceBackend {
 				new HintsAndWorkarounds(false, false, true, false),
 				DeviceType.INTEGRATED);
 		}
-		this.encoder = new MetalEncoder(this.ctx);
+		this.encoder = MetalBridge.currentEncoder();
 		// -Dmcopt.metal.cbdiag=MS: stall diagnostics on stderr (big buffer allocations, slow command buffers); see mcmetal.m.
 		String diag = System.getProperty("mcopt.metal.cbdiag");
 		if (diag != null) Native.diagEnable(Double.parseDouble(diag));

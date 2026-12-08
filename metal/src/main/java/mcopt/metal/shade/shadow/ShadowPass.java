@@ -5,15 +5,13 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mcopt.metal.MetalBuffer;
 import mcopt.metal.MetalBufferSlice;
-import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import mcopt.metal.MetalBridge;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.state.level.SkyRenderState;
+import net.minecraft.client.Camera;
 import net.minecraft.world.level.dimension.DimensionType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -231,7 +229,7 @@ public final class ShadowPass {
 	 * Fits this frame's cascades and fixes their matrices for camera cam. Idempotent within a frame. Callable by the shade
 	 * infrastructure before it packs ShadeFrame (any order relative to the shadow pass's own HEAD hook).
 	 */
-	public static void beginFrame(CameraRenderState cam) {
+	public static void beginFrame(Camera cam) {
 		if (!ShadowConfig.SHADOWS || failed || mcopt.metal.shade.ShadeBindings.fallback()) return;
 		ShadowPass p = instance;
 		if (p == null) p = instance = new ShadowPass();
@@ -279,14 +277,15 @@ public final class ShadowPass {
 
 	// ---- implementation ----
 
-	private void prepare(CameraRenderState cam) {
+	private void prepare(Camera cam) {
 		this.prepared = false;
 		this.draw[0] = this.draw[1] = false;
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.level == null || !cam.initialized) return;
-		SkyRenderState sky = mc.gameRenderer.gameRenderState().levelRenderState.skyRenderState;
-		if (sky.skybox == DimensionType.Skybox.NONE) return; // no sun: Nether
-		if (sky.skybox == DimensionType.Skybox.END) {
+		if (mc.level == null || !cam.isInitialized()) return;
+		var sky = mc.level.effects().skyType();
+		float partial = mc.getFrameTime();
+		if (sky == net.minecraft.client.renderer.DimensionSpecialEffects.SkyType.NONE) return; // no sun: Nether
+		if (sky == net.minecraft.client.renderer.DimensionSpecialEffects.SkyType.END) {
 			// M3 (mcopt.shade.endShadows; (1.1) live): the End's fixed key light (ShadeDims), so the far cascade stays cached
 			if (!mcopt.metal.shade.dims.DimsConfig.endShadows() || mcopt.metal.shade.dims.ShadeDims.paused()) return;
 			float[] e = mcopt.metal.shade.dims.ShadeDims.endLight();
@@ -296,15 +295,15 @@ public final class ShadowPass {
 			this.lightIsMoon = false;
 			this.lightKey = 0x456e64L; // constant: never forces a far redraw
 		} else {
-			this.chooseLight(mcopt.metal.shade.SunClock.angle(sky.sunAngle, 0), mcopt.metal.shade.SunClock.angle(sky.moonAngle, 1));
+			this.chooseLight(mcopt.metal.shade.SunClock.angle(mc.level.getSunAngle(partial), 0), mcopt.metal.shade.SunClock.angle((mc.level.getSunAngle(partial) + Math.PI), 1));
 		}
-		double x = cam.pos.x, y = cam.pos.y, z = cam.pos.z;
+		double x = cam.getPosition().x, y = cam.getPosition().y, z = cam.getPosition().z;
 		this.camX = x;
 		this.camY = y;
 		this.camZ = z;
 		int res = ShadowConfig.RES;
 		// near: every frame, pushed ahead of the view so more of it covers what's on screen ((1.1) its half-width read live)
-		Vector3f f = cam.orientation.transform(new Vector3f(0, 0, -1));
+		Vector3f f = cam.rotation().transform(new Vector3f(0, 0, -1));
 		double near = ShadowConfig.near(), shift = 0.4 * near;
 		this.cascades[0].fit(this.light, x + f.x * shift, y + f.y * shift, z + f.z * shift, near, res, NEAR_BACK, DEPTH_FRONT, CASTER_REACH);
 		this.draw[0] = true;
@@ -728,7 +727,7 @@ public final class ShadowPass {
 	}
 
 	private void render() {
-		Object encoder = MetalBridge.encoder(((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).backend());
+		Object encoder = MetalBridge.currentEncoder();
 		if (encoder == null || MetalBridge.inRenderPass(encoder)) {
 			this.problem("not on the Metal backend, or a render pass is open");
 			this.unrendered();
@@ -784,7 +783,7 @@ public final class ShadowPass {
 		long regionsHandle = 0, chunksHandle = 0, regionsOff = 0, chunksOff = 0, chunkAt = 0;
 		// (2.0.1 opt) skip dead Sodium transient buffer allocations when mcopt's own terrain owns all shadow casters
 		if (totalChunks > 0 || this.casters.regionCount > 0) {
-			var memory = ((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).transientMemory();
+			var memory = MetalBridge.currentEncoder().transientMemory();
 			int regionBytes = Math.max(16, this.casters.regionCount * ShadowCasters.regionBytes());
 			MetalBufferSlice.MappedView regions = memory.allocateGpuMapped(regionBytes, 16L, MetalBuffer.USAGE_UNIFORM);
 			MemoryUtil.memCopy(this.casters.regions, MemoryUtil.memAddress(regions.data()), (long) this.casters.regionCount * ShadowCasters.regionBytes());
@@ -1019,9 +1018,9 @@ public final class ShadowPass {
 
 	/** mcopt.shade.debug=1: both cascades as tiles in the top-right corner of the main target (near left, far right). */
 	private void debugView() {
-		Object encoder = MetalBridge.encoder(((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).backend());
+		Object encoder = MetalBridge.currentEncoder();
 		if (encoder == null || MetalBridge.inRenderPass(encoder)) return;
-		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
 		var color = main.getColorTexture();
 		if (color == null) return;
 		MetalBridge.flushClear(encoder, color);

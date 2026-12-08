@@ -14,7 +14,7 @@ import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
@@ -91,7 +91,7 @@ final class LodForest {
 			int count = 0;
 			List<String> plantIds = new ArrayList<>();
 			for (int i = 0; i < t.length; i++) {
-				Identifier id = registry.getKey(this.step.features().get(i));
+				ResourceLocation id = registry.getKey(this.step.features().get(i));
 				t[i] = id != null && isTree(id.getPath());
 				p[i] = LodConfig.PLANTS && id != null && !t[i] && isPlants(id.getPath());
 				if (t[i]) count++;

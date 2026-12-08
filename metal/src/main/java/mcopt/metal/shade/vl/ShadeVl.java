@@ -19,7 +19,6 @@ import mcopt.metal.Clamp;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import mcopt.metal.MetalBridge;
@@ -115,9 +114,9 @@ public final class ShadeVl {
 		}
 		try {
 			Minecraft mc = Minecraft.getInstance();
-			Object encoder = MetalBridge.encoder(((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).backend());
+			Object encoder = MetalBridge.currentEncoder();
 			if (encoder == null || MetalBridge.inRenderPass(encoder)) return;
-			RenderTarget main = mc.gameRenderer.mainRenderTarget();
+			RenderTarget main = mc.getMainRenderTarget();
 			var color = main.getColorTexture();
 			var depth = main.getDepthTexture();
 			if (color == null || depth == null || !ready(encoder, false)) return;

@@ -21,7 +21,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -199,7 +199,7 @@ public final class FastPalette {
 		List<Holder<Biome>> palette = new ArrayList<>(list.size());
 		for (Tag entry : list) {
 			if (!(entry instanceof StringTag string)) return null;
-			Identifier id = identifier(string.getAsString());
+			ResourceLocation id = identifier(string.getAsString());
 			if (id == null) return null;
 			Optional<Holder.Reference<Biome>> holder = registry.get(id);
 			if (holder.isEmpty()) return null;
@@ -243,13 +243,13 @@ public final class FastPalette {
 	}
 
 	private static Block block(String name) {
-		Identifier id = identifier(name);
+		ResourceLocation id = identifier(name);
 		if (id == null) return null;
 		Optional<Holder.Reference<Block>> holder = BuiltInRegistries.BLOCK.get(id);
 		return holder.map(Holder.Reference::value).orElse(null);
 	}
 
-	private static Identifier identifier(String name) {
-		return Identifier.read(name).result().orElse(null);
+	private static ResourceLocation identifier(String name) {
+		return ResourceLocation.read(name).result().orElse(null);
 	}
 }

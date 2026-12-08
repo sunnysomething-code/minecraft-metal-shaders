@@ -20,7 +20,6 @@ import mcopt.metal.Clamp;
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
 import java.nio.ByteBuffer;
 import mcopt.metal.MetalBridge;
 import mcopt.metal.shade.Shade;
@@ -145,7 +144,7 @@ public final class ShadeTaa {
 	/** The TAA state, made on first use on the Metal backend; null when off, on another backend or after a setup failure. */
 	public static @Nullable ShadeTaa get() {
 		if (!ON || instance != null || failed) return instance;
-		Object encoder = MetalBridge.encoder(((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).backend());
+		Object encoder = MetalBridge.currentEncoder();
 		if (encoder == null) {
 			failed = true;
 			return null;
@@ -257,6 +256,10 @@ public final class ShadeTaa {
 	}
 
 	/** GameRenderer.render, first device call: the target the world draws into this frame (mainTarget's stand-in). */
+	public static @Nullable RenderTarget activeWorldTarget() {
+		return instance != null && instance.swapped ? instance.world : null;
+	}
+
 	public RenderTarget beginWorld(RenderTarget mainTarget) {
 		// (2026-10-09) the output size: the window's, or the chosen output resolution below it (ShadeOutput): TAAU resolves into a
 		// history of that size and the final pass tone-maps at it, then one upscale pass fills the window (ShadePost)
@@ -268,7 +271,7 @@ public final class ShadeTaa {
 			this.resize(o[0], o[1]);
 		}
 		if (!this.jittered) this.updateSize();
-		MetalBridge.setSubRect(this.encoder, this.world.getColorTexture(), this.world.getDepthTexture(),
+		MetalBridge.setSubRect(this.encoder, mcopt.metal.MetalBackend.targets().attachments(this.world.frameBufferId).colorTexture(), mcopt.metal.MetalBackend.targets().attachments(this.world.frameBufferId).depthTexture(),
 			this.width < this.allocWidth || this.height < this.allocHeight ? this.width : 0, this.height);
 		this.swapped = true;
 		this.output = mainTarget;
@@ -283,7 +286,7 @@ public final class ShadeTaa {
 		this.allocScale = allocScale;
 		this.allocWidth = Math.max(1, Math.round(this.outWidth * allocScale));
 		this.allocHeight = Math.max(1, Math.round(this.outHeight * allocScale));
-		this.world.resize(this.allocWidth, this.allocHeight);
+		this.world.resize(this.allocWidth, this.allocHeight, Minecraft.ON_OSX);
 		// Everything the level renderer pairs with the main target (entity outlines, post chains) matches the world target.
 		Minecraft.getInstance().levelRenderer.resize(this.allocWidth, this.allocHeight);
 		TaaNative.resize(this.taa, this.ctx, this.outWidth, this.outHeight);
@@ -396,11 +399,11 @@ public final class ShadeTaa {
 	 * here: the hand, screen effects and GUI draw at native resolution).
 	 */
 	public void resolve(RenderTarget mainTarget) {
-		MetalBridge.flushClear(this.encoder, this.world.getColorTexture());
-		MetalBridge.flushClear(this.encoder, this.world.getDepthTexture());
-		MetalBridge.dropPendingClear(this.encoder, mainTarget.getColorTexture()); // overwritten whole
-		this.resolveTextures(MetalBridge.textureHandle(this.world.getColorTexture()), MetalBridge.textureHandle(this.world.getDepthTexture()), 0,
-			MetalBridge.textureHandle(mainTarget.getColorTexture()), TaaConfig.sharpen(this.scale));
+		MetalBridge.flushClear(this.encoder, mcopt.metal.MetalBackend.targets().attachments(this.world.frameBufferId).colorTexture());
+		MetalBridge.flushClear(this.encoder, mcopt.metal.MetalBackend.targets().attachments(this.world.frameBufferId).depthTexture());
+		MetalBridge.dropPendingClear(this.encoder, mcopt.metal.MetalBackend.targets().attachments(mainTarget.frameBufferId).colorTexture()); // overwritten whole
+		this.resolveTextures(MetalBridge.textureHandle(mcopt.metal.MetalBackend.targets().attachments(this.world.frameBufferId).colorTexture()), MetalBridge.textureHandle(mcopt.metal.MetalBackend.targets().attachments(this.world.frameBufferId).depthTexture()), 0,
+			MetalBridge.textureHandle(mcopt.metal.MetalBackend.targets().attachments(mainTarget.frameBufferId).colorTexture()), TaaConfig.sharpen(this.scale));
 	}
 
 	/**

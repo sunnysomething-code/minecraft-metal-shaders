@@ -6,7 +6,7 @@
 	"client": [
 		"ShadeFaceShadeMixin",
 		"ShadeFogMixin",
-		"ShadeGameRendererMixin",
+		"ShadeWorldTargetMixin",
 		"ShadeLevelRendererMixin",
 		"ShadeLevelExtractorMixin",
 		"ShadePostMixin",
