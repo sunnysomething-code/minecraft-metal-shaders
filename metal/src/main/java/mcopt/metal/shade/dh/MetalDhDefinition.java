@@ -78,7 +78,10 @@ public final class MetalDhDefinition extends AbstractDhApiRenderDefinition imple
 	public IDhApiSsaoRenderer getSsaoRenderer() { return null; }
 	public IDhApiFogRenderer getFogRenderer() { return null; }
 	public IDhApiAntiAliasRenderer getAntiAliasRenderer() { return null; }
-	public IDhApiVanillaFadeRenderer getVanillaFadeRenderer() { return null; }
+	private final IDhApiVanillaFadeRenderer vanillaFade = event -> {
+		if (compositor != null) compositor.fadeVanilla(event);
+	};
+	public IDhApiVanillaFadeRenderer getVanillaFadeRenderer() { return vanillaFade; }
 	public IDhApiTestTriangleRenderer getTestTriangleRenderer() { return null; }
 	private DhBoxes boxes() {
 		if (boxes == null) boxes = new DhBoxes(MetalBackend.submission(), compositor(), MetalDhDefinition::lightmap);

@@ -45,8 +45,8 @@ public final class MetalAttachments implements AutoCloseable {
 	}
 
 	// The TAA target stays allocated at maximum scale. Match the live area of the native terrain pass.
-	int drawWidth() { return world() ? worldWidth : width; }
-	int drawHeight() { return world() ? worldHeight : height; }
+	public int drawWidth() { return world() ? worldWidth : width; }
+	public int drawHeight() { return world() ? worldHeight : height; }
 
 	public void endWorld() { worldColor = 0; }
 	public boolean world() { return worldColor != 0; }

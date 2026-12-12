@@ -79,8 +79,7 @@ public final class ShadeDh {
 	/** PRESETS resolved to DH's value objects (the same instances every frame: apply() compares by identity). */
 	private static final java.util.Map<String, Object[]> PRESET_VALUES = new java.util.HashMap<>();
 	private static Object transparencyComplete;
-	private static Method setApi, getTrue;
-	private static boolean warnedFade;
+	private static Method setApi;
 	private static Class<?> fadeEnum, shadingEnum;
 	private static boolean failed, resolved, logged;
 	/**
@@ -122,17 +121,8 @@ public final class ShadeDh {
 		try {
 			apply(SSAO, shading ? off("mcopt.shade.dh.ssao") : null);
 			apply(AA, shading ? off("mcopt.shade.dh.aa") : null);
-			// (FT2.8, audit idx 100) DH's DOUBLE_PASS vanilla fade (DH's default) wipes the near world while DH composites
-			// straight into the HDR target (fade28-DOUBLE_PASS: only the LODs' dark silhouette left). An override to SINGLE_PASS from the
-			// first frame changed nothing (fade28-DOUBLE-fixed: the same image), and switching SINGLE_PASS to NONE live broke the far LODs
-			// (*ft28-dh): DH settles it at startup. NONE and SINGLE_PASS from startup are fine (fade28-NONE): only a warning here; since
-			// Keep the user's saved fade setting and apply the shader override to DH's live config entry.
+			// The 1.20.1 Metal fade reads HDR in place, so both of DH's fade callbacks are supported.
 			apply(FADE, shading ? named(fadeEnum, "mcopt.shade.dh.fade", "dh") : null);
-			if (shading && DIRECT && !warnedFade && "DOUBLE_PASS".equals(String.valueOf(getTrue.invoke(FADE.entry)))) {
-				warnedFade = true;
-				System.out.println("[mcopt] shade dh: WARNING: Distant Horizons' vanilla fade is DOUBLE_PASS, which hides the near world with mcopt-shade's"
-					+ " direct composite. Set it to SINGLE_PASS or NONE (DH settings > Graphics > Quality > Vanilla fade) and restart the game.");
-			}
 			apply(FOG, shading && LIGHT ? off("mcopt.shade.dh.fog") : null);
 			apply(SHADING, shading && LIGHT && off("mcopt.shade.dh.shading") != null ? named(shadingEnum, "-", "DISABLED") : null);
 			// FT2 (2026-10-08 night): how far around the camera DH skips LODs that the vanilla terrain covers (0..1 of the vanilla
@@ -201,7 +191,6 @@ public final class ShadeDh {
 				if (e.entry == null) return false; // DH's config not built yet: next frame
 			}
 			setApi = SSAO.entry.getClass().getMethod("setApiValue", Object.class, String.class);
-			getTrue = SSAO.entry.getClass().getMethod("getTrueValue"); // the player's own value, under any API override
 			fadeEnum = Class.forName("com.seibel.distanthorizons.api.enums.config.EDhApiMcRenderingFadeMode", true, cl);
 			shadingEnum = Class.forName("com.seibel.distanthorizons.api.enums.config.EDhApiLodShading", true, cl);
 			transparencyComplete = constant(cl, "com.seibel.distanthorizons.api.enums.rendering.EDhApiTransparency", "COMPLETE");

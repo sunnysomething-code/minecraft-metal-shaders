@@ -6,6 +6,7 @@ import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiFarFadeR
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiMetaRenderer;
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
 import com.seibel.distanthorizons.core.util.RenderUtil;
+import com.seibel.distanthorizons.core.config.Config;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -34,9 +35,12 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		public Output {
 			if (color == 0 || width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid DH output");
 		}
-		public static Output of(MetalAttachments a) { return new Output(a.drawColor(), a.colorFormat(), a.width(), a.height()); }
+		public static Output of(MetalAttachments a) { return new Output(a.drawColor(), a.colorFormat(), a.drawWidth(), a.drawHeight()); }
 	}
-	private record Pipeline(boolean fade, int format) {}
+	private enum Pass { FAR, COPY, VANILLA }
+	private long copiedAt;
+	private int loggedFades;
+	private record Pipeline(Pass pass, int format) {}
 	private final MetalSubmission frames;
 	private final Supplier<MetalAttachments> main;
 	private final Supplier<Output> output;
@@ -84,10 +88,14 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		} finally { MemoryUtil.memFree(bytes); }
 	}
 	private long create(Pipeline key) {
-		String prefix = key.fade ? MetalShaderRegistry.slotDefines(List.of("fragUniformBlock", "uMcColorTexture", "uDhColorTexture", "uDhDepthTexture"))
+		String prefix = key.pass == Pass.FAR ? MetalShaderRegistry.slotDefines(List.of("fragUniformBlock", "uMcColorTexture", "uDhColorTexture", "uDhDepthTexture"))
 			: MetalShaderRegistry.slotDefines(List.of("uCopyTexture"));
-		String source = (key.format != 70 && !key.fade ? "#define MCOPT_HDR\n" : "") + prefix + prelude
-			+ ShaderSources.resource(key.fade ? "dh_far_fade.fs.metal" : "dh_copy.fs.metal");
+		String source = (key.format != 70 && key.pass != Pass.FAR ? "#define MCOPT_HDR\n" : "") + prefix + prelude
+			+ ShaderSources.resource(switch (key.pass) {
+				case FAR -> "dh_far_fade.fs.metal";
+				case COPY -> "dh_copy.fs.metal";
+				case VANILLA -> "dh_vanilla_fade.fs.metal";
+			});
 		long fs = library(source);
 		try (var stack = MemoryStack.stackPush()) {
 			var desc = stack.ints(1, 27, 8, 0, 1, 0, 27, 0, 29, 1, key.format, 15, 0, 1, 0, 0, 1, 0, 0, 0, 3);
@@ -105,7 +113,8 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		if (closed) throw new IllegalStateException("DH compositor is closed");
 		if (level != event.clientLevelWrapper) { unload(); level = event.clientLevelWrapper; }
 		var scene = main.get();
-		size(scene.width(), scene.height());
+		size(scene.drawWidth(), scene.drawHeight());
+		copiedAt = 0;
 		began = true; faded = false;
 	}
 	@Override public void clearDhDepthAndColorTextures(DhApiRenderParam event) {
@@ -114,8 +123,8 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 	}
 	@Override public void runRenderPassCleanup(DhApiRenderParam event) { began = false; }
 
-	private void begin(Output dest, boolean fading) {
-		var p = new Pipeline(fading, dest.format);
+	private void begin(Output dest, Pass pass) {
+		var p = new Pipeline(pass, dest.format);
 		long pso = pipelines.computeIfAbsent(p, this::create);
 		long enc = frames.encoder();
 		try (var stack = MemoryStack.stackPush()) {
@@ -145,7 +154,7 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		block.position(start + 80).putInt(1).putInt(0).putLong(0);
 	}
 	@Override public void render(DhApiRenderParam event) {
-		begin(Output.of(fade), true);
+		begin(Output.of(fade), Pass.FAR);
 		long enc = frames.encoder();
 		try (var stack = MemoryStack.stackPush()) {
 			var block = stack.calloc(96);
@@ -159,11 +168,41 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		faded = true;
 	}
 	@Override public void copyToMcTexture(DhApiRenderParam event) {
-		begin(output.get(), false);
+		begin(output.get(), Pass.COPY);
 		Native.texture(frames.encoder(), 0, faded ? fade.color() : terrain.color(), sampler);
 		Native.draw(frames.encoder(), 3, 1, 0, 0);
+		copiedAt = frames.recordingIndex();
+	}
+
+	/** Fabric invokes this after entities and/or translucent terrain, according to the DH fade mode.
+	 * Read the active scene colour via framebuffer fetch. Depth is sampled, never rebound for writing. */
+	public void fadeVanilla(DhApiRenderParam event) {
+		if (copiedAt == 0 || copiedAt != frames.recordingIndex() || level != event.clientLevelWrapper) return;
+		var scene = main.get();
+		if (scene.depth() == 0 || scene.drawWidth() != terrain.width() || scene.drawHeight() != terrain.height()) return;
+		begin(Output.of(scene), Pass.VANILLA);
+		long enc = frames.encoder();
+		try (var stack = MemoryStack.stackPush()) {
+			float near = RenderUtil.getNearClipPlaneInBlocks() + 16f;
+			var block = stack.calloc(96);
+			fadeUniforms(block, event, 0f);
+			block.putFloat(0, near * 1.5f).putFloat(4, near * 1.9f);
+			block.putFloat(8, event.clientLevelWrapper.getMaxHeight());
+			block.putInt(12, Config.Client.Advanced.Debugging.lodOnlyMode.get() ? 1 : 0);
+			Native.bytes(enc, 0, MemoryUtil.memAddress(block.flip()), 96);
+			Native.texture(enc, 0, faded ? fade.color() : terrain.color(), sampler);
+			Native.texture(enc, 1, terrain.depth(), sampler);
+			Native.texture(enc, 2, scene.depth(), sampler);
+			Native.draw(enc, 3, 1, 0, 0);
+			if (loggedFades < 2) {
+				loggedFades++;
+				System.out.println("[mcopt] DH Metal terrain fade " + terrain.width() + "x" + terrain.height()
+					+ " frame " + copiedAt + " at " + near * 1.5f + ".." + near * 1.9f + " blocks");
+			}
+		}
 	}
 	public void unload() {
+		copiedAt = 0;
 		began = faded = false; level = null;
 		terrain.close(); fade.close();
 	}
