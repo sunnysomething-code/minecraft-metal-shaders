@@ -73,16 +73,19 @@ public final class MetalDhDefinition extends AbstractDhApiRenderDefinition imple
 	public IDhApiVertexBufferWrapper createVboWrapper(String name) { return geometry().createBuffer(); }
 	public IDhApiTerrainContainerUniformBufferWrapper createLodContainerUniformWrapper() { return new DhGeometry.Origin(); }
 
-	// ShadeDh applies the release's API overrides for the integrated HDR passes.
-	// DH's separate OpenGL post stages are not available on this device.
-	public IDhApiSsaoRenderer getSsaoRenderer() { return null; }
-	public IDhApiFogRenderer getFogRenderer() { return null; }
-	public IDhApiAntiAliasRenderer getAntiAliasRenderer() { return null; }
+	// DH queries all of these before deciding which stages to run.
+	private final IDhApiSsaoRenderer ssao = event -> compositor().ssao(event);
+	private final IDhApiFogRenderer fog = (event, params) -> compositor().fog(event, params);
+	private final IDhApiAntiAliasRenderer taa = event -> compositor().taa(event);
+	private final IDhApiTestTriangleRenderer test = event -> compositor().testTriangle(event);
+	public IDhApiSsaoRenderer getSsaoRenderer() { return ssao; }
+	public IDhApiFogRenderer getFogRenderer() { return fog; }
+	public IDhApiAntiAliasRenderer getAntiAliasRenderer() { return taa; }
 	private final IDhApiVanillaFadeRenderer vanillaFade = event -> {
 		if (compositor != null) compositor.fadeVanilla(event);
 	};
 	public IDhApiVanillaFadeRenderer getVanillaFadeRenderer() { return vanillaFade; }
-	public IDhApiTestTriangleRenderer getTestTriangleRenderer() { return null; }
+	public IDhApiTestTriangleRenderer getTestTriangleRenderer() { return test; }
 	private DhBoxes boxes() {
 		if (boxes == null) boxes = new DhBoxes(MetalBackend.submission(), compositor(), MetalDhDefinition::lightmap);
 		return boxes;

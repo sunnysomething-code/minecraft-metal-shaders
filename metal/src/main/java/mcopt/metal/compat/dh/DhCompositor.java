@@ -5,6 +5,7 @@ import com.seibel.distanthorizons.api.enums.rendering.EDhApiRenderPass;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiFarFadeRenderer;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiMetaRenderer;
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
+import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiFogRenderParam;
 import com.seibel.distanthorizons.core.util.RenderUtil;
 import com.seibel.distanthorizons.core.config.Config;
 import java.io.IOException;
@@ -37,7 +38,10 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		}
 		public static Output of(MetalAttachments a) { return new Output(a.drawColor(), a.colorFormat(), a.drawWidth(), a.drawHeight()); }
 	}
-	private enum Pass { FAR, COPY, VANILLA }
+	enum Pass { FAR, COPY, VANILLA, SSAO, BLUR, FOG, TAA, TEST }
+	private final DhPost post;
+	private long resolved;
+	long sampler() { return sampler; }
 	private long copiedAt;
 	private int loggedFades;
 	private record Pipeline(Pass pass, int format) {}
@@ -56,6 +60,7 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 	/** Main is the display-referred scene, while output is the active world target selected for the final DH copy. */
 	public DhCompositor(MetalSubmission frames, Supplier<MetalAttachments> main, Supplier<Output> output, String prelude, Runnable shadeGlobals) {
 		this.frames = frames; this.main = main; this.output = output; this.prelude = prelude; this.shadeGlobals = shadeGlobals;
+		post = new DhPost(this, frames);
 		terrain = new MetalAttachments(frames, true);
 		fade = new MetalAttachments(frames, false);
 		try (var stack = MemoryStack.stackPush()) {
@@ -87,7 +92,14 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 			return lib;
 		} finally { MemoryUtil.memFree(bytes); }
 	}
-	private long create(Pipeline key) {
+	private SpirvStage.Source fragment(Pipeline key) {
+		switch (key.pass) {
+			case SSAO: return DhPost.fragment("ssao/blaze/frag", "uDhDepthTexture");
+			case BLUR: return DhPost.fragment("ssao/blaze/apply", "uSourceColorTexture", "uSourceDepthTexture");
+			case FOG: return DhPost.fragment("fog/blaze/frag", "uDhDepthTexture");
+			case TAA: return DhPost.fragment("antialias/blaze/taa", "uCurrentColorSampler", "uCurrentDepthSampler", "uHistoryColorSampler");
+			default: break;
+		}
 		String prefix = key.pass == Pass.FAR ? MetalShaderRegistry.slotDefines(List.of("fragUniformBlock", "uMcColorTexture", "uDhColorTexture", "uDhDepthTexture"))
 			: MetalShaderRegistry.slotDefines(List.of("uCopyTexture"));
 		String source = (key.format != 70 && key.pass != Pass.FAR ? "#define MCOPT_HDR\n" : "") + prefix + prelude
@@ -95,14 +107,27 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 				case FAR -> "dh_far_fade.fs.metal";
 				case COPY -> "dh_copy.fs.metal";
 				case VANILLA -> "dh_vanilla_fade.fs.metal";
+				case TEST -> "dh_test.fs.metal";
+				default -> throw new IllegalArgumentException(key.pass.name());
 			});
-		long fs = library(source);
+		return new SpirvStage.Source(source, "main0");
+	}
+
+	private long create(Pipeline key) {
+		var stage = fragment(key);
+		long fs = library(stage.msl());
 		try (var stack = MemoryStack.stackPush()) {
 			var desc = stack.ints(1, 27, 8, 0, 1, 0, 27, 0, 29, 1, key.format, 15, 0, 1, 0, 0, 1, 0, 0, 0, 3);
+			// Preserve coverage. SSAO multiplies destination colour by the blurred visibility.
+			if (key.pass == Pass.BLUR || key.pass == Pass.FOG) {
+				desc.put(12, 1).put(13, key.pass == Pass.BLUR ? 0 : 4).put(14, key.pass == Pass.BLUR ? 4 : 5);
+				desc.put(16, 0).put(17, 1);
+			}
 			long error = stack.ncalloc(1, 4096, 1);
 			long pso = Native.pipelineNew(frames.context(), vertexLibrary, MemoryUtil.memAddress(stack.UTF8(vertexEntry)), fs,
-				MemoryUtil.memAddress(stack.UTF8("main0")), MemoryUtil.memAddress(desc), error, 4096);
+				MemoryUtil.memAddress(stack.UTF8(stage.entry())), MemoryUtil.memAddress(desc), error, 4096);
 			if (pso == 0) throw new IllegalStateException("DH composite PSO " + key + ": " + MemoryUtil.memUTF8(error));
+			if (Boolean.getBoolean("mcopt.shade.dh.log")) System.out.println("[mcopt] DH Metal pipeline " + key.pass);
 			return pso;
 		} finally { MetalCalls.mc_release(fs); }
 	}
@@ -114,7 +139,7 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		if (level != event.clientLevelWrapper) { unload(); level = event.clientLevelWrapper; }
 		var scene = main.get();
 		size(scene.drawWidth(), scene.drawHeight());
-		copiedAt = 0;
+		copiedAt = resolved = 0;
 		began = true; faded = false;
 	}
 	@Override public void clearDhDepthAndColorTextures(DhApiRenderParam event) {
@@ -123,7 +148,7 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 	}
 	@Override public void runRenderPassCleanup(DhApiRenderParam event) { began = false; }
 
-	private void begin(Output dest, Pass pass) {
+	void begin(Output dest, Pass pass) {
 		var p = new Pipeline(pass, dest.format);
 		long pso = pipelines.computeIfAbsent(p, this::create);
 		long enc = frames.encoder();
@@ -167,9 +192,21 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		}
 		faded = true;
 	}
+	private long result() { return resolved != 0 ? resolved : faded ? fade.color() : terrain.color(); }
+
+	public void taa(DhApiRenderParam event) { resolved = post.taa(event, result()); }
+	public void ssao(DhApiRenderParam event) { post.ssao(event); }
+	public void fog(DhApiRenderParam event, DhApiFogRenderParam fog) {
+		post.fog(event, fog);
+	}
+	public void testTriangle(DhApiRenderParam event) {
+		begin(output.get(), Pass.TEST);
+		Native.draw(frames.encoder(), 3, 1, 0, 0);
+	}
+
 	@Override public void copyToMcTexture(DhApiRenderParam event) {
 		begin(output.get(), Pass.COPY);
-		Native.texture(frames.encoder(), 0, faded ? fade.color() : terrain.color(), sampler);
+		Native.texture(frames.encoder(), 0, result(), sampler);
 		Native.draw(frames.encoder(), 3, 1, 0, 0);
 		copiedAt = frames.recordingIndex();
 	}
@@ -190,7 +227,7 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 			block.putFloat(8, event.clientLevelWrapper.getMaxHeight());
 			block.putInt(12, Config.Client.Advanced.Debugging.lodOnlyMode.get() ? 1 : 0);
 			Native.bytes(enc, 0, MemoryUtil.memAddress(block.flip()), 96);
-			Native.texture(enc, 0, faded ? fade.color() : terrain.color(), sampler);
+			Native.texture(enc, 0, result(), sampler);
 			Native.texture(enc, 1, terrain.depth(), sampler);
 			Native.texture(enc, 2, scene.depth(), sampler);
 			Native.draw(enc, 3, 1, 0, 0);
@@ -202,9 +239,9 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		}
 	}
 	public void unload() {
-		copiedAt = 0;
+		copiedAt = resolved = 0;
 		began = faded = false; level = null;
-		terrain.close(); fade.close();
+		terrain.close(); fade.close(); post.close();
 	}
 	@Override public void close() {
 		if (closed) return;
