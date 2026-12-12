@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(GlStateManager.class)
 abstract class FramebufferStateMixin {
@@ -84,5 +85,28 @@ abstract class FramebufferStateMixin {
 		if (!MetalBackend.active()) return;
 		MetalBackend.targets().clear(mask);
 		ci.cancel();
+	}
+
+	@Inject(method = "_getInteger(I)I", at = @At("HEAD"), cancellable = true)
+	private static void mcopt$integer(int key, CallbackInfoReturnable<Integer> result) {
+		if (!MetalBackend.active()) return;
+		result.setReturnValue(switch (key) {
+			case 0x0D33 -> 16384;
+			case 0x8CA6 -> MetalBackend.targets().drawFramebuffer();
+			case 0x8CAA -> MetalBackend.targets().readFramebuffer();
+			default -> throw new IllegalArgumentException("Unhandled Metal integer query " + key);
+		});
+	}
+
+	@Inject(method = "_getString(I)Ljava/lang/String;", at = @At("HEAD"), cancellable = true)
+	private static void mcopt$string(int key, CallbackInfoReturnable<String> result) {
+		if (!MetalBackend.active()) return;
+		result.setReturnValue(switch (key) {
+			case 0x1F00 -> "Apple";
+			case 0x1F01 -> MetalBackend.deviceName();
+			case 0x1F02 -> "Metal";
+			case 0x1F03 -> ""; // no OpenGL extensions
+			default -> throw new IllegalArgumentException("Unhandled Metal string query " + key);
+		});
 	}
 }

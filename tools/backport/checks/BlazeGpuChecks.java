@@ -21,7 +21,15 @@ final class BlazeGpuChecks {
 		return id;
 	}
 
+	interface AdditionalDraw {
+		void check(BlazeVertices vertices, mcopt.metal.blaze.BlazeProgram program, MetalTargets.Target target);
+	}
+
 	static void draw(MetalSubmission frames, MetalTargets targets, long readback) {
+		draw(frames, targets, readback, null);
+	}
+
+	static void draw(MetalSubmission frames, MetalTargets targets, long readback, AdditionalDraw additional) {
 		try (var programs = new BlazePrograms(frames); var vertices = new BlazeVertices(frames);
 		     var target = targets.create(true, 8, 8); var stack = MemoryStack.stackPush()) {
 			int vs = stage(programs, 0x8B31, """
@@ -73,6 +81,7 @@ final class BlazeGpuChecks {
 			vertices.map(34963, 35001).asShortBuffer().put(new short[]{0,1,2,2,3,0});
 			vertices.unmap(34963);
 			vertices.draw(program, targets, 4, 6, 5123, 0);
+			if (additional != null) additional.check(vertices, program, target);
 			vertices.deleteArray(vao); vertices.deleteBuffer(vbo); vertices.deleteBuffer(ibo);
 			targets.deleteImage(image); programs.deleteProgram(id); programs.use(0);
 			MetalCalls.mc_blit_texture_to_buffer(frames.encoder(), target.attachments.color(), 0, 4, 4, 1, 1, readback, 0, 256);

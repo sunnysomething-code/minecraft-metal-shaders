@@ -28,7 +28,7 @@ public record BlazeVertexLayout(List<Integer> strides, List<Attribute> attribute
 		};
 	}
 
-	static int metalFormat(int type, int n, boolean normalized) {
+	public static int metalFormat(int type, int n, boolean normalized) {
 		if (n < 1 || n > 4) throw new IllegalArgumentException("Invalid vertex component count " + n);
 		return switch (type) {
 			case 5126 -> 27 + n;

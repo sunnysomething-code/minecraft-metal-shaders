@@ -84,6 +84,8 @@ def artifact(path, mappings):
         require(jar.testzip() is None, "Invalid JAR CRC")
         names = set(jar.namelist())
         require(all(count == 1 for count in Counter(jar.namelist()).values()), "Duplicate JAR entries")
+        copies = [name for name in names if re.search(r" [0-9]+\.[^./]+$", name)]
+        require(not copies, f"Unexpected numbered copies in JAR: {copies[:5]}")
         require(jar.read("natives/libmcmetal.dylib") == LIB.read_bytes(), "Packaged native backend differs from verified dylib")
         metadata = json.loads(jar.read("fabric.mod.json"))
         resources = BASE / "src/main/resources"

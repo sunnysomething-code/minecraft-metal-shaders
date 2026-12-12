@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package mcopt.metal.blaze;
 
+import org.lwjgl.system.MemoryUtil;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -136,6 +137,51 @@ public final class MetalTargets implements AutoCloseable {
 		return image;
 	}
 
+	/** Screenshot.downloadTexture binds the framebuffer's color name, not a regular image. */
+	public void readTexture(int level, int format, int type, long destination) {
+		int id = boundTextures[activeUnit];
+		var target = attachmentNames.get(id);
+		if (target == null) {
+			currentImage().read(encoder, frames::drain, level, destination, format, type, pack);
+			return;
+		}
+		if (level != 0 || (target.depth == id) != (format == 0x1902))
+			throw new IllegalArgumentException("Mismatched framebuffer read");
+		var a = target.attachments;
+		readPixels(a, 0, 0, a.width(), a.height(), format, type, destination, Long.MAX_VALUE);
+	}
+
+	public void readPixels(MetalAttachments a, int x, int y, int w, int h, int format, int type, long dst, long available) {
+		if (w == 0 || h == 0) return;
+		if (type != 0x1401 || dst == 0 || x < 0 || y < 0 || w < 0 || h < 0 || x > a.width() - w || y > a.height() - h)
+			throw new IllegalArgumentException("Invalid framebuffer read");
+		boolean depth = format == 0x1902, bgr = format == 0x80E0;
+		int channels = depth ? 1 : bgr ? 3 : TexturePixels.channels(format);
+		long start = pack.start(w, channels), stride = pack.pitch(w, channels);
+		if (Math.addExact(start, (h - 1L) * stride + (long)w * channels) > available)
+			throw new IllegalArgumentException("Insufficient pixel pack storage");
+		long source = depth ? a.depth() : a.color();
+		if (source == 0) throw new IllegalStateException("Missing framebuffer attachment");
+		int pitch = (w * 4 + 255) & ~255;
+		long buffer = MetalCalls.mcl_shared_tracked_buffer(context, (long)pitch * h);
+		if (buffer == 0) throw new OutOfMemoryError("Metal framebuffer readback");
+		try {
+			MetalCalls.mc_blit_texture_to_buffer(encoder, source, 0, x, y, w, h, buffer, 0, pitch);
+			frames.drain();
+			long row = MetalCalls.mc_buffer_contents(buffer);
+			for (int i = 0; i < h; i++, row += pitch) {
+				long out = dst + start + i * stride;
+				if (depth) {
+					for (int j = 0; j < w; j++)
+						MemoryUtil.memPutByte(out + j, (byte)Math.round(255 * (1f - MemoryUtil.memGetFloat(row + j * 4L))));
+				} else if (bgr) {
+					for (int j = 0; j < w; j++) for (int k = 0; k < 3; k++)
+						MemoryUtil.memPutByte(out + j * 3L + k, MemoryUtil.memGetByte(row + j * 4L + 2 - k));
+				} else TexturePixels.copy(row, out, w, 4, 4, channels, channels);
+			}
+		} finally { MetalCalls.mcl_release(buffer); }
+	}
+
 	public void doubleBufferUploads(int id) {
 		var image = images.get(id);
 		if (image != null) image.doubleBufferUploads();
@@ -187,6 +233,8 @@ public final class MetalTargets implements AutoCloseable {
 		if (target == null) throw new IllegalArgumentException("Unknown Metal framebuffer " + framebuffer);
 		return target.attachments;
 	}
+	public int drawFramebuffer() { return write == null ? 0 : write.framebuffer; }
+	public int readFramebuffer() { return read == null ? 0 : read.framebuffer; }
 	public MetalAttachments drawTarget() { return write != null ? write.attachments : defaultBuffer(); }
 	public MetalAttachments readTarget() { return read != null ? read.attachments : defaultBuffer(); }
 
@@ -224,10 +272,15 @@ public final class MetalTargets implements AutoCloseable {
 		int right = scissor ? (int)Math.min(a.width(), (long)sx + sw) : a.width();
 		int top = scissor ? (int)Math.min(a.height(), (long)sy + sh) : a.height();
 		if (right <= x || top <= y) return;
+		float r = cr, g = cg, b = cb;
+		if (color && a.world()) {
+			var hdr = mcopt.metal.MetalShaderRegistry.formatAdapter().worldClear(r, g, b);
+			r = hdr[0]; g = hdr[1]; b = hdr[2];
+		}
 		if (x == 0 && y == 0 && right == a.width() && top == a.height() && (!color || colorMask == 15)) {
-			a.begin(color, cr, cg, cb, ca, depth, cd);
+			a.begin(color, r, g, b, ca, depth, cd);
 		} else {
-			MetalCalls.mc_blaze_clear_rect(encoder, color ? a.color() : 0, depth ? a.depth() : 0, cr, cg, cb, ca,
+			MetalCalls.mc_blaze_clear_rect(encoder, color ? a.drawColor() : 0, depth ? a.depth() : 0, r, g, b, ca,
 				depth ? (float)ClipDepth.clearValue(cd) : -1f, x, y, right - x, top - y, colorMask);
 		}
 	}

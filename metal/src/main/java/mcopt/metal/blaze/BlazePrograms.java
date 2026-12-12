@@ -96,6 +96,10 @@ public final class BlazePrograms implements AutoCloseable {
 			default -> throw new IllegalArgumentException("Unknown program parameter " + parameter);
 		};
 	}
+	public void name(int id, String name) {
+		var p = program(id);
+		if (p.linked) p.executable.name(name);
+	}
 	public int uniform(int id, String name) { var p = program(id); return p.linked ? p.executable.uniformLocation(name) : -1; }
 	public int attribute(int id, String name) { var p = program(id); return p.linked ? p.executable.attributeLocation(name) : -1; }
 

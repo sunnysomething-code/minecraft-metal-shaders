@@ -323,7 +323,11 @@ public final class ShadePost {
 		long prevDepth = taa != null && prevValid ? taa.historyDepth() : 0;
 		ShadeRender.resource(5, prevDepth);
 		ShadeBindings.setPrevDepthValid(prevDepth != 0);
+		worldAttachments = mcopt.metal.MetalBackend.targets().attachments(main.frameBufferId);
+		worldAttachments.beginWorld(hdr[frame & 1], ShadeConfig.HDR_FORMAT);
 	}
+
+	private static mcopt.metal.blaze.MetalAttachments worldAttachments;
 
 	private static void resize(int w, int h) {
 		retire(hdr[0]);
@@ -596,6 +600,8 @@ public final class ShadePost {
 	static void beforeHand(RenderTarget main) {
 		if (!world) return;
 		world = false;
+		worldAttachments.endWorld();
+		worldAttachments = null;
 		if (bridgeOpen) closeBridge();
 		mcopt.metal.shade.dims.DimsDebug.endFrame(); // M3.3 dev
 		// M3: this frame's entity draws -> the next frame's near shadow cascade

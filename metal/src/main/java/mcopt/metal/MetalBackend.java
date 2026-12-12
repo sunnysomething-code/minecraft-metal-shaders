@@ -12,6 +12,8 @@ import org.lwjgl.system.MemoryUtil;
 /** The 1.20.1 client owns one GLFW window. mcopt's Ctx, shader/pipeline caches and queue live for the process. */
 public final class MetalBackend {
 	private static long context, window;
+	private static String deviceName;
+	public static String deviceName() { return deviceName; }
 	private static MetalSurface surface;
 	private static MetalTargets targets;
 	private static BlazePrograms programs;
@@ -31,7 +33,8 @@ public final class MetalBackend {
 				var error = stack.calloc(1024);
 				context = Native.create(MemoryUtil.memAddress(name), name.remaining(), MemoryUtil.memAddress(error), error.remaining());
 				if (context == 0) throw new IllegalStateException("Cannot open Metal device: " + MemoryUtil.memUTF8(MemoryUtil.memAddress(error)));
-				System.out.println("[mcopt] Metal device: " + MemoryUtil.memUTF8(MemoryUtil.memAddress(name)));
+				deviceName = MemoryUtil.memUTF8(MemoryUtil.memAddress(name));
+				System.out.println("[mcopt] Metal device: " + deviceName);
 			}
 		}
 		return context;

@@ -15,13 +15,13 @@ import mcopt.metal.blaze.SpirvStage;
 
 /** Compile installed game assets in place, including Mojang's imports. No game process or redistributed shader assets. */
 public final class BlazeShaderChecks {
-	private static String read(JarFile jar, String path) {
+	static String read(JarFile jar, String path) {
 		try (var in = jar.getInputStream(java.util.Objects.requireNonNull(jar.getEntry(path), path))) {
 			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		} catch (IOException ex) { throw new java.io.UncheckedIOException(ex); }
 	}
 
-	private static SpirvStage stage(JarFile jar, String dir, String name, SpirvStage.Type type, Map<String, SpirvStage> cache) {
+	static SpirvStage stage(JarFile jar, String dir, String name, SpirvStage.Type type, Map<String, SpirvStage> cache) {
 		String path = dir + name + (type == SpirvStage.Type.VERTEX ? ".vsh" : ".fsh");
 		return cache.computeIfAbsent(path, key -> {
 			var preprocessor = new GlslPreprocessor() {

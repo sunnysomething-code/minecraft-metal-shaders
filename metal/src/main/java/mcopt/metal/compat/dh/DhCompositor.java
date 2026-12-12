@@ -34,7 +34,7 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		public Output {
 			if (color == 0 || width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid DH output");
 		}
-		public static Output of(MetalAttachments a) { return new Output(a.color(), a.colorFormat(), a.width(), a.height()); }
+		public static Output of(MetalAttachments a) { return new Output(a.drawColor(), a.colorFormat(), a.width(), a.height()); }
 	}
 	private record Pipeline(boolean fade, int format) {}
 	private final MetalSubmission frames;

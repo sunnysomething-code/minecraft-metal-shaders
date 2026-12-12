@@ -17,6 +17,32 @@ public final class MetalAttachments implements AutoCloseable {
 	private final int colorFormat;
 	private MetalTexture color, depth;
 	private int width, height;
+	// Borrowed from ShadePost. Leave color() and the sampler name attached to the LDR output.
+	private long worldColor;
+	private int worldFormat, handFormat;
+	private boolean handNeedsBindings;
+
+	/** Hand programs use a tagged shader variant while the physical target stays RGBA8. */
+	public void beginHand(int tag) {
+		if (world() || handFormat != 0 || colorFormat != RGBA8_UNORM)
+			throw new IllegalStateException("Invalid hand attachment transition");
+		handFormat = tag;
+		handNeedsBindings = true;
+	}
+
+	public void endHand() { handFormat = 0; handNeedsBindings = false; }
+	public int shaderFormat() { return handFormat == 0 ? colorFormat() : handFormat; }
+
+	public void beginWorld(long handle, int format) {
+		if (handle == 0 || handFormat != 0 || worldColor != 0 || (format != 115 && format != 92))
+			throw new IllegalStateException("Invalid HDR attachment transition");
+		worldColor = handle;
+		worldFormat = format;
+	}
+
+	public void endWorld() { worldColor = 0; }
+	public boolean world() { return worldColor != 0; }
+	public long drawColor() { return world() ? worldColor : color(); }
 
 	public MetalAttachments(MetalSubmission frames, boolean useDepth) {
 		this(frames, RGBA8_UNORM, useDepth);
@@ -57,7 +83,7 @@ public final class MetalAttachments implements AutoCloseable {
 
 	public MetalTexture colorTexture() { return color; }
 	public MetalTexture depthTexture() { return depth; }
-	public int colorFormat() { return colorFormat; }
+	public int colorFormat() { return world() ? worldFormat : colorFormat; }
 	public long color() { return color == null ? 0 : color.handle(); }
 	public long depth() { return depth == null ? 0 : depth.handle(); }
 	public int width() { return width; }
@@ -67,10 +93,14 @@ public final class MetalAttachments implements AutoCloseable {
 	public void begin(boolean clearColor, float r, float g, float b, float a, boolean clearDepth, double glDepth) {
 		if (color == null) throw new IllegalStateException("Framebuffer has no attachments");
 		try (var stack = MemoryStack.stackPush()) {
-			long colors = MemoryUtil.memAddress(stack.longs(color()));
+			long colors = MemoryUtil.memAddress(stack.longs(drawColor()));
 			long clears = MemoryUtil.memAddress(stack.floats(clearColor ? 1f : 0f, r, g, b, a));
-			mcopt.metal.Native.renderBegin(encoder, 1, colors, clears, depth(), clearDepth && useDepth ? 1 : 0,
+			int continued = mcopt.metal.Native.renderBegin(encoder, 1, colors, clears, depth(), clearDepth && useDepth ? 1 : 0,
 				(float)ClipDepth.clearValue(glDepth), width, height);
+			if (handNeedsBindings || (continued == 0 && (world() || handFormat != 0))) {
+				mcopt.metal.MetalShaderRegistry.formatAdapter().bindWorld(frames.context(), encoder);
+				handNeedsBindings = false;
+			}
 		}
 	}
 
@@ -85,6 +115,8 @@ public final class MetalAttachments implements AutoCloseable {
 	}
 
 	private void releaseAttachments() {
+		endWorld();
+		endHand();
 		if (color == null) return;
 		MetalCalls.mc_blaze_forget_target(encoder, color(), depth());
 		if (depth != null) depth.close();

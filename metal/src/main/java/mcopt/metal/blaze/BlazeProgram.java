@@ -17,7 +17,7 @@ import static org.lwjgl.util.spvc.Spvc.*;
 
 /** Linked Metal libraries, uniform values and render pipeline variants of one 1.20.1 program object. */
 public final class BlazeProgram implements AutoCloseable {
-	private record Pipeline(BlazeVertexLayout format, int topology, BlazeRasterState.Color color, boolean depth) {}
+	private record Pipeline(BlazeVertexLayout format, int topology, BlazeRasterState.Color color, boolean depth, int shaderFormat) {}
 	private record Location(Value value, int element) {}
 	private static final class Value {
 		final BlazeShaderLayout.Uniform field;
@@ -40,6 +40,41 @@ public final class BlazeProgram implements AutoCloseable {
 	private final Map<Pipeline, Long> pipelines = new HashMap<>();
 	private final long[] depths = new long[16];
 	private long vertex, fragment;
+	private final Map<Integer, Long> logicFragments = new HashMap<>();
+	private String pipelineName = "minecraft:pipeline/effect";
+	private final Map<Integer, Stages> worldStages = new HashMap<>();
+	private record Stages(long vertex, long fragment) {}
+
+	public void name(String name) {
+		String path = name.startsWith("rendertype_") ? name.substring("rendertype_".length()) : name;
+		pipelineName = "minecraft:pipeline/" + switch (path) {
+			case "particle" -> "translucent_particle";
+			case "entity_cutout_no_cull" -> "entity_cutout";
+			case "entity_cutout" -> "entity_cutout_cull";
+			case "entity_cutout_no_cull_z_offset" -> "entity_cutout_z_offset";
+			case "solid", "cutout", "translucent" -> path + "_block";
+			case "cutout_mipped" -> "cutout_block";
+			case "translucent_moving_block", "translucent_no_crumbling" -> "translucent_block";
+			case "item_entity_translucent_cull" -> "item_translucent";
+			default -> path;
+		};
+	}
+
+	// Adapt the pair together: per-pixel lighting needs the varyings emitted by its vertex patch.
+	private Stages worldStages(int format) {
+		var adapter = java.util.Objects.requireNonNull(mcopt.metal.MetalShaderRegistry.formatAdapter());
+		int[] formats = {format};
+		String vs = adapter.vertex(pipelineName, layout.vertex.msl(), false, formats);
+		String fs = adapter.fragment(pipelineName, layout.fragment.msl(), false, formats);
+		long v = vs.equals(layout.vertex.msl()) ? vertex : library(new SpirvStage.Source(vs, layout.vertex.entry()));
+		try {
+			long f = fs.equals(layout.fragment.msl()) ? fragment : library(new SpirvStage.Source(fs, layout.fragment.entry()));
+			return new Stages(v, f);
+		} catch (RuntimeException | Error failure) {
+			if (v != vertex) owner.releaseLater(v);
+			throw failure;
+		}
+	}
 
 	public BlazeProgram(MetalResourceOwner owner, BlazeShaderLayout layout) {
 		this.owner = owner;
@@ -121,7 +156,12 @@ public final class BlazeProgram implements AutoCloseable {
 				.put(c.srcRgb()).put(c.dstRgb()).put(c.equation()).put(c.srcAlpha()).put(c.dstAlpha()).put(c.equation());
 			d.put(p.depth ? 252 : 0).put(p.topology).flip();
 			var error = stack.calloc(2048);
-			long result = Native.pipelineNew(owner.context(), vertex, MemoryUtil.memAddress(stack.UTF8(layout.vertex.entry())), fragment,
+			var stages = p.shaderFormat == 70 ? null : worldStages.computeIfAbsent(p.shaderFormat, this::worldStages);
+			long fs = stages == null ? fragment : stages.fragment;
+			if (c.logicOp() != 0 && c.logicOp() != 0x1503)
+				fs = logicFragments.computeIfAbsent(c.logicOp(), op -> library(BlazeLogic.apply(layout.fragment, op)));
+			long result = Native.pipelineNew(owner.context(), stages == null ? vertex : stages.vertex,
+				MemoryUtil.memAddress(stack.UTF8(layout.vertex.entry())), fs,
 				MemoryUtil.memAddress(stack.UTF8(layout.fragment.entry())), MemoryUtil.memAddress(d), MemoryUtil.memAddress(error), error.remaining());
 			if (result == 0) throw new IllegalArgumentException("Cannot link Metal render pipeline: " + MemoryUtil.memUTF8(MemoryUtil.memAddress(error)));
 			return result;
@@ -133,7 +173,7 @@ public final class BlazeProgram implements AutoCloseable {
 		var target = targets.drawTarget();
 		var raster = targets.raster;
 		boolean depth = target.depth() != 0;
-		var p = new Pipeline(format, primitive == 0 ? 1 : primitive < 3 ? 2 : 3, raster.color(target.colorFormat(), targets.colorMask()), depth);
+		var p = new Pipeline(format, primitive == 0 ? 1 : primitive < 3 ? 2 : 3, raster.color(target.colorFormat(), targets.colorMask()), depth, target.shaderFormat());
 		long pipeline = pipelines.computeIfAbsent(p, this::pipeline);
 		int compare = raster.depthTest && depth ? raster.compare : 7;
 		int write = raster.depthTest && depth && targets.depthWrite() ? 1 : 0;
@@ -164,6 +204,13 @@ public final class BlazeProgram implements AutoCloseable {
 		pipelines.clear();
 		for (long depth : depths) owner.releaseLater(depth);
 		java.util.Arrays.fill(depths, 0);
+		for (var stages : worldStages.values()) {
+			if (stages.vertex != vertex) owner.releaseLater(stages.vertex);
+			if (stages.fragment != fragment) owner.releaseLater(stages.fragment);
+		}
+		worldStages.clear();
+		for (long handle : logicFragments.values()) owner.releaseLater(handle);
+		logicFragments.clear();
 		owner.releaseLater(vertex); owner.releaseLater(fragment);
 		vertex = fragment = 0;
 	}

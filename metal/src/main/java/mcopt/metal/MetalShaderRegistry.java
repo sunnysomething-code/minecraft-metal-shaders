@@ -55,6 +55,10 @@ public final class MetalShaderRegistry {
 	 * came from this registry (or is the pulled terrain twin). Returns the source to compile.
 	 */
 	public interface FormatAdapter {
+		/** Called only for a new render encoder writing the world attachment. */
+		void bindWorld(long context, long encoder);
+		float[] worldClear(float r, float g, float b);
+
 		String vertex(String pipelineName, String msl, boolean registry, int[] colorFormats);
 
 		String fragment(String pipelineName, String msl, boolean registry, int[] colorFormats);
@@ -75,7 +79,7 @@ public final class MetalShaderRegistry {
 		adapter = a;
 	}
 
-	static @Nullable FormatAdapter formatAdapter() {
+	public static @Nullable FormatAdapter formatAdapter() {
 		return adapter;
 	}
 

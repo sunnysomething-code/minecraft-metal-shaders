@@ -69,19 +69,28 @@ public final class DynLightMsl {
 	/** The patch itself (validation tools call it on dumped stages). */
 	public static String patch(String msl) {
 		int sig = msl.indexOf(VERTEX_ENTRY);
-		if (sig < 0 || msl.indexOf(CALL, sig) < 0 || !msl.contains("in.Position") || msl.contains("mcoptDynLights")) return msl;
+		if (sig < 0 || !msl.contains("in.Position") || msl.contains("mcoptDynLights")) return msl;
+		// The mapped core stages inline texelFetch or texture into one of these calls.
+		String call = CALL;
+		if (msl.indexOf(CALL, sig) < 0) {
+			if (!msl.contains("in.UV2") || !msl.contains("Sampler2Smplr [[sampler(")) return msl;
+			call = msl.contains("Sampler2.read(") ? "Sampler2.read(" : "Sampler2.sample(";
+			if (msl.indexOf(call, sig) < 0) return msl;
+		}
 		int close = closeParen(msl, sig + VERTEX_ENTRY.length() - 1);
 		if (close < 0) return msl;
 		String normal = msl.substring(0, sig).matches("(?s).*\\bfloat3 Normal \\[\\[attribute\\(\\d+\\)\\]\\];.*") ? "in.Normal" : "float3(0.0)";
 		StringBuilder body = new StringBuilder();
 		int from = close, at;
-		while ((at = msl.indexOf(CALL, from)) >= 0) {
-			int end = closeParen(msl, at + "sample_lightmap".length());
+		while ((at = msl.indexOf(call, from)) >= 0) {
+			int end = closeParen(msl, msl.indexOf('(', at));
 			if (end < 0) return msl;
-			String uv = msl.substring(at + CALL.length(), end).trim();
+			String uv = call.equals(CALL) ? msl.substring(at + CALL.length(), end).trim() : "in.UV2";
+			if (!call.equals(CALL) && !msl.substring(at, end).contains(uv)) return msl;
 			if (!uv.matches("[A-Za-z_][A-Za-z0-9_.]*")) return msl; // a plain variable (SPIRV-Cross's param_N), evaluated twice
 			body.append(msl, from, at);
-			body.append("shadeDynLightmap(").append(msl, at, end + 1).append(", ").append(uv).append(", in.Position, ").append(normal)
+			body.append("shadeDynLightmap(").append(msl, at, end + 1).append(", ").append(uv).append(msl.contains("constant float3& ChunkOffset [[buffer(")
+				? ", in.Position + ChunkOffset, " : ", in.Position, ").append(normal)
 				.append(", Sampler2, Sampler2Smplr, mcoptDynLights, mcoptDynVis)");
 			from = end + 1;
 		}

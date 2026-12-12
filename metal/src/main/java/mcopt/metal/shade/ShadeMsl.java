@@ -307,6 +307,9 @@ public final class ShadeMsl {
 
 	/** MetalShaderRegistry's format adapter for the HDR world target (see the class comment). */
 	static final MetalShaderRegistry.FormatAdapter FORMAT_ADAPTER = new MetalShaderRegistry.FormatAdapter() {
+		@Override public void bindWorld(long context, long encoder) { ShadeBindings.bind(context, encoder); }
+		@Override public float[] worldClear(float r, float g, float b) { return ShadeFrameUpdater.LOOK.ldrToHdr(r, g, b); }
+
 		@Override
 		public String vertex(String pipelineName, String msl, boolean registry, int[] colorFormats) {
 			ShadeEntity.beginVariant(); // M3: this variant's fragment follows its own vertex stage (MetalPipeline.variant)

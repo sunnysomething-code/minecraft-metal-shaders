@@ -119,7 +119,11 @@ public final class ShadeEntity {
 		if (!PIPELINES.containsKey(pipelineName)) return null;
 		String in = struct(msl, "main0_in"), out = struct(msl, "main0_out");
 		Matcher m = PROJECT.matcher(msl);
-		if (in == null || out == null || !m.find() || !msl.contains(FLIP) || !msl.contains(VERTEX_ENTRY) || !out.contains("float4 gl_Position [[position]];")) {
+		// Shaderc inlines the 1.20.1 matrix multiply into temporaries. Derive camera-relative
+		// coordinates from the actual inputs, independent of SPIR-V temporary numbering.
+		boolean legacy = msl.contains("constant float4x4& ProjMat [[buffer(")
+			&& msl.contains("constant float4x4& ModelViewMat [[buffer(") && msl.contains("in.Position");
+		if (in == null || out == null || !(legacy || m.find()) || !msl.contains(FLIP) || !msl.contains(VERTEX_ENTRY) || !out.contains("float4 gl_Position [[position]];")) {
 			log(pipelineName, "vertex shape");
 			return null;
 		}
@@ -127,7 +131,8 @@ public final class ShadeEntity {
 			log(pipelineName, "no Color / UV2 attribute");
 			return null;
 		}
-		String pos = m.group(1); // in.Position, pos or in.Position + _N.ModelOffset
+		String pos = legacy ? (msl.contains("constant float3& ChunkOffset [[buffer(")
+			? "in.Position + ChunkOffset" : "in.Position") : m.group(1);
 		String nrm = in.contains(" Normal [[attribute(") ? "in.Normal" : "float3(0.0)";
 		String patched = msl.replaceFirst(Pattern.quote("    float4 gl_Position [[position]];"), Matcher.quoteReplacement(OUT_MEMBERS + "    float4 gl_Position [[position]];"));
 		patched = patched.replace(FLIP, "out.mcoptPos = " + pos + ";\n    out.mcoptNrm = " + nrm + ";\n    out.mcoptColor = in.Color;\n"
@@ -194,6 +199,9 @@ public final class ShadeEntity {
 		String modulator = hasDt ? dt.group(1) + ".ColorModulator" : "float4(1.0)";
 		String fogV = hasFog ? "float4(" + fog.group(1) + ".FogEnvironmentalStart, " + fog.group(1) + ".FogEnvironmentalEnd, " + fog.group(1)
 			+ ".FogRenderDistanceStart, " + fog.group(1) + ".FogRenderDistanceEnd)" : "float4(1e6, 1e6, 1e6, 1e6)";
+		if (!hasDt && msl.contains("constant float4& ColorModulator [[buffer(")) modulator = "ColorModulator";
+		if (!hasFog && msl.contains("constant float& FogStart [[buffer(") && msl.contains("constant float& FogEnd [[buffer("))
+			fogV = "float4(FogStart, FogEnd, FogStart, FogEnd)";
 		String shade = "out." + member + " = shadeEntityShade(out." + member + ", Sampler0.sample(Sampler0Smplr, in.texCoord0) * in.mcoptColor * " + modulator + ", "
 			+ overlay + ", in.mcoptPos, in.mcoptNrm, in.mcoptLight, " + front + ", mcoptFrag, " + kind + ", " + fogV
 			+ ", mcoptLut, mcoptLutSmplr, mcoptShadow, mcoptShadowCmp, mcoptSF, mcoptSL, mcoptSG, mcoptSR SHADE_ENT_DL_ARGS);\n    ";

@@ -85,6 +85,9 @@ processResources {
 
 // Double-clicking the jar (java -jar) explains that it's a Fabric mod and how to install it.
 jar {
+	// Sync conflict copies have different paths but identical class names. Remapping both can silently
+	// replace a just-compiled class with stale bytecode from an older build.
+	exclude { entry -> entry.name ==~ /.* [0-9]+\.[^.]+/ }
 	dependsOn 'compileNative'
 	from(layout.buildDirectory.dir('natives'))
 	from({ configurations.shaderMacLibraries.collect { zipTree(it) } }) { include 'macos/arm64/**' }
@@ -226,5 +229,27 @@ tasks.register('verifyProductionTargets', JavaExec) {
 		}.singleFile
 		args tasks.named('remapJar').get().archiveFile.get().asFile, game
 	}
+	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
+}
+
+def worldChecks = tasks.register('compileWorldChecks', JavaCompile) {
+	dependsOn compileChecks, 'compileJava'
+	source rootProject.fileTree('tools/backport/world') { include '*.java' }
+	classpath = files(compileChecks.flatMap { it.destinationDirectory }) + sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath
+	destinationDirectory = layout.buildDirectory.dir('backport/world-checks')
+	options.compilerArgs.add('-proc:none')
+}
+
+tasks.register('verifyBackportWorld', JavaExec) {
+	group = 'verification'
+	dependsOn worldChecks, 'classes', 'compileNative'
+	classpath = files(worldChecks.flatMap { it.destinationDirectory }, compileChecks.flatMap { it.destinationDirectory }, layout.buildDirectory.dir('natives')) +
+		sourceSets.main.runtimeClasspath + configurations.shaderMacLibraries
+	mainClass = 'WorldChecks'
+	workingDir layout.buildDirectory.dir('backport/world-run').get().asFile
+	doFirst { workingDir.mkdirs() }
+	jvmArgs '--add-modules', 'jdk.incubator.vector'
+	systemProperty 'org.lwjgl.system.allocator', 'system'
+	systemProperty 'mcopt.shade', 'true'
 	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
 }

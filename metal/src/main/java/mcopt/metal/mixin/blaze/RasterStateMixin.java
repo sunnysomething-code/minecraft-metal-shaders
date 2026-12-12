@@ -118,4 +118,26 @@ public abstract class RasterStateMixin {
 		MetalBackend.targets().raster.polygonOffset = false;
 		callback.cancel();
 	}
+
+	@Inject(method = "_enableColorLogicOp", at = @At("HEAD"), cancellable = true)
+	private static void mcopt$enableLogic(CallbackInfo callback) {
+		if (!MetalBackend.active()) return;
+		MetalBackend.targets().raster.colorLogic = true;
+		callback.cancel();
+	}
+
+	@Inject(method = "_disableColorLogicOp", at = @At("HEAD"), cancellable = true)
+	private static void mcopt$disableLogic(CallbackInfo callback) {
+		if (!MetalBackend.active()) return;
+		MetalBackend.targets().raster.colorLogic = false;
+		callback.cancel();
+	}
+
+	@Inject(method = "_logicOp", at = @At("HEAD"), cancellable = true)
+	private static void mcopt$logicOp(int op, CallbackInfo callback) {
+		if (!MetalBackend.active()) return;
+		if (op < 0x1500 || op > 0x150f) throw new IllegalArgumentException("Unknown color logic operation " + op);
+		MetalBackend.targets().raster.logicOp = op;
+		callback.cancel();
+	}
 }

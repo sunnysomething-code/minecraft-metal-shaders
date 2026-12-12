@@ -81,6 +81,23 @@ abstract class TextureStateMixin {
 		if (!MetalBackend.active()) { GL11.glGetTexImage(target, level, format, type, dst); return; }
 		mcopt$check2D(target);
 		var state = MetalBackend.targets();
-		state.currentImage().read(MetalBackend.encoder(), MetalBackend::drain, level, dst, format, type, state.pack);
+		state.readTexture(level, format, type, dst);
+	}
+
+	@Redirect(method = "_readPixels(IIIIIILjava/nio/ByteBuffer;)V", at = @At(value = "INVOKE",
+		target = "Lorg/lwjgl/opengl/GL11;glReadPixels(IIIIIILjava/nio/ByteBuffer;)V", remap = false))
+	private static void mcopt$readBuffer(int x, int y, int w, int h, int format, int type, java.nio.ByteBuffer dst) {
+		if (!MetalBackend.active()) { GL11.glReadPixels(x, y, w, h, format, type, dst); return; }
+		if (!dst.isDirect() || dst.isReadOnly()) throw new IllegalArgumentException("Expected writable direct pixel buffer");
+		var state = MetalBackend.targets();
+		state.readPixels(state.readTarget(), x, y, w, h, format, type, MemoryUtil.memAddress(dst), dst.remaining());
+	}
+
+	@Redirect(method = "_readPixels(IIIIIIJ)V", at = @At(value = "INVOKE",
+		target = "Lorg/lwjgl/opengl/GL11;glReadPixels(IIIIIIJ)V", remap = false))
+	private static void mcopt$readAddress(int x, int y, int w, int h, int format, int type, long dst) {
+		if (!MetalBackend.active()) { GL11.glReadPixels(x, y, w, h, format, type, dst); return; }
+		var state = MetalBackend.targets();
+		state.readPixels(state.readTarget(), x, y, w, h, format, type, dst, Long.MAX_VALUE);
 	}
 }
