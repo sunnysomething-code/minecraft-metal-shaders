@@ -1,57 +1,57 @@
 package mcopt.metal.mixin.ownmesh;
 
-import com.mojang.blaze3d.vertex.VertexSorting;
-import mcopt.metal.own.OwnMeshStats;
-import mcopt.metal.own.OwnMeshVerify;
-import mcopt.metal.own.OwnMesher;
-import net.minecraft.client.color.block.BlockColors;
-import net.minecraft.client.renderer.SectionBufferBuilderPack;
-import net.minecraft.client.renderer.block.BlockStateModelSet;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import mcopt.metal.own.*;
+import net.minecraft.client.renderer.ChunkBufferBuilderPack;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk.RebuildTask.CompileResults;
 import net.minecraft.client.renderer.chunk.RenderChunkRegion;
-import net.minecraft.client.renderer.chunk.SectionCompiler;
-import net.minecraft.core.SectionPos;
-import org.spongepowered.asm.mixin.Final;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
+import net.minecraft.core.BlockPos;
+import net.minecraft.client.renderer.chunk.VisGraph;
+import net.minecraft.client.renderer.chunk.VisibilitySet;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
+import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
-/** -Dmcopt.own.mesh=true: our mesher instead of vanilla's compile; =verify: the digest check after it; .stats: per-section costs. */
-@Mixin(value = SectionCompiler.class, priority = 900)
+@Mixin(RenderChunk.RebuildTask.class)
 abstract class OwnMeshCompilerMixin {
-	@Shadow
-	@Final
-	private boolean ambientOcclusion;
-	@Shadow
-	@Final
-	private boolean cutoutLeaves;
-	@Shadow
-	@Final
-	private BlockStateModelSet blockModelSet;
-	@Shadow
-	@Final
-	private BlockColors blockColors;
+	@Shadow protected RenderChunkRegion region;
+	@Shadow @Final RenderChunk field_20839;
 
-	@Inject(method = "compile", at = @At("HEAD"), cancellable = true)
-	private void mcopt$ownMesh(SectionPos sectionPos, RenderChunkRegion region, VertexSorting vertexSorting, SectionBufferBuilderPack builders,
-		CallbackInfoReturnable<SectionCompiler.Results> cir) {
-		if (OwnMesher.VERIFY) OwnMeshVerify.before(this.ambientOcclusion, this.cutoutLeaves, this.blockModelSet, this.blockColors,
-			sectionPos, region, builders);
+	@Redirect(method = "compile", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/renderer/chunk/VisGraph;setOpaque(Lnet/minecraft/core/BlockPos;)V"))
+	private void mcopt$opaque(VisGraph graph, BlockPos pos) { OwnMesher.opaque(graph, pos); }
+
+	@Redirect(method = "compile", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/renderer/chunk/VisGraph;resolve()Lnet/minecraft/client/renderer/chunk/VisibilitySet;"))
+	private VisibilitySet mcopt$resolve(VisGraph graph) { return OwnMesher.resolve(graph); }
+
+	@WrapMethod(method = "compile")
+	private CompileResults mcopt$mesh(float x, float y, float z, ChunkBufferBuilderPack pack, Operation<CompileResults> original) {
 		if (OwnMeshStats.ON) OwnMeshStats.start();
-		if (!OwnMesher.ON) return;
-		SectionCompiler.Results results = OwnMesher.compile(this.ambientOcclusion, this.cutoutLeaves, this.blockModelSet, this.blockColors,
-			sectionPos, region, vertexSorting, builders);
-		if (results == null) return;
-		if (OwnMeshStats.ON) OwnMeshStats.end();
-		cir.setReturnValue(results);
+		try {
+			RenderChunkRegion snapshot = region;
+			if (snapshot == null || !(OwnMesher.ON || OwnMesher.VERIFY) || OwnTerrain.get() == null)
+				return original.call(x, y, z, pack);
+			return OwnMesher.capture(pack, snapshot, field_20839.getOrigin().immutable(), () -> original.call(x, y, z, pack),
+				((OwnQuadHolder)this)::mcopt$setQuads);
+		} finally {
+			if (OwnMeshStats.ON) OwnMeshStats.end();
+		}
 	}
 
-	@Inject(method = "compile", at = @At("RETURN"))
-	private void mcopt$ownMeshVanilla(SectionPos sectionPos, RenderChunkRegion region, VertexSorting vertexSorting, SectionBufferBuilderPack builders,
-		CallbackInfoReturnable<SectionCompiler.Results> cir) {
-		if (cir.getReturnValue() == null) return;
-		if (OwnMeshStats.ON) OwnMeshStats.end();
-		if (OwnMesher.VERIFY) OwnMeshVerify.check(sectionPos, cir.getReturnValue());
+	@Redirect(method = "compile", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/renderer/block/BlockRenderDispatcher;renderLiquid(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/BlockAndTintGetter;Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)V"))
+	private void mcopt$water(BlockRenderDispatcher renderer, BlockPos pos, BlockAndTintGetter region, VertexConsumer sink,
+		BlockState state, FluidState fluid) {
+		var light = OwnMesher.water();
+		renderer.renderLiquid(pos, region, light != null && fluid.is(FluidTags.WATER) ? light.wrap(sink) : sink, state, fluid);
 	}
 }

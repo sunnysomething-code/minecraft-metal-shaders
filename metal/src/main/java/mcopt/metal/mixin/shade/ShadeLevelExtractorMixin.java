@@ -17,39 +17,43 @@ package mcopt.metal.mixin.shade;
 
 import mcopt.metal.shade.ShadeEntityCull;
 import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.extract.LevelExtractor;
-import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
-import org.jspecify.annotations.Nullable;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** (2.0.1) Hooks LevelExtractor to advance the per-frame occlusion cache and cull entities fully hidden behind solid blocks. */
-@Mixin(LevelExtractor.class)
+@Mixin(LevelRenderer.class)
 abstract class ShadeLevelExtractorMixin {
-	@Shadow
-	private @Nullable ClientLevel level;
+	@Shadow private ClientLevel level;
 
-	@Inject(method = "extractVisibleEntities", at = @At("HEAD"))
-	private void mcopt$beginEntityCull(Camera camera, Frustum frustum, DeltaTracker deltaTracker, LevelRenderState output, CallbackInfo ci) {
-		if (!ShadeEntityCull.ON || this.level == null) return;
-		Vec3 pos = camera.position();
-		ShadeEntityCull.beginFrame(this.level, pos.x(), pos.y(), pos.z());
+	@Inject(method = "renderLevel", at = @At("HEAD"))
+	private void mcopt$beginEntityCull(com.mojang.blaze3d.vertex.PoseStack poses, float partial, long time, boolean outline,
+		Camera camera, net.minecraft.client.renderer.GameRenderer game, net.minecraft.client.renderer.LightTexture light,
+		org.joml.Matrix4f projection, CallbackInfo ci) {
+		if (!ShadeEntityCull.ON || level == null) return;
+		var pos = camera.getPosition();
+		ShadeEntityCull.beginFrame(level, pos.x, pos.y, pos.z);
 	}
 
-	@Inject(method = "isEntityVisible", at = @At("RETURN"), cancellable = true)
-	private void mcopt$cullOccludedEntity(Entity entity, Frustum frustum, double camX, double camY, double camZ, float partialTicks,
-		long chunkFadeDuration, CallbackInfoReturnable<Boolean> cir) {
-		if (cir.getReturnValue() && ShadeEntityCull.ON && ShadeEntityCull.isEntityOccluded(this.level, entity, camX, camY, camZ)) {
-			cir.setReturnValue(false);
-		}
+	@Redirect(method = "renderLevel", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
+	private boolean mcopt$visible(EntityRenderDispatcher dispatcher, Entity entity, Frustum frustum, double x, double y, double z) {
+		return dispatcher.shouldRender(entity, frustum, x, y, z) && !ShadeEntityCull.isEntityOccluded(level, entity, x, y, z);
+	}
+
+	@Redirect(method = "renderLevel", at = @At(value = "INVOKE", ordinal = 0,
+		target = "Lnet/minecraft/client/renderer/blockentity/BlockEntityRenderDispatcher;render(Lnet/minecraft/world/level/block/entity/BlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V"))
+	private void mcopt$blockEntity(net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher dispatcher, BlockEntity entity,
+		float partial, com.mojang.blaze3d.vertex.PoseStack poses, net.minecraft.client.renderer.MultiBufferSource buffers) {
+		var pos = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+		if (!ShadeEntityCull.isBlockEntityOccluded(level, entity, pos.x, pos.y, pos.z)) dispatcher.render(entity, partial, poses, buffers);
 	}
 }

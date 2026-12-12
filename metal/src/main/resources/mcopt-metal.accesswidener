@@ -2,3 +2,16 @@ accessWidener v2 named
 
 accessible class net/minecraft/client/renderer/chunk/RenderChunk
 accessible class net/minecraft/world/level/chunk/PalettedContainer$Data
+accessible class net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$ChunkTaskResult
+accessible class net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$RenderChunk$ChunkCompileTask
+accessible class net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$RenderChunk$RebuildTask
+accessible class net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$RenderChunk$RebuildTask$CompileResults
+accessible field net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$CompiledChunk hasBlocks Ljava/util/Set;
+accessible field com/mojang/blaze3d/vertex/BufferBuilder buffer Ljava/nio/ByteBuffer;
+accessible field com/mojang/blaze3d/vertex/BufferBuilder nextElementByte I
+accessible field com/mojang/blaze3d/vertex/BufferBuilder vertices I
+accessible class net/minecraft/client/renderer/LevelRenderer$RenderChunkInfo
+accessible field net/minecraft/client/renderer/LevelRenderer$RenderChunkInfo chunk Lnet/minecraft/client/renderer/chunk/ChunkRenderDispatcher$RenderChunk;
+accessible field net/minecraft/client/renderer/LevelRenderer viewArea Lnet/minecraft/client/renderer/ViewArea;
+accessible field net/minecraft/client/renderer/LevelRenderer lastViewDistance I
+accessible method net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$RenderChunk updateGlobalBlockEntities (Ljava/util/Collection;)V

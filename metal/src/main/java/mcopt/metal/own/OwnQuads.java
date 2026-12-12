@@ -2,11 +2,7 @@ package mcopt.metal.own;
 
 import mcopt.metal.Clamp;
 
-import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
-import net.minecraft.util.LightCoordsUtil;
-import org.joml.Vector3fc;
 import org.lwjgl.system.MemoryUtil;
 
 /**
@@ -412,7 +408,7 @@ public final class OwnQuads {
 					int k = (int) pl, front = (b & 1) == 0 ? k : k - 1;
 					int x = axis == 0 ? front : lx, y = axis == 1 ? front : ly, z = axis == 2 ? front : lz;
 					net.minecraft.world.level.block.state.BlockState nb = level.getBlockState(pos.set(ox + x, oy + y, oz + z));
-					net.minecraft.world.phys.shapes.VoxelShape occ = nb.getFaceOcclusionShape(facing[b].getOpposite());
+					net.minecraft.world.phys.shapes.VoxelShape occ = nb.getFaceOcclusionShape(level, pos, facing[b].getOpposite());
 					if (occ == net.minecraft.world.phys.shapes.Shapes.block()) {
 						out[0]++;
 						out[1 + b]++;
@@ -730,7 +726,11 @@ public final class OwnQuads {
 		return LOCAL.get();
 	}
 
+	int layerMask;
+
 	void reset() {
+		layerMask = 0;
+		hinted = false;
 		this.layers[0].reset();
 		this.layers[1].reset();
 		this.fluidVertex = 0;
@@ -745,31 +745,22 @@ public final class OwnQuads {
 		return this.groups;
 	}
 
-	/** A block model quad, as VertexConsumer.putBlockBakedQuad + BufferBuilder (BLOCK format) would write it. */
-	public void put(int layer, float x, float y, float z, BakedQuad quad, QuadInstance instance) {
-		int emission = quad.materialInfo().lightEmission();
-		float[] p = this.p, uv = this.uv;
-		int[] abgr = this.abgr, light = this.light;
-		for (int v = 0; v < 4; v++) {
-			Vector3fc pos = quad.position(v);
-			p[v * 3] = pos.x() + x;
-			p[v * 3 + 1] = pos.y() + y;
-			p[v * 3 + 2] = pos.z() + z;
-			long packedUv = quad.packedUV(v);
-			uv[v * 2] = Float.intBitsToFloat((int) (packedUv >> 32));
-			uv[v * 2 + 1] = Float.intBitsToFloat((int) packedUv);
-			abgr[v] = toABGR(instance.getColor(v));
-			light[v] = LightCoordsUtil.lightCoordsWithEmission(instance.getLightCoords(v), emission);
+	/** Final lit, tinted vertices emitted by the game's model or fluid renderer. */
+	void put(int layer, java.nio.ByteBuffer vertices, int offset) {
+		for (int v = 0; v < 4; v++, offset += TerrainVertexLayout.STRIDE) {
+			for (int axis = 0; axis < 3; axis++) p[3 * v + axis] = vertices.getFloat(offset + 4 * axis);
+			abgr[v] = vertices.getInt(offset + 12);
+			uv[2 * v] = vertices.getFloat(offset + 16);
+			uv[2 * v + 1] = vertices.getFloat(offset + 20);
+			light[v] = vertices.getInt(offset + 24);
 		}
-		if (OwnMergeStat.ON) this.layers[layer].spriteOk = !quad.materialInfo().sprite().contents().isAnimated();
-		if (OwnQrec.ON) {
-			Layer l = this.layers[layer];
-			l.hinted = this.hinted;
-			l.hintGreys = this.hintGreys;
-			l.hintTint = this.hintTint;
-			this.hinted = false;
-		}
-		this.layers[layer].quad(p, abgr, uv, light);
+		Layer out = layers[layer];
+		if (OwnQrStat.ON) OwnQrStat.GREY.get()[0] = hinted ? 1 : 0;
+		out.hinted = hinted;
+		out.hintGreys = hintGreys;
+		out.hintTint = hintTint;
+		hinted = false;
+		out.quad(p, abgr, uv, light);
 	}
 
 	private static int toABGR(int c) {

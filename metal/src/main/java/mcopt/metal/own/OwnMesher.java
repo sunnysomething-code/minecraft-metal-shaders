@@ -1,47 +1,17 @@
 package mcopt.metal.own;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.renderpearl.api.pipeline.IndexType;
-import mcopt.metal.MetalConst;
-import java.util.EnumMap;
-import java.util.Map;
-import net.minecraft.CrashReport;
-import net.minecraft.CrashReportCategory;
-import net.minecraft.ReportedException;
-import mcopt.metal.shade.terrain.ShadeFluidLight;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.color.block.BlockColors;
-import net.minecraft.client.renderer.ItemBlockRenderTypes;
+import java.util.function.Supplier;
+import net.minecraft.client.renderer.ChunkBufferBuilderPack;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.SectionBufferBuilderPack;
-import net.minecraft.world.level.BlockAndTintGetter;
-import net.minecraft.client.renderer.block.BlockQuadOutput;
-import net.minecraft.client.renderer.block.BlockStateModelSet;
-import net.minecraft.client.renderer.block.ModelBlockRenderer;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.CompiledChunk;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk.RebuildTask.CompileResults;
 import net.minecraft.client.renderer.chunk.RenderChunkRegion;
-import net.minecraft.client.renderer.chunk.SectionCompiler;
-import net.minecraft.client.renderer.chunk.VisGraph;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
-import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.FluidState;
-import org.jspecify.annotations.Nullable;
+import mcopt.metal.shade.terrain.ShadeFluidLight;
 
-/**
- * Our own mesher (-Dmcopt.own.mesh=true, needs -Dmcopt.own.compact): vanilla's SectionCompiler.compile restated, with the solid
- * and cutout quads going into OwnQuads (compact vertices, facing buckets) instead of BufferBuilders. Vanilla's
- * ModelBlockRenderer and LiquidBlockRenderer still compute every quad, its AO, light and tint, so the picture is vanilla's.
- * Translucent stays on vanilla's BufferBuilder (and its sort). Results carries the OwnQuads (OwnQuadHolder) to the upload
- * hook; each own layer appears in renderedLayers as a 4-byte placeholder MeshData whose draw state has the layer's real
- * counts, so vanilla's task flow (section draws, upload callbacks, mesh swap) is unchanged.
- */
+/** Compact outputs for the target game's rebuild loop, including renderer-selected Fabric model layers. */
 public final class OwnMesher {
 	public static final String MODE = System.getProperty("mcopt.own.mesh", "false");
 	/** Our quads are what the arena gets. */
@@ -93,162 +63,117 @@ public final class OwnMesher {
 	private OwnMesher() {
 	}
 
-	/** Vanilla's compile, our outputs for solid and cutout. Null when our terrain isn't up (vanilla's compile runs then). */
-	/** mcopt-shade (1.2.8): rooted plants' solid quads go to the cutout layer (see mesh); -Dmcopt.shade.foliage.cutoutPlants=false: vanilla's layers. */
+
+	private static final ThreadLocal<OwnMesher> LOCAL = ThreadLocal.withInitial(OwnMesher::new);
+	private final OwnQuads quads = OwnQuads.peek();
+	private boolean plant;
+	private TerrainQuadBuilder solid = builder(0);
+	private TerrainQuadBuilder plain = builder(2);
+	private TerrainQuadBuilder cutout = builder(1);
+
+	// The original Metal pass has one alpha-tested bucket. Separate builders may be open
+	// concurrently, and hasBlocks must still report the layer that supplied each quad.
+	private TerrainQuadBuilder builder(int source) {
+		return new TerrainQuadBuilder((bytes, offset) -> {
+			int layer = source == 0 && plant ? 1 : source;
+			quads.layerMask |= 1 << layer;
+			quads.put(layer == 0 ? 0 : 1, bytes, offset);
+		}, VERIFY) {
+			@Override
+			public void putBulkData(com.mojang.blaze3d.vertex.PoseStack.Pose pose, net.minecraft.client.renderer.block.model.BakedQuad quad,
+					float[] light, float r, float g, float b, int[] uv2, int overlay, boolean readColor) {
+				if (OwnQrec.ON || OwnQrStat.ON) {
+					int tint = 0xff000000 | Math.round(r * 255) << 16 | Math.round(g * 255) << 8 | Math.round(b * 255);
+					// OwnQrec checks against the emitted bytes before accepting any hint.
+					quads.hint(grey(light[0]), grey(light[1]), grey(light[2]), grey(light[3]), tint);
+				}
+				super.putBulkData(pose, quad, light, r, g, b, uv2, overlay, readColor);
+			}
+
+			private int grey(float light) { return 0xff000000 | (int)(light * 255) * 0x010101; }
+		};
+	}
+	private ChunkBufferBuilderPack pack;
+	private ShadeFluidLight water;
+	private OwnVisGraph graph;
+	private RenderChunkRegion region;
 	private static final boolean PLANT_CUTOUT = mcopt.metal.shade.Shade.ENABLED && !"false".equals(System.getProperty("mcopt.shade.foliage.cutoutPlants"));
 
-	public static SectionCompiler.@Nullable Results compile(boolean ambientOcclusion, boolean cutoutLeaves, BlockStateModelSet blockModelSet,
-		BlockColors blockColors, SectionPos sectionPos, RenderChunkRegion region, VertexSorting vertexSorting,
-		SectionBufferBuilderPack builders) {
-		if (OwnTerrain.get() == null) return null;
-		SectionCompiler.Results results = new SectionCompiler.Results();
-		OwnQuads quads = OwnQuads.get();
-		Map<ChunkSectionLayer, BufferBuilder> startedLayers = new EnumMap<>(ChunkSectionLayer.class);
-		// (OwnIntCompilerMixin brackets vanilla's compile with this; our HEAD hook may cancel before it runs)
-		if (OwnMaterials.ON) OwnMaterials.compiling(true);
+	public static void block(net.minecraft.world.level.block.state.BlockState state) {
+		OwnMesher m = LOCAL.get();
+		if (m.pack == null) return;
+		if (OwnGridStat.ON || OwnQrStat.ON) OwnGridStat.block(state, m.quads);
+		m.plant = ON && PLANT_CUTOUT && mcopt.metal.shade.ShadeFoliage.rootedPlant(state);
+	}
+
+	public static boolean active(Object level) { return LOCAL.get().region == level; }
+
+	public static void opaque(net.minecraft.client.renderer.chunk.VisGraph vanilla, BlockPos pos) {
+		OwnVisGraph graph = LOCAL.get().graph;
+		if (graph != null) graph.setOpaque(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15);
+		if (graph == null || VERIFY) vanilla.setOpaque(pos);
+	}
+
+	public static net.minecraft.client.renderer.chunk.VisibilitySet resolve(net.minecraft.client.renderer.chunk.VisGraph vanilla) {
+		OwnVisGraph graph = LOCAL.get().graph;
+		if (graph == null) return vanilla.resolve();
+		var result = graph.resolve();
+		if (!VERIFY) return result;
+		var reference = vanilla.resolve();
+		OwnMeshVerify.visibility(result, reference);
+		return reference;
+	}
+
+	public static BufferBuilder builder(ChunkBufferBuilderPack pack, RenderType layer, BufferBuilder original) {
+		OwnMesher mesher = LOCAL.get();
+		if (mesher.pack != pack) return original;
+		if (layer == RenderType.solid()) return mesher.solid;
+		if (ON && layer == RenderType.cutout()) return mesher.plain;
+		if (layer == RenderType.cutoutMipped()) return mesher.cutout;
+		return original;
+	}
+
+	public static ShadeFluidLight water() { return LOCAL.get().water; }
+
+	public static CompileResults capture(ChunkBufferBuilderPack pack, RenderChunkRegion region, BlockPos origin, Supplier<CompileResults> compile,
+		java.util.function.Consumer<OwnQuads> captured) {
+		OwnMesher m = LOCAL.get();
+		m.quads.reset();
+		if (m.solid.building()) m.solid = m.builder(0);
+		if (m.cutout.building()) m.cutout = m.builder(1);
+		if (m.plain.building()) m.plain = m.builder(2);
+		OwnRegion cache = REGION ? OwnRegion.of(region, origin) : null;
+		m.pack = pack;
+		m.region = region;
+		m.graph = OwnVisGraph.ON || VERIFY ? OwnVisGraph.get() : null;
 		try {
-			mesh(ambientOcclusion, cutoutLeaves, blockModelSet, blockColors, sectionPos, region, builders, results, quads, startedLayers);
+			if (ShadeFluidLight.ON) m.water = new ShadeFluidLight(cache == null ? region : cache, origin);
+			CompileResults compiled = compile.get();
+			SectionPos section = SectionPos.of(origin);
+			if (VERIFY) OwnMeshVerify.check(section, compiled);
+			if (HIDDEN) countHidden(m.quads, region, section);
+			if (OwnMergeStat.ON) OwnMergeStat.count(m.quads);
+			if (OwnTieGroups.ON) m.quads.groups = OwnTieGroups.build(m.quads, OwnTerrain.RUN);
+			if (ON) captured.accept(m.quads);
+			return compiled;
 		} finally {
-			// cleared, not restored: vanilla's compile is cancelled, so OwnIntCompilerMixin's RETURN hook won't clear it
-			if (OwnMaterials.ON) OwnMaterials.compiling(false);
+			m.pack = null;
+			m.graph = null;
+			m.region = null;
+			m.plant = false;
+			m.water = null;
+			if (cache != null) cache.release();
 		}
-		for (Map.Entry<ChunkSectionLayer, BufferBuilder> entry : startedLayers.entrySet()) {
-			ChunkSectionLayer layer = entry.getKey();
-			MeshData mesh = entry.getValue().build();
-			if (mesh != null) {
-				if (layer == ChunkSectionLayer.TRANSLUCENT) results.transparencyState = mesh.sortQuads(builders.buffer(layer), vertexSorting);
-				results.renderedLayers.put(layer, mesh);
-			}
-		}
-		for (int l = 0; l < 2; l++) {
-			int n = quads.layers[l].total();
-			if (n == 0) continue;
-			ChunkSectionLayer layer = l == 0 ? ChunkSectionLayer.SOLID : ChunkSectionLayer.CUTOUT;
-			ByteBufferBuilder buffer = builders.buffer(layer);
-			buffer.reserve(4);
-			ByteBufferBuilder.Result placeholder = buffer.build();
-			results.renderedLayers.put(layer, new MeshData(placeholder,
-				new MeshData.DrawState(layer.vertexFormat(), n * 4, n * 6, MetalConst.Topology.QUADS, IndexType.least(n * 4))));
-		}
-		// (-Dmcopt.own.mesh.tieGroups: the identical-corner groups, here on the worker, from the final quads)
-		if (OwnTieGroups.ON) quads.groups = OwnTieGroups.build(quads, OwnTerrain.RUN);
-		((OwnQuadHolder) (Object) results).mcopt$setQuads(quads);
-		if (HIDDEN) countHidden(quads, region, sectionPos);
-		if (OwnMergeStat.ON) OwnMergeStat.count(quads);
-		return results;
 	}
 
-	/**
-	 * The block loop of vanilla's compile. With startedLayers null (verify), translucent quads are dropped and nothing else of
-	 * results is touched but what vanilla's loop touches (block entities, visibility).
-	 */
-	static void mesh(boolean ambientOcclusion, boolean cutoutLeaves, BlockStateModelSet blockModelSet,
-		BlockColors blockColors, SectionPos sectionPos, RenderChunkRegion region, SectionBufferBuilderPack builders, SectionCompiler.Results results,
-		OwnQuads quads, @Nullable Map<ChunkSectionLayer, BufferBuilder> startedLayers) {
-		BlockPos minPos = sectionPos.origin();
-		VisGraph visGraph = OwnVisGraph.ON ? null : new VisGraph();
-		OwnVisGraph ownVis = OwnVisGraph.ON ? OwnVisGraph.get() : null;
-		ModelBlockRenderer blockRenderer = new ModelBlockRenderer(ambientOcclusion, true, blockColors);
-		var blockDispatcher = Minecraft.getInstance().getBlockRenderer();
-		OwnRegion own = REGION ? OwnRegion.of(region, minPos) : null;
-		ModelBlockRenderer.enableCaching();
-		try {
-			BlockAndTintGetter level = own != null ? own : region;
-			OwnBlockRenderer ownRenderer = own != null && OwnBlockRenderer.ON ? OwnBlockRenderer.get(ambientOcclusion, blockColors) : null;
-			if (ownRenderer != null) ownRenderer.qrecSink = OwnQrec.ON ? quads : null;
-			VertexConsumer[] translucent = new VertexConsumer[1];
-			// mcopt-shade (1.2.8, issue #61): a rooted plant's solid quads in the cutout layer, where the foliage sways (ShadeFoliage.rootedPlant)
-			boolean[] plant = new boolean[1];
-			BlockQuadOutput quadOutput = (x, y, z, quad, instance) -> {
-				ChunkSectionLayer layer = quad.materialInfo().layer();
-				if (layer == ChunkSectionLayer.SOLID) quads.put(plant[0] ? 1 : 0, x, y, z, quad, instance);
-				else if (layer == ChunkSectionLayer.CUTOUT) quads.put(1, x, y, z, quad, instance);
-				else if (startedLayers != null) translucent(startedLayers, builders, translucent).putBlockBakedQuad(x, y, z, quad, instance);
-			};
-			BlockQuadOutput opaqueQuadOutput = (x, y, z, quad, instance) -> quads.put(0, x, y, z, quad, instance);
-			ShadeFluidLight fluidLight = ShadeFluidLight.ON && startedLayers != null ? new ShadeFluidLight(level, minPos) : null;
-			// With Fabric API's renderer API loaded, blocks go through its renderer as Fabric API's own compile patch does
-			OwnApi.Mesher api = OwnApi.mesher(ambientOcclusion, blockColors, quads, () -> startedLayers != null ? translucent(startedLayers, builders, translucent) : Discard.INSTANCE);
-			// BlockPos.betweenClosed's order (x fastest, then y, then z) with its one mutable cursor, without the iterator
-			BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-			int minX = minPos.getX(), minY = minPos.getY(), minZ = minPos.getZ();
-			for (int i = 0; i < 4096; i++) {
-				pos.set(minX + (i & 15), minY + (i >> 4 & 15), minZ + (i >> 8));
-				BlockState blockState = level.getBlockState(pos);
-				if (OwnGridStat.ON || OwnQrStat.ON) OwnGridStat.block(blockState, quads);
-				if (OwnMaterials.ON) OwnMaterials.block(pos.getX(), pos.getY(), pos.getZ(), blockState);  // as OwnIntCompilerMixin's redirect
-				if (!blockState.isAir()) {
-					try {
-						if (blockState.isSolidRender(level, pos)) {
-							if (ownVis != null) ownVis.setOpaque(i & 15, i >> 4 & 15, i >> 8);
-							else visGraph.setOpaque(pos);
-						}
-						if (blockState.hasBlockEntity() && startedLayers != null) {
-							BlockEntity blockEntity = region.getBlockEntity(pos);
-							if (blockEntity != null) results.blockEntities.add(blockEntity);
-						}
-						FluidState fluidState = blockState.getFluidState();
-						if (!fluidState.isEmpty()) {
-							RenderType layer = ItemBlockRenderTypes.getRenderLayer(fluidState);
-							VertexConsumer out = layer == RenderType.solid() ? quads.fluid[0]
-								: layer == RenderType.cutout() || layer == RenderType.cutoutMipped() ? quads.fluid[1]
-								: startedLayers != null ? translucent(startedLayers, builders, translucent) : Discard.INSTANCE;
-							if (fluidLight != null && fluidState.is(net.minecraft.tags.FluidTags.WATER)) out = fluidLight.wrap(out);
-							blockDispatcher.renderLiquid(pos, level, out, blockState, fluidState);
-						}
-						plant[0] = PLANT_CUTOUT && startedLayers != null && mcopt.metal.shade.ShadeFoliage.rootedPlant(blockState);
-						if (blockState.getRenderShape() == RenderShape.MODEL && api != null) {
-							// vanilla's region, not OwnRegion: Fabric API extends RenderChunkRegion (block entity render data, biomes) for FRAPI models
-							api.block(SectionPos.sectionRelative(pos.getX()), SectionPos.sectionRelative(pos.getY()), SectionPos.sectionRelative(pos.getZ()), region, pos,
-								blockState, blockModelSet.get(blockState), blockState.getSeed(pos));
-						} else if (blockState.getRenderShape() == RenderShape.MODEL && ownRenderer != null) {
-							ownRenderer.tesselateBlock(ModelBlockRenderer.forceOpaque(cutoutLeaves, blockState) ? opaqueQuadOutput : quadOutput,
-								SectionPos.sectionRelative(pos.getX()), SectionPos.sectionRelative(pos.getY()), SectionPos.sectionRelative(pos.getZ()), own, pos,
-								blockState, blockModelSet.get(blockState), blockState.getSeed(pos));
-						} else if (blockState.getRenderShape() == RenderShape.MODEL) {
-							blockRenderer.tesselateBlock(ModelBlockRenderer.forceOpaque(cutoutLeaves, blockState) ? opaqueQuadOutput : quadOutput,
-								SectionPos.sectionRelative(pos.getX()), SectionPos.sectionRelative(pos.getY()), SectionPos.sectionRelative(pos.getZ()), level, pos,
-								blockState, blockModelSet.get(blockState), blockState.getSeed(pos));
-						}
-					} catch (Throwable t) {
-						CrashReport report = CrashReport.forThrowable(t, "Tesselating block in world");
-						CrashReportCategory category = report.addCategory("Block being tesselated");
-						CrashReportCategory.populateBlockDetails(category, region, pos, blockState);
-						throw new ReportedException(report);
-					}
-				}
-			}
-		} finally {
-			ModelBlockRenderer.clearCache();
-			if (own != null) own.release();
+	public static void store(OwnTerrain terrain, CompiledChunk compiled, OwnQuads quads) {
+		for (int i = 0; i < 2; i++) {
+			if (quads.layers[i].total() == 0) continue;
+			RenderType layer = i == 0 ? RenderType.solid() : RenderType.cutoutMipped();
+			terrain.storeQuads(compiled, layer, quads.layers[i]);
+			if ((quads.layerMask & 1 << i) != 0) compiled.hasBlocks.add(layer);
 		}
-		// (verify reads it too: our visibility is compared with vanilla's)
-		results.visibilitySet = ownVis != null ? ownVis.resolve() : visGraph.resolve();
-	}
-
-	private static VertexConsumer translucent(Map<ChunkSectionLayer, BufferBuilder> startedLayers, SectionBufferBuilderPack builders, VertexConsumer[] cache) {
-		VertexConsumer c = cache[0];
-		if (c == null) {
-			BufferBuilder builder = new BufferBuilder(builders.buffer(ChunkSectionLayer.TRANSLUCENT), MetalConst.Topology.QUADS, ChunkSectionLayer.TRANSLUCENT.vertexFormat());
-			startedLayers.put(ChunkSectionLayer.TRANSLUCENT, builder);
-			cache[0] = c = builder;
-		}
-		return c;
-	}
-
-	/** Verify mode's sink for translucent fluid vertices (vanilla's own compile has them already). */
-	private enum Discard implements VertexConsumer {
-		INSTANCE;
-
-
-		@Override public VertexConsumer vertex(double x, double y, double z) { return this; }
-		@Override public VertexConsumer color(int r, int g, int b, int a) { return this; }
-		@Override public VertexConsumer uv(float u, float v) { return this; }
-		@Override public VertexConsumer overlayCoords(int u, int v) { return this; }
-		@Override public VertexConsumer uv2(int u, int v) { return this; }
-		@Override public VertexConsumer normal(float x, float y, float z) { return this; }
-		@Override public void endVertex() {}
-		@Override public void defaultColor(int r, int g, int b, int a) {}
-		@Override public void unsetDefaultColor() {}
+		if ((quads.layerMask & 4) != 0) compiled.hasBlocks.add(RenderType.cutout());
+		terrain.storeTieGroups(compiled, quads.groups());
 	}
 }

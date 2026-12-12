@@ -346,6 +346,10 @@ public final class OwnRegion implements BlockAndTintGetter {
 		return b;
 	}
 
+	boolean solidAt(BlockState state, int x, int y, int z) {
+		return state.isSolidRender(this, scratch.set(x, y, z));
+	}
+
 	boolean lightPermeable(int px, int py, int pz) {
 		var state = this.stateAt(px, py, pz);
 		var pos = this.scratch.set(px, py, pz);

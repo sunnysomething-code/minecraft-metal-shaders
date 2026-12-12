@@ -6,8 +6,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mcopt.metal.MetalBuffer;
 import mcopt.metal.MetalBufferSlice;
 import mcopt.metal.MetalConst;
-import mcopt.metal.MetalSampler;
-import mcopt.metal.MetalTexture;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -21,10 +19,13 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import mcopt.metal.MetalBridge;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.util.Util;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
+import mcopt.metal.MetalPassDescriptor;
+import mcopt.metal.MetalBackend;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import net.minecraft.Util;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector4f;
@@ -227,7 +228,7 @@ public final class OwnTerrain {
 		SHADOW_LISTS = SHADOW_CLASSES ? 8 : 4, SHADOW_ARGS_BYTES = SHADOW_CLASSES ? 512 : 128;
 	static final int DRAW_FRAME_BYTES = 80;
 
-	private static @Nullable OwnTerrain instance;
+	private static volatile @Nullable OwnTerrain instance;
 	private static boolean failed;
 
 	private final Object encoder;
@@ -400,9 +401,7 @@ public final class OwnTerrain {
 		boolean tOut;
 		/** TS_BUILD: the full order's sorted quad copy (arena units, 64 bytes a quad) and its units' records (after the order ones); the filtered version's copy and records. */
 		int sortStart = -1, sortUnits, sRecStart = -1, fSort = -1, fSortUnits, fsRec = -1;
-		/** When it was stored (System.nanoTime) and whether it was ever published: an unpublished mesh 10 s old is an orphan (sweepOrphans). */
-		final long storedNs = System.nanoTime();
-		boolean published;
+
 		/** TFLAT: the version's kept quad count; the full and filtered versions' list entries (native ints, malloc'd) and counts. */
 		int fKept;
 		long eFull, eFilt;
@@ -546,23 +545,17 @@ public final class OwnTerrain {
 		return this.enc;
 	}
 
-	public static boolean takes(ChunkSectionLayer layer) {
+	public static boolean takes(RenderType layer) {
 		if (instance == null) return false;
-		if (layer != ChunkSectionLayer.TRANSLUCENT) return true;
-		// The option itself, not the frame's render state : the option is set before its allChanged() rebuild is
-		// scheduled, the render state follows a frame later, so a section compiled in between would land in a store not drawn.
-		// With improved transparency vanilla keeps translucent terrain (its OIT draws it). mcopt-shade (1.2.2): not while the
-		// shading runs, which keeps the OIT off (ShadeOitMixin): then nothing drew the water, glass and ice (Gael, the Fabulous
-		// preset: "se desapareció toda el agua"; run v122-fab-before). The same test as ShadeOitMixin's.
-		boolean oit = Minecraft.getInstance().options.improvedTransparency().get()
-			&& !(mcopt.metal.shade.Shade.ENABLED && !"false".equals(System.getProperty("mcopt.shade.oitOff")));
-		return TRANSLUCENT && !oit;
+		if (layer == RenderType.solid() || layer == RenderType.cutoutMipped()) return true;
+		if (layer == RenderType.cutout()) return OwnMesher.ON;
+		return layer == RenderType.translucent() && TRANSLUCENT && !Minecraft.useShaderTransparency();
 	}
 
 	// ---- any thread: the section compiler's results and the sections' lifecycle ----
 
 	/** A meshing worker's solid or cutout layer: into the arena, sorted into facing buckets. vertices: vanilla's BLOCK vertices. */
-	public void store(Object mesh, ChunkSectionLayer layer, ByteBuffer vertices) {
+	public void store(Object mesh, RenderType layer, ByteBuffer vertices) {
 		long t0 = STATS ? System.nanoTime() : 0;
 		int bytes = vertices.remaining(), n = bytes / QUAD_BYTES;
 		long src = MemoryUtil.memAddress(vertices);
@@ -661,7 +654,7 @@ public final class OwnTerrain {
 			OwnQrec.layer(true);
 			stored = new Layer(aligned / 5 * 8, n, runs, mat, null, unit, recUnits, start, n);
 		}
-		this.meshes.computeIfAbsent(mesh, k -> new OwnMesh()).layers[layer == ChunkSectionLayer.SOLID ? 0 : 1] = stored;
+		this.meshes.computeIfAbsent(mesh, k -> new OwnMesh()).layers[layer == RenderType.solid() ? 0 : 1] = stored;
 		if (STATS) {
 			STORES.increment();
 			STORE_NS.add(System.nanoTime() - t0);
@@ -721,7 +714,7 @@ public final class OwnTerrain {
 	 * -Dmcopt.own.mesh: a worker's solid or cutout layer from our own mesher (OwnQuads), already compact and bucketed: one copy
 	 * into the arena. Same bytes and draw units as store() makes of vanilla's vertices for the same quads.
 	 */
-	public void storeQuads(Object mesh, ChunkSectionLayer layer, OwnQuads.Layer quads) {
+	public void storeQuads(Object mesh, RenderType layer, OwnQuads.Layer quads) {
 		long t0 = STATS ? System.nanoTime() : 0;
 		int n = quads.total();
 		int start, qrecUnit = -1, qrecUnits = 0, raw = -1;
@@ -769,7 +762,7 @@ public final class OwnTerrain {
 			int[][] boxes = quads.arenaBoxes();
 			subs = OwnQuads.subboxes(runs, boxes[0], boxes[1], null);
 		}
-		this.meshes.computeIfAbsent(mesh, k -> new OwnMesh()).layers[layer == ChunkSectionLayer.SOLID ? 0 : 1] = new Layer(start, n, runs, mat, subs, qrecUnit, qrecUnits, raw, 0);
+		this.meshes.computeIfAbsent(mesh, k -> new OwnMesh()).layers[layer == RenderType.solid() ? 0 : 1] = new Layer(start, n, runs, mat, subs, qrecUnit, qrecUnits, raw, 0);
 		if (STATS) {
 			STORES.increment();
 			STORE_NS.add(System.nanoTime() - t0);
@@ -859,12 +852,7 @@ public final class OwnTerrain {
 
 	/** Vanilla's sorted index buffer (6 indices a quad, the quad's first vertex first) as a quad order into the arena at unit start. */
 	private void writeOrder(ByteBuffer indices, int n, int start) {
-		int bytes = indices.remaining(), size = bytes / (n * 6);
-		long src = MemoryUtil.memAddress(indices), dst = this.arenaAddress + (long) start * ARENA_QUAD;
-		for (int q = 0; q < n; q++) {
-			int first = size == 2 ? Short.toUnsignedInt(MemoryUtil.memGetShort(src + q * 12L)) : MemoryUtil.memGetInt(src + q * 24L);
-			MemoryUtil.memPutInt(dst + q * 4L, first >> 2);
-		}
+		TerrainVertexLayout.writeOrder(indices, n, this.arenaAddress + (long) start * ARENA_QUAD);
 	}
 
 	/** A meshing worker's translucent layer: vertices in compile order, and the compile's sorted quad order. */
@@ -920,6 +908,11 @@ public final class OwnTerrain {
 			m.tPlane = plane;
 			m.tFace = face;
 		}
+	}
+
+	public boolean ownsTranslucent(Object key) {
+		OwnMesh mesh = meshes.get(key);
+		return mesh != null && mesh.layers[2] != null;
 	}
 
 	/** A resort of a translucent layer (vanilla's ResortTransparencyTask): the new quad order replaces the old one. */
@@ -1070,9 +1063,9 @@ public final class OwnTerrain {
 		}
 		recUsed = this.recAlloc.used();
 		recCap = this.recAlloc.capacity();
-		System.out.printf("mcopt-own reset: %d meshes released; arena %.1f -> %.1f of %.0f MB used (was %.0f)" + (renewed ? ", pages renewed" : ", kept") + ", records %d of %d, lists %d, sorted copies %.1f MB, orphans swept so far %d; own Metal buffers %d, %.1f MB%n",
+		System.out.printf("mcopt-own reset: %d meshes released; arena %.1f -> %.1f of %.0f MB used (was %.0f)" + (renewed ? ", pages renewed" : ", kept") + ", records %d of %d, lists %d, sorted copies %.1f MB; own Metal buffers %d, %.1f MB%n",
 			meshesBefore, usedBefore * (double) ARENA_QUAD / 1048576, used * (double) ARENA_QUAD / 1048576, cap * (double) ARENA_QUAD / 1048576,
-			capBefore * (double) ARENA_QUAD / 1048576, recUsed, recCap, this.listCap, TS_SORTED_BYTES.get() / 1048576.0, this.orphansSwept,
+			capBefore * (double) ARENA_QUAD / 1048576, recUsed, recCap, this.listCap, TS_SORTED_BYTES.get() / 1048576.0,
 			OwnNative.liveBuffers(), OwnNative.liveBufferBytes() / 1048576.0);
 	}
 
@@ -1143,25 +1136,6 @@ public final class OwnTerrain {
 		while (!this.deferred.isEmpty()) ((Runnable) this.deferred.pollFirst()[1]).run();
 	}
 
-	private long orphansSwept, orphanSweepAt;
-
-	/**
-	 * Meshes stored but never published within 10 s (compile results of a dispatcher that is gone, or superseded before vanilla set
-	 * them): vanilla never releases them, so they'd hold their arena units forever. Every 5 s, render thread.
-	 */
-	private void sweepOrphans() {
-		long now = System.nanoTime();
-		if (now < this.orphanSweepAt) return;
-		this.orphanSweepAt = now + 5_000_000_000L;
-		for (java.util.Map.Entry<Object, OwnMesh> e : this.meshes.entrySet()) {
-			OwnMesh m = e.getValue();
-			if (!m.published && m.slot < 0 && now - m.storedNs > 10_000_000_000L) {
-				this.release(e.getKey());
-				this.orphansSwept++;
-			}
-		}
-	}
-
 	// ---- render thread: the frame ----
 
 	private void beginFrame() {
@@ -1180,7 +1154,6 @@ public final class OwnTerrain {
 		int k = (int) (this.frame % FRAMES);
 		this.dirtyCount[k] = 0;
 		this.processEvents();
-		this.sweepOrphans();
 		if (OwnPosTable.ON) {
 			// exactPos: table entries the published quads use, into the arena (after the events: each was queued after its entries)
 			this.arenaLock.readLock().lock();
@@ -1245,7 +1218,6 @@ public final class OwnTerrain {
 
 	private void publish(Publish p) {
 		OwnMesh m = this.meshes.get(p.mesh);
-		if (m != null) m.published = true;
 		if (m != null && m.recStart < 0) this.buildRecords(m, p.slot);
 		if (OwnTieGroups.ON && m != null && !m.grpDone) this.publishGroups(m);
 		if (QUAD_OWNERS && m != null) {
@@ -2068,12 +2040,36 @@ public final class OwnTerrain {
 		}
 	}
 
+	public void drawLayer(RenderType layer, net.minecraft.world.phys.Vec3 pos, Matrix4fc view, Matrix4fc projection,
+		int distance, List<ChunkRenderDispatcher.RenderChunk> visible) {
+		var targets = MetalBackend.targets();
+		var target = targets.drawTarget();
+		var atlas = targets.image(RenderSystem.getShaderTexture(0));
+		var light = targets.image(RenderSystem.getShaderTexture(2));
+		OwnCapture.sampler(atlas);
+		OwnCapture.sampler(light);
+		var scene = MetalBridge.currentEncoder();
+		var frame = new TerrainFrame(scene, pos, view, projection, atlas, light, target.width(), target.height());
+		try (var color = target.colorTexture().view(0, 1); var depth = target.depthTexture().view(0, 1)) {
+			scene.createRenderPass(new MetalPassDescriptor(() -> "Main",
+				List.of(new MetalPassDescriptor.Attachment<>(color, Optional.empty())),
+				new MetalPassDescriptor.Attachment<>(depth, OptionalDouble.empty()),
+				new MetalPassDescriptor.Area(0, 0, target.width(), target.height())));
+			try {
+				if (layer == RenderType.solid()) drawOpaque(frame, distance, 0, atlas.sampler(), atlas.handle(), visible);
+				else drawTranslucent(frame, 0, atlas.sampler(), atlas.handle(), visible);
+			} finally {
+				scene.submitRenderPass();
+			}
+		}
+	}
+
 	/**
 	 * Vanilla's opaque terrain group (solid, cutout) for this frame, into the level's open render pass. False when nothing
 	 * could be drawn (no render encoder open): the caller then lets vanilla draw.
 	 */
-	public boolean drawOpaque(CameraRenderState camera, int renderDistance, long fadeMs, MetalSampler sampler, MetalTexture.View atlas,
-		List<SectionRenderDispatcher.RenderSection> visible) {
+	private boolean drawOpaque(TerrainFrame camera, int renderDistance, long fadeMs, long sampler, long atlas,
+		List<ChunkRenderDispatcher.RenderChunk> visible) {
 		if (!MetalBridge.inRenderPass(this.encoder)) return false;
 		if (NO_FADE) fadeMs = 0;
 		this.beginFrame();
@@ -2101,8 +2097,8 @@ public final class OwnTerrain {
 		if (prefilter) quads = false;
 		boolean occ = OCC && !mode.equals("noocc") || mode.equals("occ") || pyr;
 		int k = (int) (this.frame % FRAMES);
-		MetalBufferSlice projection = RenderSystem.getProjectionMatrixBuffer(), fog = RenderSystem.getShaderFog();
-		MetalBuffer globals = RenderSystem.getGlobalSettingsUniform();
+		MetalBufferSlice projection = camera.projection, fog = camera.fog;
+		MetalBufferSlice globals = camera.globals;
 		if (projection == null || fog == null || globals == null) return false;
 		Matrix4f proj = new Matrix4f();
 		long pa = MetalBridge.bufferAddress(projection.buffer());
@@ -2110,7 +2106,7 @@ public final class OwnTerrain {
 		else proj.set(camera.projectionMatrix);
 		Matrix4fc view = camera.viewRotationMatrix;
 		Matrix4f clip = new Matrix4f(proj).mul(view);
-		MetalBufferSlice terrain = RenderSystem.getDynamicUniforms().writeTerrainTransform(new Matrix4f(view), atlas.getWidth(0), atlas.getHeight(0));
+		MetalBufferSlice terrain = camera.terrain;
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long f = stack.ncalloc(16, 1, CULL_FRAME_BYTES);
 			Vector4f pl = new Vector4f();
@@ -2176,7 +2172,7 @@ public final class OwnTerrain {
 					MemoryUtil.memCopy(f + 80, sp + 80, 12);
 					MemoryUtil.memCopy(f + 96, sp + 96, 12);
 					MemoryUtil.memPutInt(sp + 128, renderDistance);
-					MemoryUtil.memPutInt(sp + 132, level.getMinSectionY());
+					MemoryUtil.memPutInt(sp + 132, level.getMinSection());
 					MemoryUtil.memPutInt(sp + 136, Math.min(64, level.getSectionsCount()));
 					MemoryUtil.memPutInt(sp + 140, OwnSolid.GRID);
 					int ow = SOLID_WIDTH, oh = Math.max(1, Math.round(SOLID_WIDTH * (float) fh / fw));
@@ -2205,14 +2201,14 @@ public final class OwnTerrain {
 			long u = stack.nmalloc(8, 8 * 8);
 			MemoryUtil.memPutLong(u, MetalBridge.useBuffer(this.encoder, projection.buffer()));
 			MemoryUtil.memPutLong(u + 8, projection.offset());
-			MemoryUtil.memPutLong(u + 16, MetalBridge.useBuffer(this.encoder, globals));
-			MemoryUtil.memPutLong(u + 24, 0);
+			MemoryUtil.memPutLong(u + 16, MetalBridge.useBuffer(this.encoder, globals.buffer()));
+			MemoryUtil.memPutLong(u + 24, globals.offset());
 			MemoryUtil.memPutLong(u + 32, MetalBridge.useBuffer(this.encoder, terrain.buffer()));
 			MemoryUtil.memPutLong(u + 40, terrain.offset());
 			MemoryUtil.memPutLong(u + 48, MetalBridge.useBuffer(this.encoder, fog.buffer()));
 			MemoryUtil.memPutLong(u + 56, fog.offset());
-			MetalTexture.View light = Minecraft.getInstance().gameRenderer.lightmap();
-			MetalSampler lightSampler = RenderSystem.getSamplerCache().getClampToEdge(MetalConst.Filter.LINEAR);
+			long light = camera.light;
+			long lightSampler = camera.lightSampler;
 			long d = stack.ncalloc(16, 1, DRAW_FRAME_BYTES);
 			MemoryUtil.memPutInt(d + 4, fc != null ? nowMs : (int) (Util.getMillis() - this.baseMs));
 			MemoryUtil.memPutInt(d + 8, (int) fadeMs);
@@ -2238,9 +2234,7 @@ public final class OwnTerrain {
 			if (fc != null) {
 				if (OwnCapture.ON && OwnCapture.active()) {
 					// (-Dmcopt.own.capture: the samplers, the pass before our opaque block; frag.draw binds everything it needs anyway)
-					OwnCapture.sampler(sampler);
-					OwnCapture.sampler(lightSampler);
-					OwnCapture.image(this.enc, "preO", MetalBridge.viewHandle(atlas), MetalBridge.viewHandle(light));
+					OwnCapture.image(this.enc, "preO", atlas, light);
 				}
 				fragSplit = this.frag.draw(fc, d, arena, this.tables[k], this.recBuffer, u, atlas, sampler, light, lightSampler);
 				if (OwnCapture.ON && OwnCapture.active()) fragSplit |= OwnCapture.image(this.enc, "postO", 0, 0);
@@ -2325,7 +2319,7 @@ public final class OwnTerrain {
 	 */
 	public boolean shadowCull(int slot, Matrix4fc clip, float lx, float ly, float lz, float @Nullable [] depth, int part, int parts) {
 		if (this.maxSlot < 0 || this.frame == 0) return false;
-		net.minecraft.client.renderer.ViewArea va = Minecraft.getInstance().levelRenderer.viewArea();
+		net.minecraft.client.renderer.ViewArea va = Minecraft.getInstance().levelRenderer.viewArea;
 		if (va == null) return false;
 		if (this.shCap[slot] != this.listCap) {
 			for (long b : new long[] {this.shLists[slot], this.shTested[slot], this.shFat[slot]}) if (b != 0) this.later(() -> OwnNative.release(b));
@@ -2336,7 +2330,7 @@ public final class OwnTerrain {
 			if (this.shArgs[slot] == 0) this.shArgs[slot] = OwnNative.buffer(this.ctx, SHADOW_ARGS_BYTES, 2);
 			this.shCap[slot] = this.listCap;
 		}
-		net.minecraft.world.phys.Vec3 pos = Minecraft.getInstance().gameRenderer.mainCamera().position();
+		net.minecraft.world.phys.Vec3 pos = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
 		final float shift = 4096.0F;
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long f = stack.ncalloc(16, 1, CULL_FRAME_BYTES);
@@ -2369,7 +2363,7 @@ public final class OwnTerrain {
 			MemoryUtil.memPutInt(f + 96, bx >> 4);
 			MemoryUtil.memPutInt(f + 100, by >> 4);
 			MemoryUtil.memPutInt(f + 104, bz >> 4);
-			MemoryUtil.memPutInt(f + 112, va.getViewDistance());
+			MemoryUtil.memPutInt(f + 112, Minecraft.getInstance().levelRenderer.lastViewDistance);
 			MemoryUtil.memPutInt(f + 116, this.maxSlot + 1);
 			MemoryUtil.memPutInt(f + 120, this.shCap[slot]);
 			MemoryUtil.memPutInt(f + 128, RUN);
@@ -2447,7 +2441,7 @@ public final class OwnTerrain {
 	private long tVerifyFrames, tVerifyBad, tVerifyLog;
 
 	/** =verify: the visible walk's slots with translucent units, far to near, must be exactly OwnVisible's order. */
-	private void verifyTranslucentOrder(List<SectionRenderDispatcher.RenderSection> visible, int[] order, int count) {
+	private void verifyTranslucentOrder(List<ChunkRenderDispatcher.RenderChunk> visible, int[] order, int count) {
 		int j = 0;
 		boolean ok = true;
 		for (int i = visible.size() - 1; i >= 0 && ok; i--) {
@@ -2698,7 +2692,7 @@ public final class OwnTerrain {
 	 * render-distance fog start (the largest cylindrical distance + 1 below it, as the cull's lean test): there the render-distance fog is 0
 	 * and the environmental fog linear, so a per-vertex fog would be exact. Logged every 5 s.
 	 */
-	private void tFogStat(CameraRenderState camera, MetalBufferSlice fog, int @Nullable [] order, int orderCount, List<SectionRenderDispatcher.RenderSection> visible) {
+	private void tFogStat(TerrainFrame camera, MetalBufferSlice fog, int @Nullable [] order, int orderCount, List<ChunkRenderDispatcher.RenderChunk> visible) {
 		long fa = MetalBridge.bufferAddress(fog.buffer());
 		if (fa == 0) return;
 		float rdStart = MemoryUtil.memGetFloat(fa + fog.offset() + 24), rdEnd = MemoryUtil.memGetFloat(fa + fog.offset() + 28),
@@ -2732,14 +2726,14 @@ public final class OwnTerrain {
 		}
 	}
 
-	public boolean drawTranslucent(CameraRenderState camera, long fadeMs, MetalSampler sampler, MetalTexture.View atlas, List<SectionRenderDispatcher.RenderSection> visible) {
+	private boolean drawTranslucent(TerrainFrame camera, long fadeMs, long sampler, long atlas, List<ChunkRenderDispatcher.RenderChunk> visible) {
 		if (!TRANSLUCENT || !MetalBridge.inRenderPass(this.encoder)) return false;
 		// (probe modes "notrans" / "skipall": our translucent terrain not drawn, the frame's translucent cost measured apart)
 		if (PROBE_MS > 0 && (PROBE_MODES[this.probeMode].equals("notrans") || PROBE_MODES[this.probeMode].equals("skipall"))) return true;
 		if (NO_FADE) fadeMs = 0;
 		int k = (int) (this.frame % FRAMES);
-		MetalBufferSlice projection = RenderSystem.getProjectionMatrixBuffer(), fog = RenderSystem.getShaderFog();
-		MetalBuffer globals = RenderSystem.getGlobalSettingsUniform();
+		MetalBufferSlice projection = camera.projection, fog = camera.fog;
+		MetalBufferSlice globals = camera.globals;
 		if (projection == null || fog == null || globals == null) {
 			if (mcopt.metal.shade.terrain.ShadeTerrain.ON) mcopt.metal.shade.terrain.ShadeTerrain.beforeTranslucent(this.encoder); // (vanilla's water then)
 			return false;
@@ -2941,19 +2935,19 @@ public final class OwnTerrain {
 		else proj.set(camera.projectionMatrix);
 		Matrix4fc view = camera.viewRotationMatrix;
 		Matrix4f clip = new Matrix4f(proj).mul(view);
-		MetalBufferSlice terrain = RenderSystem.getDynamicUniforms().writeTerrainTransform(new Matrix4f(view), atlas.getWidth(0), atlas.getHeight(0));
+		MetalBufferSlice terrain = camera.terrain;
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long u = stack.nmalloc(8, 8 * 8);
 			MemoryUtil.memPutLong(u, MetalBridge.useBuffer(this.encoder, projection.buffer()));
 			MemoryUtil.memPutLong(u + 8, projection.offset());
-			MemoryUtil.memPutLong(u + 16, MetalBridge.useBuffer(this.encoder, globals));
-			MemoryUtil.memPutLong(u + 24, 0);
+			MemoryUtil.memPutLong(u + 16, MetalBridge.useBuffer(this.encoder, globals.buffer()));
+			MemoryUtil.memPutLong(u + 24, globals.offset());
 			MemoryUtil.memPutLong(u + 32, MetalBridge.useBuffer(this.encoder, terrain.buffer()));
 			MemoryUtil.memPutLong(u + 40, terrain.offset());
 			MemoryUtil.memPutLong(u + 48, MetalBridge.useBuffer(this.encoder, fog.buffer()));
 			MemoryUtil.memPutLong(u + 56, fog.offset());
-			MetalTexture.View light = Minecraft.getInstance().gameRenderer.lightmap();
-			MetalSampler lightSampler = RenderSystem.getSamplerCache().getClampToEdge(MetalConst.Filter.LINEAR);
+			long light = camera.light;
+			long lightSampler = camera.lightSampler;
 			long d = stack.ncalloc(16, 1, DRAW_FRAME_BYTES);
 			MemoryUtil.memPutInt(d + 4, (int) (Util.getMillis() - this.baseMs));
 			MemoryUtil.memPutInt(d + 8, (int) fadeMs);
@@ -2968,14 +2962,14 @@ public final class OwnTerrain {
 				// (1.2.9 far water: the far run first, in its own stage; drawn with no instances when there is none, so its pipeline is
 				// made before the first frame that has one, as thalf's lean part)
 				OwnNative.draw(this.own, this.enc, 3 | half | mcopt.metal.shade.terrain.ShadeTerrain.K_WFAR | OwnFrag.tKind(), d, DRAW_FRAME_BYTES, this.arenaBuffer, this.tables[k],
-					this.recBuffer, this.tLists[k], this.tArgs, k * 64L + 32, u, MetalBridge.viewHandle(atlas), MetalBridge.samplerHandle(sampler), MetalBridge.viewHandle(light),
-					MetalBridge.samplerHandle(lightSampler), 0);
+					this.recBuffer, this.tLists[k], this.tArgs, k * 64L + 32, u, atlas, sampler, light,
+					lightSampler, 0);
 				MemoryUtil.memPutInt(d, farN);  // (DrawFrame.listBase: the near part's first entry)
 				this.tsLeanUnits += farN;
 			}
 			if (richN > 0 || !leanPart)
 				OwnNative.draw(this.own, this.enc, 3 | half | OwnFrag.tKind(), d, DRAW_FRAME_BYTES, this.arenaBuffer, this.tables[k], this.recBuffer, this.tLists[k], this.tArgs, k * 64L, u,
-					MetalBridge.viewHandle(atlas), MetalBridge.samplerHandle(sampler), MetalBridge.viewHandle(light), MetalBridge.samplerHandle(lightSampler),
+					atlas, sampler, light, lightSampler,
 					TFLAT ? this.tIndices(at) : 0);
 			if (leanPart || this.tHalfNow && !this.tLeanWarm) {
 				// (the lean pipeline is made on its first draw: the first half frame draws it, with no instances if there is no lean part,
@@ -2983,7 +2977,7 @@ public final class OwnTerrain {
 				this.tLeanWarm = true;
 				MemoryUtil.memPutInt(d, richN);  // (DrawFrame.listBase: the lean part's first entry)
 				OwnNative.draw(this.own, this.enc, 3 | half | 1 << 19 | OwnFrag.tKind(), d, DRAW_FRAME_BYTES, this.arenaBuffer, this.tables[k], this.recBuffer, this.tLists[k], this.tArgs,
-					k * 64L + 32, u, MetalBridge.viewHandle(atlas), MetalBridge.samplerHandle(sampler), MetalBridge.viewHandle(light), MetalBridge.samplerHandle(lightSampler), 0);
+					k * 64L + 32, u, atlas, sampler, light, lightSampler, 0);
 				this.tsLeanUnits += at - richN;
 			}
 			this.tsAllUnits += at;
@@ -2993,8 +2987,8 @@ public final class OwnTerrain {
 	}
 
 	/** The prefiltered frame (PREFILTER): the quads that can make a fragment, drawn from region 0's index lists. */
-	private void drawPrefiltered(long f, Matrix4f clip, long d, long arena, int k, long u, MetalTexture.View atlas, MetalSampler sampler, MetalTexture.View light,
-		MetalSampler lightSampler, boolean draw) {
+	private void drawPrefiltered(long f, Matrix4f clip, long d, long arena, int k, long u, long atlas, long sampler, long light,
+		long lightSampler, boolean draw) {
 		synchronized (this.quadAlloc) {
 			this.ensureQuadOwner(Math.max(1, quadIds(this.quadAlloc.capacity())));
 		}
@@ -3018,8 +3012,8 @@ public final class OwnTerrain {
 	}
 
 	/** The per-quad path's frame (QUADS): phase A, the split, phase B. */
-	private void drawQuads(long f, Matrix4f clip, CameraRenderState camera, long d, long arena, int k, long u, MetalTexture.View atlas, MetalSampler sampler,
-		MetalTexture.View light, MetalSampler lightSampler, boolean draw) {
+	private void drawQuads(long f, Matrix4f clip, TerrainFrame camera, long d, long arena, int k, long u, long atlas, long sampler,
+		long light, long lightSampler, boolean draw) {
 		this.ensureQuadOwner(1);
 		synchronized (this.quadAlloc) {
 			this.ensureQuadOwner(quadIds(this.quadAlloc.capacity()));
@@ -3077,14 +3071,14 @@ public final class OwnTerrain {
 		}
 	}
 
-	private void drawQuadList(int list, long d, long arena, int k, long u, MetalTexture.View atlas, MetalSampler sampler, MetalTexture.View light, MetalSampler lightSampler) {
+	private void drawQuadList(int list, long d, long arena, int k, long u, long atlas, long sampler, long light, long lightSampler) {
 		// (cutfirst: cutout before solid, solid with a strict depth test so cutout keeps winning its ties with it)
 		int greater = this.quadsCutFirst && (list & 1) == 0 ? OwnFrag.K_GREATER : 0;
 		// (OwnFrag.QMESH: the list by mesh shading; its count and start are read from qArgs by list number, its dispatch at qArgs 128 + list * 12)
 		if (this.quadsMesh) MemoryUtil.memPutInt(d, list);
 		OwnNative.draw(this.own, this.enc, (list & 1) | 128 | greater | (QUADS_LIST ? 1 << 20 : 0) | this.quadsKind | OwnFrag.qmeshKind(this.quadsMesh), d, DRAW_FRAME_BYTES, arena,
 			this.tables[k], this.recBuffer, this.quadOwner, this.qArgs, this.quadsMesh ? 128 + list * 12L : list * 20L, u,
-			MetalBridge.viewHandle(atlas), MetalBridge.samplerHandle(sampler), MetalBridge.viewHandle(light), MetalBridge.samplerHandle(lightSampler), this.qIdx);
+			atlas, sampler, light, lightSampler, this.qIdx);
 	}
 
 	/** The drawn-quad tally for this frame's opaque lists (QSTATS); rebinds the pass afterwards. */
@@ -3110,13 +3104,13 @@ public final class OwnTerrain {
 		}
 	}
 
-	private void drawList(int list, long d, long arena, int k, long u, MetalTexture.View atlas, MetalSampler sampler, MetalTexture.View light, MetalSampler lightSampler) {
+	private void drawList(int list, long d, long arena, int k, long u, long atlas, long sampler, long light, long lightSampler) {
 		MemoryUtil.memPutInt(d, (list & 3) * this.listCap);
 		int kind = ((list & 4) != 0 ? 2 : (list & 8) != 0 ? 4 + (list & 1) : list & 1) | (list >> 4 & 3) << 4;
 		if ((list & 256) != 0) kind = 6;          // the cutout depth pre-pass
 		if ((list & 512) != 0) kind |= 64;        // cutout colour after it: depth EQUAL
 		OwnNative.draw(this.own, this.enc, kind, d, DRAW_FRAME_BYTES, arena, this.tables[k], this.recBuffer, FAT ? this.fat : this.lists, this.args, (list & 3) * 20L, u,
-			MetalBridge.viewHandle(atlas), MetalBridge.samplerHandle(sampler), MetalBridge.viewHandle(light), MetalBridge.samplerHandle(lightSampler));
+			atlas, sampler, light, lightSampler);
 	}
 
 	private static int warmGeneration;

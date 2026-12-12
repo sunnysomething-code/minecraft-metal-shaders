@@ -44,7 +44,7 @@ public final class OwnLatency {
 	}
 
 	/** Render thread, after the level is rendered into the main target. */
-	public static void afterLevel(net.minecraft.client.renderer.state.level.CameraRenderState camera) {
+	public static void afterLevel(net.minecraft.client.Camera camera) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || mc.player == null) return;
 		Object encoder = MetalBridge.currentEncoder();
@@ -58,14 +58,14 @@ public final class OwnLatency {
 		// the frame from 3 frames ago: its pixel is in memory now
 		int old = (int) ((frame - 3) % SLOTS);
 		if (frame > 3) check(MemoryUtil.memGetInt(address + old * 16L), slotTime[old], slotFrame[old]);
-		MetalTexture color = mc.getMainRenderTarget().getColorTexture();
+		MetalTexture color = mcopt.metal.MetalBackend.targets().attachments(mc.getMainRenderTarget().frameBufferId).colorTexture();
 		int slot = (int) (frame % SLOTS);
 		MetalBridge.readTextureRegion(MetalBridge.enc(encoder), MetalBridge.textureHandle(color), color.getWidth(0) / 2, color.getHeight(0) / 2, 1, 1, 4, buffer,
 			slot * 16L);
 		slotTime[slot] = now;
 		slotFrame[slot] = frame;
 
-		Vec3 cam = camera.pos;
+		Vec3 cam = camera.getPosition();
 		if (lastCam == null || cam.distanceToSqr(lastCam) > 1e-6) {
 			stillSince = now;
 			lastCam = cam;
@@ -76,7 +76,7 @@ public final class OwnLatency {
 		if (now - stillSince < 2_000_000_000L) return;
 		if (pos == null) {
 			// vanilla's view vector from the camera's rotation (Entity.calculateViewVector)
-			double xr = Math.toRadians(camera.xRot), yr = Math.toRadians(-camera.yRot);
+			double xr = Math.toRadians(camera.getXRot()), yr = Math.toRadians(-camera.getYRot());
 			Vec3 dir = new Vec3(Math.sin(yr) * Math.cos(xr), -Math.sin(xr), Math.cos(yr) * Math.cos(xr));
 			pos = BlockPos.containing(cam.add(dir.scale(DISTANCE)));
 			gold = false;

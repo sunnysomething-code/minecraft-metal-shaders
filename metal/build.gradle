@@ -110,7 +110,8 @@ def core = tasks.register('compileBackportCore', JavaCompile) {
 			'mcopt/metal/MetalTexture.java', 'mcopt/metal/MetalFormat.java', 'mcopt/metal/MetalSampler.java', 'mcopt/metal/MetalConst.java', 'mcopt/metal/MetalBuffer*.java', 'mcopt/metal/MetalResourceOwner.java', 'mcopt/metal/MetalTransientMemory.java', 'mcopt/metal/rec/*.java', 'mcopt/metal/Clamp.java', 'mcopt/metal/Native.java', 'mcopt/metal/FrameCapture.java', 'mcopt/metal/MetalShaderRegistry.java', 'mcopt/metal/MetalBackend.java', 'mcopt/metal/MetalSurface.java', 'mcopt/metal/FrameWait.java',
 			'mcopt/metal/mixin/GlfwWindowMixin.java', 'mcopt/metal/mixin/FlipFrameMixin.java',
 			'mcopt/metal/mixin/FramerateLimiterMixin.java', 'mcopt/metal/mixin/LightmapDoubleMixin.java', 'mcopt/metal/mixin/PalettedContainerAccess.java', 'mcopt/metal/mixin/blaze/**',
-			'mcopt/metal/own/OwnPalette.java', 'mcopt/metal/own/OwnRegion*.java', 'mcopt/metal/mixin/ownmesh/OwnMeshRegion*.java',
+			'mcopt/metal/own/TerrainDispatcher.java', 'mcopt/metal/own/TerrainVertexLayout.java', 'mcopt/metal/own/TerrainQuadBuilder.java',
+			'mcopt/metal/own/OwnVisGraph.java', 'mcopt/metal/own/OwnBlockRenderer.java', 'mcopt/metal/own/OwnPalette.java', 'mcopt/metal/own/OwnRegion*.java', 'mcopt/metal/mixin/ownmesh/OwnMeshRegion*.java',
 			'mcopt/metal/mixin/ownmesh/OwnMeshSectionCopyMixin.java', 'mcopt/metal/mixin/ownmesh/OwnMeshLighterCacheMixin.java',
 			'mcopt/metal/mixin/shade/ShadeWindowAccessor.java'
 	}
@@ -148,6 +149,15 @@ def compileChecks = tasks.register('compileBackportChecks', JavaCompile) {
 configurations { backportMacNatives }
 dependencies { backportMacNatives 'org.lwjgl:lwjgl:3.3.1:natives-macos-arm64' }
 tasks.named('verifyBackportGpu') { classpath += configurations.backportMacNatives }
+tasks.register('verifyBackportTerrain', JavaExec) {
+	group = 'verification'
+	dependsOn compileChecks
+	classpath = files(compileChecks.flatMap { it.destinationDirectory }, core.flatMap { it.destinationDirectory }) + sourceSets.main.compileClasspath + configurations.backportMacNatives
+	mainClass = 'mcopt.metal.own.TerrainChecks'
+	systemProperty 'org.lwjgl.system.allocator', 'system'
+	def java17 = providers.gradleProperty('backportJava17')
+	if (java17.present) executable = java17.get()
+}
 
 tasks.register('verifyBackportShaders', JavaExec) {
 	group = 'verification'

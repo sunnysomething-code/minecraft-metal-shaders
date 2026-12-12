@@ -68,16 +68,16 @@ public final class OwnSeam {
 	public static @Nullable Window mask(double camX, double camY, double camZ, int[] mask, int maskMax) {
 		OwnTerrain own = OwnTerrain.get();
 		Minecraft mc = Minecraft.getInstance();
-		ViewArea va = mc.levelRenderer == null ? null : mc.levelRenderer.viewArea();
+		ViewArea va = mc.levelRenderer == null ? null : mc.levelRenderer.viewArea;
 		ClientLevel level = mc.level;
 		if (own == null || va == null || level == null) return null;
 		long t0 = STATS ? System.nanoTime() : 0;
-		int nvd = va.getViewDistance(), ng = 2 * nvd + 1, nh = va.sectionCount(), nminSy = va.minSectionY();
+		int nvd = mc.levelRenderer.lastViewDistance, ng = 2 * nvd + 1, nh = level.getSectionsCount(), nminSy = level.getMinSection();
 		int sx = (int) Math.floor(camX) >> 4, sy = (int) Math.floor(camY) >> 4, sz = (int) Math.floor(camZ) >> 4;
 		long f = own.frameNumber();
 		boolean full = ng != g || nh != h || nminSy != minSy || sy != camSy || f != frame && f != frame + 1;
 		boolean changed = full || sx != camSx || sz != camSz;
-		int maxSy = va.maxSectionY();
+		int maxSy = level.getMaxSection() - 1;
 		if (full) {
 			g = ng;
 			h = nh;

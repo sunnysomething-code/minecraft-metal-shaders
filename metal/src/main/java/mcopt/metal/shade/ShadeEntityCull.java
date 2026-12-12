@@ -27,15 +27,15 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.animal.squid.GlowSquid;
+import net.minecraft.world.entity.GlowSquid;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
-import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
+import net.minecraft.world.entity.boss.EnderDragonPart;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.Blaze;
-import net.minecraft.world.entity.monster.cubemob.MagmaCube;
+import net.minecraft.world.entity.monster.MagmaCube;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.hurtingprojectile.Fireball;
+import net.minecraft.world.entity.projectile.Fireball;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.entity.BeaconBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -44,7 +44,6 @@ import net.minecraft.world.level.block.entity.JigsawBlockEntity;
 import net.minecraft.world.level.block.entity.StructureBlockEntity;
 import net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity;
 import net.minecraft.world.level.block.entity.TheEndPortalBlockEntity;
-import net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -158,7 +157,7 @@ public final class ShadeEntityCull {
 		if (!ON || level == null || be == null) return false;
 		if (LOG) statBeTested++;
 		if (be instanceof BeaconBlockEntity || be instanceof TheEndGatewayBlockEntity || be instanceof TheEndPortalBlockEntity
-			|| be instanceof CampfireBlockEntity || be instanceof TrialSpawnerBlockEntity
+			|| be instanceof CampfireBlockEntity
 			|| be instanceof StructureBlockEntity || be instanceof JigsawBlockEntity) return false;
 
 		BlockPos pos = be.getBlockPos();
@@ -202,7 +201,7 @@ public final class ShadeEntityCull {
 		double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
 		double cx, double cy, double cz) {
 		ClientChunkCache chunks = level.getChunkSource();
-		int minSecY = level.getMinSectionY();
+		int minSecY = level.getMinSection();
 		int secCount = level.getSectionsCount();
 		if (!rayBlocked(chunks, minSecY, secCount, camX, camY, camZ, cx, cy, cz)) return false;
 		if (!rayBlocked(chunks, minSecY, secCount, camX, camY, camZ, minX, minY, minZ)) return false;
@@ -219,6 +218,8 @@ public final class ShadeEntityCull {
 	 * Fast integer 3D Amanatides-Woo voxel DDA from camera eye to target point.
 	 * Returns true ONLY if a loaded, strictly opaque full-cube block (isSolidRender) lies strictly between start and target.
 	 */
+	private static final BlockPos.MutableBlockPos CURSOR = new BlockPos.MutableBlockPos();
+
 	private static boolean rayBlocked(ClientChunkCache chunks, int minSecY, int secCount,
 		double x0, double y0, double z0, double x1, double y1, double z1) {
 		int ix = floor(x0), iy = floor(y0), iz = floor(z0);
@@ -279,7 +280,7 @@ public final class ShadeEntityCull {
 			if (section.hasOnlyAir()) continue;
 
 			BlockState state = section.getBlockState(ix & 15, iy & 15, iz & 15);
-			if (state.isSolidRender()) return true;
+			if (state.isSolidRender(chunk, CURSOR.set(ix, iy, iz))) return true;
 		}
 		return false;
 	}

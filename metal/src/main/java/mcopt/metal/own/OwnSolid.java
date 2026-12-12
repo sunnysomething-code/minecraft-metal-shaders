@@ -54,7 +54,7 @@ public final class OwnSolid {
 				MemoryUtil.memPutInt(col + 12, 0);
 			}
 		}
-		int minY = level.getMinSectionY(), levels = Math.min(64, level.getSectionsCount());
+		int minY = level.getMinSection(), levels = Math.min(64, level.getSectionsCount());
 		this.seen.clear();
 		for (long[] d; (d = DIRTY.poll()) != null; ) {
 			int sx = (int) d[0], sy = (int) d[1], sz = (int) d[2], bit = sy - minY;
@@ -64,7 +64,15 @@ public final class OwnSolid {
 			boolean opaque = false;
 			if (chunk != null) {
 				LevelChunkSection section = chunk.getSection(level.getSectionIndexFromSectionY(sy));
-				opaque = !section.hasOnlyAir() && !section.maybeHas(s -> !s.isSolidRender());
+				opaque = !section.hasOnlyAir() && !section.maybeHas(s -> !s.canOcclude());
+				if (opaque) {
+					var cursor = new net.minecraft.core.BlockPos.MutableBlockPos();
+					for (int i = 0; i < 4096 && opaque; i++) {
+						int x = i & 15, y = i >> 8, z = i >> 4 & 15;
+						cursor.set(sx * 16 + x, sy * 16 + y, sz * 16 + z);
+						opaque = section.getBlockState(x, y, z).isSolidRender(level, cursor);
+					}
+				}
 			}
 			this.checked++;
 			if (opaque) this.solid++;

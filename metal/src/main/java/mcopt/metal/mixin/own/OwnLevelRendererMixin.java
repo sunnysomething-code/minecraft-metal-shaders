@@ -1,71 +1,62 @@
 package mcopt.metal.mixin.own;
 
-import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
-import mcopt.metal.MetalBufferSlice;
-import com.mojang.renderpearl.api.commands.RenderPass;
-import mcopt.metal.MetalSampler;
-import mcopt.metal.MetalTexture;
-import mcopt.metal.own.OwnSeam;
+import com.mojang.blaze3d.vertex.PoseStack;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import java.util.ArrayList;
+import java.util.List;
 import mcopt.metal.own.OwnTerrain;
+import mcopt.metal.own.OwnVisible;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.ViewArea;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
-import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
-import net.minecraft.client.renderer.state.OptionsRenderState;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.state.level.LevelRenderState;
-import net.minecraft.util.Util;
-import org.joml.Vector4f;
-import org.jspecify.annotations.Nullable;
-import org.spongepowered.asm.mixin.Final;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Our near terrain draws the opaque group (solid, cutout) in vanilla's place; translucent stays vanilla's. */
 @Mixin(LevelRenderer.class)
 abstract class OwnLevelRendererMixin {
-	@Shadow
-	@Final
-	private LevelRenderState levelRenderState;
-	@Shadow
-	@Final
-	private OptionsRenderState optionsRenderState;
-	@Shadow
-	private @Nullable ViewArea viewArea;
+	@Shadow @Final private ObjectArrayList<LevelRenderer.RenderChunkInfo> renderChunksInFrustum;
+	@Shadow private int lastViewDistance;
+	@Unique private final List<RenderChunk> mcopt$visible = new ArrayList<>();
 
-	@Inject(method = "render", at = @At("HEAD"))
-	private void mcopt$ownInit(GraphicsResourceAllocator resourceAllocator, boolean renderOutline, CameraRenderState cameraState, MetalBufferSlice terrainFog,
-		Vector4f fogColor, boolean shouldRenderSky, boolean consistentDepthRequired, CallbackInfo ci) {
-		OwnTerrain.init();
+	@Inject(method = "renderLevel", at = @At("HEAD"))
+	private void mcopt$init(CallbackInfo ci) { OwnTerrain.init(); }
+
+	@Inject(method = "applyFrustum", at = @At("RETURN"))
+	private void mcopt$visibleChunks(CallbackInfo ci) {
+		mcopt$visible.clear();
+		OwnVisible.cleared();
+		for (var info : renderChunksInFrustum) {
+			if (OwnVisible.ON || OwnVisible.VERIFY) OwnVisible.added(info.chunk, mcopt$visible.size());
+			mcopt$visible.add(info.chunk);
+		}
 	}
 
-	@Redirect(method = "executeSolid", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;renderGroup(Lnet/minecraft/client/renderer/chunk/ChunkSectionLayerGroup;Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Z)V"))
-	private void mcopt$ownOpaque(ChunkSectionsToRender sections, ChunkSectionLayerGroup group, RenderPass renderPass, MetalSampler sampler, MetalTexture.View atlas,
-		boolean wireframe) {
-		OwnTerrain own = OwnTerrain.get();
-		if (own != null && group == ChunkSectionLayerGroup.OPAQUE && !wireframe && this.viewArea != null
-			&& own.drawOpaque(this.levelRenderState.cameraRenderState, this.viewArea.getViewDistance(), OwnSeam.fadeMs(Util.toMillis(this.optionsRenderState.chunkSectionFadeInTime)),
-				sampler, atlas, ((LevelRenderer) (Object) this).visibleSections())) {
-			return;
-		}
-		sections.renderGroup(group, renderPass, sampler, atlas, wireframe);
+	@Inject(method = {"allChanged", "setLevel"}, at = @At("HEAD"))
+	private void mcopt$resetVisible(CallbackInfo ci) {
+		mcopt$visible.clear();
+		OwnVisible.levelReset();
+		OwnVisible.cleared();
 	}
 
-	@Redirect(method = "executeClassicTransparency", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;renderGroup(Lnet/minecraft/client/renderer/chunk/ChunkSectionLayerGroup;Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Z)V"))
-	private void mcopt$ownTranslucent(ChunkSectionsToRender sections, ChunkSectionLayerGroup group, RenderPass renderPass, MetalSampler sampler, MetalTexture.View atlas,
-		boolean wireframe) {
-		OwnTerrain own = OwnTerrain.get();
-		if (own != null && OwnTerrain.TRANSLUCENT && group == ChunkSectionLayerGroup.TRANSLUCENT && !wireframe
-			&& own.drawTranslucent(this.levelRenderState.cameraRenderState, OwnSeam.fadeMs(Util.toMillis(this.optionsRenderState.chunkSectionFadeInTime)), sampler, atlas,
-				((LevelRenderer) (Object) this).visibleSections())) {
-			return;
+	// The translucent resort loop precedes this iterator. Preserve it even on native draws.
+	@Inject(method = "renderChunkLayer", at = @At(value = "INVOKE",
+		target = "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;listIterator(I)Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"), cancellable = true)
+	private void mcopt$terrain(RenderType layer, PoseStack poses, double x, double y, double z, Matrix4f projection, CallbackInfo ci) {
+		OwnTerrain terrain = OwnTerrain.get();
+		if (terrain == null || !OwnTerrain.takes(layer)) return;
+		try {
+			// The opaque pass draws both solid and cutout buckets.
+			if (layer == RenderType.solid() || layer == RenderType.translucent())
+				terrain.drawLayer(layer, new Vec3(x, y, z), poses.last().pose(), projection, lastViewDistance, mcopt$visible);
+		} finally {
+			Minecraft.getInstance().getProfiler().pop();
+			layer.clearRenderState();
 		}
-		sections.renderGroup(group, renderPass, sampler, atlas, wireframe);
+		ci.cancel();
 	}
 }

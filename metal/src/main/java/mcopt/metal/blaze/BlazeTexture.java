@@ -103,18 +103,30 @@ public final class BlazeTexture implements AutoCloseable {
 		};
 	}
 
+	public float[] samplerParams() {
+		return new float[]{address(wrapS), address(wrapT), minFilter(), mag == 9729 ? 1 : 0, mipFilter(), 1, Math.max(0, Math.min(maxLevel, maxLod))};
+	}
+
+	private int minFilter() {
+		return switch (min) { case 9728, 9984, 9986 -> 0; case 9729, 9985, 9987 -> 1;
+				default -> throw new IllegalArgumentException("Unsupported texture minifier " + min); };
+	}
+
+	private int mipFilter() {
+		return switch (min) { case 9984, 9985 -> 1; case 9986, 9987 -> 2; default -> 0; };
+	}
+
 	public long sampler() {
 		if (sampler == 0) {
-			int minFilter = switch (min) { case 9728, 9984, 9986 -> 0; case 9729, 9985, 9987 -> 1;
-				default -> throw new IllegalArgumentException("Unsupported texture minifier " + min); };
-			int mip = switch (min) { case 9984, 9985 -> 1; case 9986, 9987 -> 2; default -> 0; };
-			sampler = MetalCalls.mc_sampler_new(context, address(wrapS), address(wrapT), minFilter, mag == 9729 ? 1 : 0,
-				mip, 1, Math.max(0, Math.min(maxLevel, maxLod)));
+			sampler = MetalCalls.mc_sampler_new(context, address(wrapS), address(wrapT), minFilter(), mag == 9729 ? 1 : 0,
+				mipFilter(), 1, Math.max(0, Math.min(maxLevel, maxLod)));
 			if (sampler == 0) throw new IllegalStateException("Cannot create Metal texture sampler");
 		}
 		return sampler;
 	}
 
+	public int width() { return width; }
+	public int height() { return height; }
 	public long handle() { return texture; }
 	@Override public void close() {
 		MetalCalls.mc_release(texture);

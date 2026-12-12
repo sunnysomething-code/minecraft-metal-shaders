@@ -13,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class OwnSolidLevelMixin {
 	@Inject(method = "unload", at = @At("HEAD"))
 	private void mcopt$solidUnload(LevelChunk levelChunk, CallbackInfo ci) {
-		OwnSolid.unloaded(levelChunk.getPos().x(), levelChunk.getPos().z());
+		OwnSolid.unloaded(levelChunk.getPos().x, levelChunk.getPos().z);
 	}
 }

@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Apache-2.0
+package mcopt.metal.own;
+
+import com.mojang.blaze3d.vertex.*;
+import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import net.minecraft.client.renderer.chunk.VisGraph;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import org.lwjgl.BufferUtils;
+import org.lwjgl.system.MemoryUtil;
+
+public final class TerrainChecks {
+	private static void check(boolean ok, String label) {
+		if (!ok) throw new AssertionError(label);
+	}
+
+	private static void emit(BufferBuilder sink, int n) {
+		for (int q = 0; q < n; q++) for (int v = 0; v < 4; v++) {
+			int x = v == 1 || v == 2 ? 1 : 0, y = v >= 2 ? 1 : 0;
+			if ((q & 1) == 0)
+				sink.vertex(x, y, q, 1, 0.5f, 0.25f, 1, x, y, 0, 0xa000f0, 0, 0, 1);
+			else sink.vertex(x, y, q).color(255, 127, 63, 255).uv(x, y).uv2(0xa000f0).normal(0, 0, 1).endVertex();
+		}
+	}
+
+	private static void capture(boolean retain) {
+		int[] seen = {0};
+		var builder = new TerrainQuadBuilder((bytes, offset) -> {
+			check(offset == (retain ? seen[0] * 128 : 0), "quad offset");
+			for (int v = 0; v < 4; v++, offset += 32) {
+				check(bytes.getFloat(offset + 8) == seen[0], "position");
+				check(bytes.getInt(offset + 12) == 0xff3f7fff, "colour");
+				check(bytes.getInt(offset + 24) == 0xa000f0, "light");
+			}
+			seen[0]++;
+		}, retain);
+		for (int run = 0; run < 2; run++) {
+			seen[0] = 0;
+			builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
+			emit(builder, 513);
+			var batch = builder.endOrDiscardIfEmpty();
+			check(seen[0] == 513 && (batch != null) == retain, "capture count");
+			if (batch == null) continue;
+			var packed = TerrainVertexLayout.metalVertices(batch);
+			var raw = batch.vertexBuffer();
+			check(packed.remaining() == 513 * 112, "Metal stride");
+			for (int i = 0; i < packed.remaining(); i++)
+				check(packed.get(i) == raw.get(i / 28 * 32 + i % 28), "Metal vertex data");
+			batch.release();
+		}
+	}
+
+	private static void sort(int n) {
+		var builder = new BufferBuilder(n * 32);
+		builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
+		emit(builder, n);
+		builder.setQuadSorting(VertexSorting.byDistance(0, 0, -1));
+		var state = builder.getSortState();
+		var order = BufferUtils.createIntBuffer(n);
+		for (int pass = 0; pass < 2; pass++) {
+			if (pass == 1) {
+				builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
+				builder.restoreSortState(state);
+				builder.setQuadSorting(VertexSorting.byDistance(0, 0, n));
+			}
+			var batch = builder.end();
+			check(batch.drawState().indexOnly() == (pass == 1), "resort batch");
+			TerrainVertexLayout.writeOrder(batch.indexBuffer(), n, MemoryUtil.memAddress(order));
+			for (int i = 0; i < n; i++) check(order.get(i) == (pass == 0 ? n - i - 1 : i), "translucent order");
+			batch.release();
+		}
+	}
+
+	private static void visibility() {
+		var random = new Random(1);
+		for (int run = 0; run < 100; run++) {
+			var vanilla = new VisGraph();
+			var fast = OwnVisGraph.get();
+			for (int i = 0; i < 4096; i++) {
+				int x = i & 15, y = i >> 8, z = i >> 4 & 15;
+				if (run == 0 ? x != 7 : random.nextInt(99) >= run) continue;
+				fast.setOpaque(x, y, z);
+				vanilla.setOpaque(new BlockPos(x - 32, y + 64, z));
+			}
+			var a = fast.resolve();
+			var b = vanilla.resolve();
+			for (var from : Direction.values()) for (var to : Direction.values())
+				check(a.visibilityBetween(from, to) == b.visibilityBetween(from, to), "visibility " + run);
+		}
+	}
+
+	private static void shutdown() throws Exception {
+		var life = new TerrainDispatcher.Lifetime();
+		check(life.enter(), "active");
+		var closing = new CountDownLatch(1);
+		var closed = new CountDownLatch(1);
+		var thread = new Thread(() -> {
+			closing.countDown();
+			life.close(closed::countDown);
+		});
+		thread.start();
+		try {
+			check(closing.await(2, TimeUnit.SECONDS) && !closed.await(30, TimeUnit.MILLISECONDS), "active writer");
+		} finally { life.leave(); }
+		check(closed.await(2, TimeUnit.SECONDS) && !life.enter(), "late worker");
+		life.close(() -> { throw new AssertionError("double disposal"); });
+	}
+
+	public static void main(String[] args) throws Exception {
+		capture(false);
+		capture(true);
+		sort(27);
+		sort(16385);
+		visibility();
+		shutdown();
+		System.out.println("Verified terrain capture, Metal stride, 16/32-bit sorts and resorts, visibility and dispatcher shutdown");
+	}
+}

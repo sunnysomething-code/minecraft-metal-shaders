@@ -2,16 +2,12 @@ package mcopt.metal.own;
 
 import mcopt.metal.Clamp;
 
-import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.BufferBuilder.RenderedBuffer;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicLong;
-import net.minecraft.client.color.block.BlockColors;
-import net.minecraft.client.renderer.SectionBufferBuilderPack;
-import net.minecraft.client.renderer.block.BlockStateModelSet;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.minecraft.client.renderer.chunk.RenderChunkRegion;
-import net.minecraft.client.renderer.chunk.SectionCompiler;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk.RebuildTask.CompileResults;
 import net.minecraft.core.SectionPos;
 import org.lwjgl.system.MemoryUtil;
 
@@ -30,45 +26,27 @@ public final class OwnMeshVerify {
 	private OwnMeshVerify() {
 	}
 
-	/** Our mesher on the region, before vanilla's compile (so tint cache misses go through our blend and get checked). */
-	public static void before(boolean ambientOcclusion, boolean cutoutLeaves, BlockStateModelSet blockModelSet,
-		BlockColors blockColors, SectionPos sectionPos, RenderChunkRegion region, SectionBufferBuilderPack builders) {
-		OwnQuads quads = OwnQuads.get();
-		SectionCompiler.Results ours = new SectionCompiler.Results();
-		boolean shade = OwnMaterials.ON, was = shade && OwnMaterials.compiling();
-		if (shade) OwnMaterials.compiling(true);
-		try {
-			OwnMesher.mesh(ambientOcclusion, cutoutLeaves, blockModelSet, blockColors, sectionPos, region, builders, ours, quads, null);
-		} finally {
-			if (shade) OwnMaterials.compiling(was);  // vanilla's compile may already be bracketed (hook order)
-		}
-		OURS.set(ours);
-	}
-
-	private static final ThreadLocal<SectionCompiler.Results> OURS = new ThreadLocal<>();
 	private static final long[] SUB_TALLY = new long[6];
 	private static final AtomicLong SUB_BAD = new AtomicLong();
 	private static final AtomicLong FACINGS = new AtomicLong(), PURE_UNITS = new AtomicLong(), PURE_QUADS = new AtomicLong(), ANY_UNITS = new AtomicLong(), ANY_QUADS = new AtomicLong();
 	private static final AtomicLong UNITS = new AtomicLong(), UNIT_QUADS = new AtomicLong(), UNIT_AREA = new AtomicLong(), UNIT_ALONG = new AtomicLong();
 	private static final AtomicLong VIS_BAD = new AtomicLong(), MATS = new AtomicLong(), MAT_BAD = new AtomicLong();
 
-	/** Our quads (from before()) against vanilla's compile result. */
-	public static void check(SectionPos sectionPos, SectionCompiler.Results vanilla) {
+	static void visibility(net.minecraft.client.renderer.chunk.VisibilitySet result, net.minecraft.client.renderer.chunk.VisibilitySet reference) {
+		for (var from : net.minecraft.core.Direction.values()) for (var to : net.minecraft.core.Direction.values())
+			if (reference.visibilityBetween(from, to) != result.visibilityBetween(from, to)) VIS_BAD.incrementAndGet();
+	}
+
+	/** Captured quads against the retained 1.20.1 batch. */
+	public static void check(SectionPos sectionPos, CompileResults vanilla) {
 		OwnQuads quads = OwnQuads.peek();
-		SectionCompiler.Results ourResults = OURS.get();
-		if (ourResults != null) {
-			// the section's visibility set (cave culling graph input), face pair by face pair
-			net.minecraft.core.Direction[] d = net.minecraft.core.Direction.values();
-			boolean same = true;
-			for (net.minecraft.core.Direction a : d) for (net.minecraft.core.Direction b : d) same &= ourResults.visibilitySet.visibilityBetween(a, b) == vanilla.visibilitySet.visibilityBetween(a, b);
-			if (!same && VIS_BAD.incrementAndGet() <= 5) System.out.println("mcopt-own mesh verify: VISIBILITY MISMATCH " + sectionPos);
-		}
 		SECTIONS.incrementAndGet();
 		for (int l = 0; l < 2; l++) {
-			ChunkSectionLayer layer = l == 0 ? ChunkSectionLayer.SOLID : ChunkSectionLayer.CUTOUT;
-			MeshData mesh = vanilla.renderedLayers.get(layer);
+			RenderType layer = l == 0 ? RenderType.solid() : RenderType.cutoutMipped();
+			RenderedBuffer mesh = vanilla.renderedLayers.get(layer);
 			OwnQuads.Layer ours = quads.layers[l];
-			int n = mesh == null ? 0 : mesh.vertexBuffer().remaining() / OwnTerrain.QUAD_BYTES;
+			ByteBuffer referenceVertices = mesh == null ? null : TerrainVertexLayout.metalVertices(mesh);
+			int n = mesh == null ? 0 : mesh.drawState().vertexCount() / 4;
 			if (n == 0 && ours.total() == 0) continue;
 			LAYERS.incrementAndGet();
 			QUADS.addAndGet(n);
@@ -106,7 +84,7 @@ public final class OwnMeshVerify {
 			long ownHash = hash(seed, ownAddr, (long) ours.total() * OwnQuads.QUAD, ownRuns);
 			// vanilla through store()'s transform
 			long refAddr = scratch(0, (long) n * OwnQuads.QUAD);
-			int[] refRuns = n == 0 ? new int[0] : reference(mesh.vertexBuffer(), n, refAddr);
+			int[] refRuns = n == 0 ? new int[0] : reference(referenceVertices, n, refAddr);
 			long refHash = hash(seed, refAddr, (long) n * OwnQuads.QUAD, refRuns);
 			DIGEST_VANILLA.addAndGet(refHash);
 			DIGEST_OWN.addAndGet(ownHash);
@@ -116,7 +94,7 @@ public final class OwnMeshVerify {
 			if (OwnQuads.SUBBOX && n > 0 && n == ours.total() && runsOk) {
 				// sub-boxes: recomputed from vanilla's floats in the reference's arena order, and every quad inside A or B
 				int[] ord = REF_ORDER.get();
-				long vsrc = MemoryUtil.memAddress(mesh.vertexBuffer());
+				long vsrc = MemoryUtil.memAddress(referenceVertices);
 				int[] rlo = new int[n], rhi = new int[n];
 				for (int i = 0; i < n; i++) {
 					long qa = vsrc + (long) ord[i] * OwnTerrain.QUAD_BYTES;
@@ -165,7 +143,7 @@ public final class OwnMeshVerify {
 			}
 			if (OwnMaterials.ON && n > 0 && n == ours.total()) {
 				long refMat = scratch(2, n), ownMat = scratch(3, n);
-				reference(mesh.vertexBuffer(), n, refAddr, refMat);
+				reference(referenceVertices, n, refAddr, refMat);
 				ours.writeMaterials(ownMat, OwnMaterials.grid());
 				MATS.addAndGet(n);
 				for (int i = 0; i < n; i++) {

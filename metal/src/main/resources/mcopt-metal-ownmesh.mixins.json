@@ -3,6 +3,6 @@
 	"package": "mcopt.metal.mixin.ownmesh",
 	"plugin": "mcopt.metal.mixin.ownmesh.OwnMeshMixinPlugin",
 	"compatibilityLevel": "JAVA_17",
-	"client": ["OwnMeshCompilerMixin", "OwnMeshResultsMixin", "OwnMeshCompiledMixin", "OwnMeshLighterCacheMixin", "OwnMeshRegionAccessMixin", "OwnMeshSectionCopyMixin", "OwnMeshTintMixin", "OwnMeshRegionStateMixin"],
+	"client": ["OwnMeshCompilerMixin", "OwnMeshFaceMixin", "OwnMeshBuildersMixin", "OwnMeshLighterCacheMixin", "OwnMeshRegionAccessMixin", "OwnMeshSectionCopyMixin", "OwnMeshTintMixin", "OwnMeshRegionStateMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

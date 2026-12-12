@@ -3,13 +3,13 @@ package mcopt.metal.own;
 import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicIntegerArray;
-import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
 
 /**
  * -Dmcopt.own.int.visible=true (or =verify): positions in vanilla's visible-section list, recorded while vanilla fills it
  * (SectionOcclusionGraph.addSectionsInFrustum, one int store per section), so per-frame work that only concerns a few sections
  * can take them in vanilla's order without walking the whole list. Used by OwnIntBlockEntitiesMixin: the sections whose current
- * mesh has block entities (a set kept from RenderSection.setSectionMesh, any thread) are filtered to this generation's visible
+ * mesh has block entities (a set kept from RenderChunk.setSectionMesh, any thread) are filtered to this generation's visible
  * ones and sorted by their position: the same sections in the same order as vanilla's walk over every visible section.
  */
 public final class OwnVisible {
@@ -19,9 +19,9 @@ public final class OwnVisible {
 	/** Bumped whenever vanilla clears its visible list; a section is visible iff its stamp equals it. */
 	private static int generation = 1;
 	private static int[] position = new int[0], stamp = new int[0];
-	/** Sections (by RenderSection.index) whose mesh had block entities when it was set; may hold sections that no longer do. */
-	private static final ConcurrentHashMap<SectionRenderDispatcher.RenderSection, Boolean> WITH_BE = new ConcurrentHashMap<>();
-	private static SectionRenderDispatcher.RenderSection[] scratch = new SectionRenderDispatcher.RenderSection[64];
+	/** Sections (by RenderChunk.index) whose mesh had block entities when it was set; may hold sections that no longer do. */
+	private static final ConcurrentHashMap<ChunkRenderDispatcher.RenderChunk, Boolean> WITH_BE = new ConcurrentHashMap<>();
+	private static ChunkRenderDispatcher.RenderChunk[] scratch = new ChunkRenderDispatcher.RenderChunk[64];
 	/** How many leading scratch slots the last visibleWithBlockEntities call filled (the rest are null). */
 	private static int filled;
 
@@ -34,7 +34,11 @@ public final class OwnVisible {
 	}
 
 	/** Render thread: vanilla is adding section at position (the list's size before the add). */
-	public static void added(SectionRenderDispatcher.RenderSection section, int at) {
+	public static int position(ChunkRenderDispatcher.RenderChunk section) {
+		return position[section.index];
+	}
+
+	public static void added(ChunkRenderDispatcher.RenderChunk section, int at) {
 		int i = section.index;
 		if (i >= stamp.length) {
 			int cap = Math.max(1024, Integer.highestOneBit(i) * 2);
@@ -46,8 +50,8 @@ public final class OwnVisible {
 	}
 
 	/** Any thread: a section's mesh was set; remember it if the new mesh renders block entities. */
-	public static void meshSet(SectionRenderDispatcher.RenderSection section) {
-		if (!section.getSectionMesh().getRenderableBlockEntities().isEmpty()) WITH_BE.put(section, Boolean.TRUE);
+	public static void meshSet(ChunkRenderDispatcher.RenderChunk section) {
+		if (!section.getCompiledChunk().getRenderableBlockEntities().isEmpty()) WITH_BE.put(section, Boolean.TRUE);
 	}
 
 	/**
@@ -55,16 +59,16 @@ public final class OwnVisible {
 	 * sections in the returned array (a reused scratch array). Sections without block entities any more are dropped from the set
 	 * when they are also not visible (a later mesh with block entities puts them back through meshSet).
 	 */
-	public static SectionRenderDispatcher.RenderSection[] visibleWithBlockEntities(int[] count) {
+	public static ChunkRenderDispatcher.RenderChunk[] visibleWithBlockEntities(int[] count) {
 		int n = 0, g = generation;
-		for (SectionRenderDispatcher.RenderSection s : WITH_BE.keySet()) {
+		for (ChunkRenderDispatcher.RenderChunk s : WITH_BE.keySet()) {
 			int i = s.index;
 			boolean visible = i < stamp.length && stamp[i] == g;
 			if (!visible) {
-				if (s.getSectionMesh().getRenderableBlockEntities().isEmpty()) {
+				if (s.getCompiledChunk().getRenderableBlockEntities().isEmpty()) {
 					WITH_BE.remove(s, Boolean.TRUE);
 					// a worker may have set a mesh with block entities since the read: its meshSet ran before the removal, so look again
-					if (!s.getSectionMesh().getRenderableBlockEntities().isEmpty()) WITH_BE.put(s, Boolean.TRUE);
+					if (!s.getCompiledChunk().getRenderableBlockEntities().isEmpty()) WITH_BE.put(s, Boolean.TRUE);
 				}
 				continue;
 			}
@@ -82,14 +86,14 @@ public final class OwnVisible {
 	}
 
 	/**
-	 * Render thread: vanilla dropped its ViewArea and with it every RenderSection (LevelRenderer.invalidateCompiledGeometry on joining a
+	 * Render thread: vanilla dropped its ViewArea and with it every RenderChunk (LevelRenderer.invalidateCompiledGeometry on joining a
 	 * level or a renderer reload, resetLevelRenderData on leaving one): forget them. Nothing visible changes (none of those sections
 	 * can be visible again, and the new ones enter the set through meshSet when their meshes are set); it only stops this class from
 	 * keeping the old sections, and through them the old level, alive.
 	 */
 	public static void levelReset() {
 		WITH_BE.clear();
-		scratch = new SectionRenderDispatcher.RenderSection[64];
+		scratch = new ChunkRenderDispatcher.RenderChunk[64];
 		filled = 0;
 	}
 

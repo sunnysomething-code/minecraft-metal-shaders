@@ -124,6 +124,12 @@ public final class MetalTargets implements AutoCloseable {
 		image.close();
 	}
 
+	public BlazeTexture image(int id) {
+		BlazeTexture image = images.get(id);
+		if (image == null) throw new IllegalStateException("Missing Blaze3D texture " + id);
+		return image;
+	}
+
 	public BlazeTexture currentImage() {
 		var image = images.get(boundTextures[activeUnit]);
 		if (image == null) throw new IllegalStateException("Texture operation needs a bound Blaze3D image");

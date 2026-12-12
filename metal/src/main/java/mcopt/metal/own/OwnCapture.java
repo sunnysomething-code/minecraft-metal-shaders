@@ -206,8 +206,8 @@ final class OwnCapture {
 	}
 
 	/** The samplers our draws bind (MetalSampler's mc_sampler_new arguments; frame mode records every sampler as it is made). */
-	static void sampler(MetalSampler s) {
-		if (active()) FrameCapture.samplerParams(MetalBridge.samplerHandle(s), MetalBridge.samplerParams(s));
+	static void sampler(mcopt.metal.blaze.BlazeTexture s) {
+		if (active()) FrameCapture.samplerParams(s.sampler(), s.samplerParams());
 	}
 
 	/**
