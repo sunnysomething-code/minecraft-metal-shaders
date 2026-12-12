@@ -227,7 +227,8 @@ tasks.register('verifyProductionTargets', JavaExec) {
 			include "${minecraft_version}-*/minecraft-merged-intermediary-*.jar"
 			exclude '**/*-sources.jar'
 		}.singleFile
-		args tasks.named('remapJar').get().archiveFile.get().asFile, game
+		args tasks.named('remapJar').get().archiveFile.get().asFile, game,
+			sourceSets.main.compileClasspath.files.find { it.name == 'distanthorizons-2Y2KXD2Z.jar' }
 	}
 	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
 }

@@ -23,6 +23,7 @@ public final class DhGeometry implements AutoCloseable {
 	private final long context;
 	private long sharedIndices;
 	private int sharedQuads;
+	private final boolean[] logged = new boolean[EDhApiTerrainRenderPass.values().length];
 	private final DhApiVec3f modelOffset = new DhApiVec3f();
 	private final DhApiBeforeBufferRenderEvent.EventParam beforeBuffer = new DhApiBeforeBufferRenderEvent.EventParam();
 	private boolean closed;
@@ -45,6 +46,18 @@ public final class DhGeometry implements AutoCloseable {
 
 	private static void attribute(IntBuffer desc, int location, int offset, int format) {
 		desc.put(location).put(VERTEX_SLOT).put(offset).put(format);
+	}
+
+	/** Metal uses inline bytes for each model offset. Retain the integer origin until the camera is known. */
+	public static final class Origin implements com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiTerrainContainerUniformBufferWrapper {
+		private int x, y, z;
+		private boolean valid;
+		public void tryUpload(IDhApiTerrainBufferContainer container) {
+			var corner = container.getMinCornerBlockPos();
+			x = corner.x; y = corner.y; z = corner.z;
+			valid = true;
+		}
+		public void close() { valid = false; }
 	}
 
 	public Buffer createBuffer() {
@@ -165,7 +178,8 @@ public final class DhGeometry implements AutoCloseable {
 			long address = MemoryUtil.memAddress(model);
 			for (int i = 0, size = containers.size(); i < size; i++) {
 				var section = containers.get(pass == EDhApiTerrainRenderPass.TRANSPARENT ? size - i - 1 : i);
-				var corner = section.getMinCornerBlockPos();
+				var corner = (Origin)section.getUniformContainer();
+				if (!corner.valid) corner.tryUpload(section);
 				modelOffset.x = (float)(corner.x - frame.exactCameraPosition.x);
 				modelOffset.y = (float)(corner.y - frame.exactCameraPosition.y);
 				modelOffset.z = (float)(corner.z - frame.exactCameraPosition.z);
@@ -183,7 +197,14 @@ public final class DhGeometry implements AutoCloseable {
 					case TRANSPARENT -> section.getVboTransparentWrappers();
 				};
 				for (var buffer : buffers) {
-					if (buffer != null) ((Buffer)buffer).draw(encoder);
+					if (buffer != null && buffer.getVertexCount() > 0) {
+						((Buffer)buffer).draw(encoder);
+						if (!logged[pass.ordinal()]) {
+							logged[pass.ordinal()] = true;
+							System.out.println("[mcopt] DH Metal " + pass + " indexed draw, " + buffer.getVertexCount()
+								+ " vertices at " + corner.x + "," + corner.y + "," + corner.z);
+						}
+					}
 				}
 			}
 		}

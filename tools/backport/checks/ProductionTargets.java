@@ -99,7 +99,7 @@ public final class ProductionTargets {
 	}
 
 	public static void main(String[] args) throws Exception {
-		try (JarFile mod = new JarFile(args[0]); JarFile mc = new JarFile(args[1])) {
+		try (JarFile mod = new JarFile(args[0]); JarFile mc = new JarFile(args[1]); JarFile dh = new JarFile(args[2])) {
 			var metadata = json(mod, "fabric.mod.json");
 			for (var file : metadata.getAsJsonArray("mixins")) {
 				var config = json(mod, file.getAsString());
@@ -108,7 +108,7 @@ public final class ProductionTargets {
 					var marker = annotations(mixin.visibleAnnotations, mixin.invisibleAnnotations).stream()
 						.filter(a -> a.desc.endsWith("/Mixin;")).findFirst().orElseThrow();
 					for (var type : list(value(marker, "value"))) audit(mixin, read(mc, ((Type)type).getInternalName()));
-					for (var name : list(value(marker, "targets"))) audit(mixin, read(mc, name.toString().replace('.', '/')));
+					for (var name : list(value(marker, "targets"))) audit(mixin, read(name.toString().replace('/', '.').startsWith("com.seibel.distanthorizons.") ? dh : mc, name.toString().replace('.', '/')));
 				}
 			}
 		}

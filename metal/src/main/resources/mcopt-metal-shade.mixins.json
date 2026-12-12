@@ -9,6 +9,8 @@
 		"ShadeWorldTargetMixin",
 		"ShadeLevelRendererMixin",
 		"ShadeSkyMixin",
+		"DhDefinitionMixin",
+		"DhRenderingApiMixin",
 		"ShadeLevelExtractorMixin",
 		"ShadePostMixin",
 		"ShadeTaaGameRendererMixin",

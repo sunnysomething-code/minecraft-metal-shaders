@@ -10,7 +10,7 @@ Development branch `backport/fabric-1.20.1`. The source baseline is GaelQuinta/m
 4. Bind the 1.20.1 Distant Horizons render definition to the same targets and scene state. Exercise FRAPI and modded renderers against a supplied pack manifest.
 5. Validate native symbols, shader and pipeline variants and production remapping on macOS ARM64. In-game tests require separate permission.
 
-Full renderer integration is in progress. The remapped development artifact has passed offline checks. It has no client runtime verification yet.
+Full renderer integration is in progress. The remapped development artifact has passed offline checks. Runtime results below are from the isolated Fabric development client.
 
 ## First checkpoint
 
@@ -215,3 +215,13 @@ Recovered the local ocean work on 440928a. The original sky LUT darkens below th
 The original weather stage explicitly replaces dark blue rain with sky-lit streaks. On 1.20.1 the weather renderer shares particle.json and the generated fragment has no calculateFinalColor call. Scope the override to the precipitation batches and apply the original weather and lightning code at the reflected colour output. Keep ordinary particle lighting separate. On Apple M6 with Metal API Validation, inspected run 14 rain, thunder, a lightning bolt reflected on the water and snow over a temporary cold biome in MetalProbe-1201. No reported Metal errors. All dimensions saved and the terrain arena returned to zero. Run 15 loaded Quality and Storybook after saving through the live options and restarting.
 
 The standalone world check now exercises the precipitation and lightning variants alongside the original 11 lit and dynamic pipelines plus hand on both HDR formats. Fixed its live extent calls and included MetalDrawTap in the reduced source set. Java 17 build, remap, 577 production bytecode checks on 113 targets, 46 access rules, 324 ARM64 JNI exports and packaged resources passed. The artifact checker accepts --build-dir to use the exact Gradle output being packaged. The probe still runs only on the isolated development classpath. Next check the remaining tiers, dimension changes and native DH selection. NoodleBox untouched. No performance measurements. Keep Astra High for cross-renderer integration.
+
+## 2026-12-13 — Native DH 3.4.0 terrain in the isolated world
+
+Runs 15–17 exercised Quality with Storybook, Ultra with Natural, live Epic and Performance with Epic before saving Balanced for run 20. Checked the selected tier/style after relaunch, the two HDR formats and changes in render extent. Inspected Nether lava and glowstone, the End islands and the return to the Overworld. These checks do not establish parity of every slider, TAA stability or frame times.
+
+DH 3.4.0 now selects Apple Metal through its API binding queue before the default GL definition can run. Its lightmap uses Minecraft's uploaded Metal texture, its section origins feed the indexed mesh path and its generic objects and debug boxes have an instanced Metal pipeline. The latter shader compiled and linked offline, but an actual beacon or debug overlay still needs visual verification. DH remains optional. The production target checker now reads the pinned DH jar separately.
+
+On M6 with Metal API Validation, run 20 drew opaque (6,800 vertices) and transparent (176 vertices) DH batches starting from the cached disposable world. Capture 20-7 shows distant mountains and water beyond 12 vanilla chunks, with a pronounced water seam. Capture 20-10 follows a resize and resource reload. The client visited the Nether and End and returned, closed all three DH levels and released 683 near meshes to zero arena usage. No Metal validation errors observed. Java 17 build and remap passed, including 583 checks across 115 mixin targets, 46 access rules, 324 ARM64 JNI exports and packaged resources. No DH dependency or probe packaged.
+
+Next investigate near water, depth and vanilla fade. Separate optional DH post stages and the test triangle are not implemented. The integrated shader path supplies lighting, atmosphere and temporal processing. DH quality controls, sustained streaming and release under load need further testing. No multiplayer or modpack testing, no performance comparison. Keep Astra High for the renderer work.
