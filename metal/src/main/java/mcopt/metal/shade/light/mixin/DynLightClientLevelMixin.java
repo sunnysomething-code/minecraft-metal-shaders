@@ -36,9 +36,4 @@ abstract class DynLightClientLevelMixin {
 	private void mcopt$dynLightSection(int chunkX, int chunkY, int chunkZ, CallbackInfo ci) {
 		DynLights.sectionChanged(chunkX, chunkY, chunkZ);
 	}
-
-	@Inject(method = "setSectionRangeDirty", at = @At("HEAD"))
-	private void mcopt$dynLightSections(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, CallbackInfo ci) {
-		DynLights.sectionsChanged(minX, minY, minZ, maxX, maxY, maxZ);
-	}
 }

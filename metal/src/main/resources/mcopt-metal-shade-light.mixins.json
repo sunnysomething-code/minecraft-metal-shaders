@@ -3,6 +3,6 @@
 	"package": "mcopt.metal.shade.light.mixin",
 	"plugin": "mcopt.metal.shade.light.mixin.DynLightMixinPlugin",
 	"compatibilityLevel": "JAVA_17",
-	"client": ["DynLightClientLevelMixin", "DynLightEntityRendererMixin"],
+	"client": ["DynLightClientLevelMixin", "DynLightRangeMixin", "DynLightEntityRendererMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

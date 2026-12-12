@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  */
 @Mixin(AcquirePoi.class)
 abstract class AcquirePoiMixin {
-	@Redirect(method = "lambda$create$3", at = @At(value = "INVOKE",
+	@Redirect(method = "method_46885", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/entity/ai/village/poi/PoiManager;findAllClosestFirstWithType(Ljava/util/function/Predicate;Ljava/util/function/Predicate;Lnet/minecraft/core/BlockPos;ILnet/minecraft/world/entity/ai/village/poi/PoiManager$Occupancy;)Ljava/util/stream/Stream;"))
 	private static Stream<Pair<Holder<PoiType>, BlockPos>> mcopt$scan(PoiManager poi, Predicate<Holder<PoiType>> predicate, Predicate<BlockPos> filter,
 		BlockPos center, int radius, PoiManager.Occupancy occupancy) {

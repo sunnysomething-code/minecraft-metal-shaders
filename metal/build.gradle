@@ -206,7 +206,25 @@ tasks.register('verifyBackportNoise', JavaExec) {
 	classpath = files(noiseChecks.flatMap { it.destinationDirectory }, layout.buildDirectory.dir('natives')) +
 		sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath + configurations.backportMacNatives
 	mainClass = 'mcopt.metal.lod.NoiseChecks'
+	workingDir layout.buildDirectory.dir('backport/noise-run').get().asFile
+	doFirst { workingDir.mkdirs() }
 	jvmArgs '--add-modules', 'jdk.incubator.vector'
 	systemProperty 'org.lwjgl.system.allocator', 'system'
+	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
+}
+
+tasks.register('verifyProductionTargets', JavaExec) {
+	group = 'verification'
+	dependsOn compileChecks, 'remapJar'
+	classpath = files(compileChecks.flatMap { it.destinationDirectory }) + sourceSets.main.compileClasspath
+	mainClass = 'ProductionTargets'
+	def gameCache = new File(gradle.gradleUserHomeDir, 'caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged-intermediary')
+	doFirst {
+		def game = fileTree(gameCache) {
+			include "${minecraft_version}-*/minecraft-merged-intermediary-*.jar"
+			exclude '**/*-sources.jar'
+		}.singleFile
+		args tasks.named('remapJar').get().archiveFile.get().asFile, game
+	}
 	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
 }

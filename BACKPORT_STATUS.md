@@ -10,7 +10,7 @@ Development branch `backport/fabric-1.20.1`. The source baseline is GaelQuinta/m
 4. Bind the 1.20.1 Distant Horizons render definition to the same targets and scene state. Exercise FRAPI and modded renderers against a supplied pack manifest.
 5. Validate native symbols, shader and pipeline variants and production remapping on macOS ARM64. In-game tests require separate permission.
 
-Full renderer integration is in progress. There is no verified installable build.
+Full renderer integration is in progress. The remapped development artifact has passed offline checks. It has no client runtime verification yet.
 
 ## First checkpoint
 
@@ -156,3 +156,11 @@ Full offline compile inventory in pre-noise.log is **195 errors across six sourc
 Full offline Java compilation succeeded with **zero errors**. The 1.20.1 generator now uses seeded density functions, strided double-precision array contexts, a worker-local graph of replaceable noise leaves, per-chunk aquifers, actual climate functions and surface rules with the sampled heights and slope. The optional server path wraps the router before NoiseChunk creates chunk-local caches. The float-only reference kernels cannot provide double-precision parity. The new ARM64 kernel uses paired double lanes, preserves octave order and disables contraction. The original float source remains available for comparison. The ARM64 library and all 324 currently used JNI signatures matched. The earlier count included five 26.x noise entry points replaced by three 1.20.1 calls.
 
 The first standalone noise check needed the mapped registry bootstrap. With registry initialization it passed **380,700 bitwise comparisons** covering three seeds, sparse octaves, blended and horizontal noise, negative and near-border coordinates, odd grids and reordered batches on Java 17. No client or world was started. Entire tiles, surface materials, aquifers and modded generators still need integration tests. Loom built the first remapped development JAR, but reported six obsolete selectors. The existing artifact verifier also incorrectly expects the named access widener to stay byte-identical after intermediary remapping. Verification and a full selector audit are next. Do not install this intermediate build.
+
+## First verified remapped development artifact
+
+The full offline build, remap and Loom access widener validation passed. Java compilation has zero errors and the incubating vector module warning. The new Java 17 `:metal:verifyProductionTargets` task reads the packaged mixins and the actual intermediary 1.20.1 bytecode. It passed 535 checks across 108 targets in 17 configurations after correcting the startup fade, cache initialization, POI, view distance and dynamic light hooks. The additional audit found a stale worker class with inherited onStart, and a volumetric-light call site absent in 1.20.1. Volumetric light now runs at the end of LevelRenderer.renderLevel before the world resolve in GameRenderer, including when the hand is hidden. This test checks selectors, members and instruction matches. Actual mixin application, local capture and ordering remain runtime checks.
+
+`python3 tools/backport/verify-artifacts.py --jar metal/build/libs/metal-2.0.1-alpha+mc1.20.1.dev.jar` passed. All 46 access rules were compared through the official, named and intermediary namespaces. The ARM64 binary, 324 JNI exports, metadata, Java 17 class versions, nested LWJGL libraries, packaged resources and licenses passed. SHA-256 at this milestone was `70a147457d21c7835e81e88946b2edb7618bdfb165b10d273aaf7076160bd75c`. Authored Metal resources, language files and profile resources have no diff from the source baseline. No repeated shader sweep.
+
+Engineering estimates including runtime validation are build and remap 95%, native submission 85%, terrain 75%, world shading 55%, integrated DH 35% and NoodleBox validation 0%. Next check the no-GL startup path and shaded program dispatch. The mod has not run inside Minecraft. The optional DH renderer still needs a complete registered render definition. No pack or user profile was opened.

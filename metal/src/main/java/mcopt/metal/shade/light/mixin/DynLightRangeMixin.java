@@ -13,21 +13,20 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package mcopt.metal.shade.vl.mixin;
+package mcopt.metal.shade.light.mixin;
 
-import mcopt.metal.shade.vl.ShadeVl;
-import net.minecraft.client.renderer.GameRenderer;
+import mcopt.metal.shade.light.DynLights;
+import net.minecraft.client.renderer.LevelRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Volumetric light (ShadeVl) once the level is drawn and before the hand pass clears the main depth (hook H7). */
-@Mixin(GameRenderer.class)
-abstract class VlGameRendererMixin {
-	@Inject(method = "renderLevel", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/client/renderer/GameRenderer;render3dHud(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V"))
-	private void mcopt$shadeVl(CallbackInfo ci) {
-		ShadeVl.beforeHand();
+/** The target reports dirty ranges in block coordinates. */
+@Mixin(LevelRenderer.class)
+abstract class DynLightRangeMixin {
+	@Inject(method = "setBlocksDirty", at = @At("HEAD"))
+	private void mcopt$range(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, CallbackInfo ci) {
+		DynLights.sectionsChanged(minX >> 4, minY >> 4, minZ >> 4, maxX >> 4, maxY >> 4, maxZ >> 4);
 	}
 }

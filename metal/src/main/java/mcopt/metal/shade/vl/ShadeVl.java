@@ -99,7 +99,7 @@ public final class ShadeVl {
 	}
 
 	/**
-	 * Before GameRenderer.render3dHud (VlGameRendererMixin): the level is drawn, the hand isn't. With M2's HDR post chain
+	 * At the end of LevelRenderer.renderLevel (VlLevelRendererMixin): the level is drawn, the hand isn't. With M2's HDR post chain
 	 * live this only registers the before-tonemap hook (which then does the work inside ShadePost.beforeHand); otherwise
 	 * the M1 path: composite onto the game's RGBA8 main target.
 	 */

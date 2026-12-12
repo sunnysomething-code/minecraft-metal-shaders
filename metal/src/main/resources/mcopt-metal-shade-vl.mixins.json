@@ -3,6 +3,6 @@
 	"package": "mcopt.metal.shade.vl.mixin",
 	"plugin": "mcopt.metal.shade.vl.mixin.VlMixinPlugin",
 	"compatibilityLevel": "JAVA_17",
-	"client": ["VlGameRendererMixin"],
+	"client": ["VlLevelRendererMixin"],
 	"injectors": { "defaultRequire": 1 }
 }
