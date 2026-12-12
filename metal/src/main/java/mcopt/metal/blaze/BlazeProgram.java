@@ -17,7 +17,7 @@ import static org.lwjgl.util.spvc.Spvc.*;
 
 /** Linked Metal libraries, uniform values and render pipeline variants of one 1.20.1 program object. */
 public final class BlazeProgram implements AutoCloseable {
-	private record Pipeline(BlazeVertexLayout format, int topology, BlazeRasterState.Color color, boolean depth, int shaderFormat, BlazeSky sky) {}
+	private record Pipeline(BlazeVertexLayout format, int topology, BlazeRasterState.Color color, boolean depth, int shaderFormat, BlazeSky sky, boolean precipitation) {}
 	private record Location(Value value, int element) {}
 	private static final class Value {
 		final BlazeShaderLayout.Uniform field;
@@ -48,7 +48,7 @@ public final class BlazeProgram implements AutoCloseable {
 	}
 	private final Map<Integer, Long> logicFragments = new HashMap<>();
 	private String pipelineName = "minecraft:pipeline/effect";
-	private record Variant(int format, BlazeSky sky) {}
+	private record Variant(int format, BlazeSky sky, boolean precipitation) {}
 	private final Map<Variant, Stages> worldStages = new HashMap<>();
 	private record Stages(long vertex, long fragment) {}
 
@@ -72,15 +72,22 @@ public final class BlazeProgram implements AutoCloseable {
 		var adapter = java.util.Objects.requireNonNull(mcopt.metal.MetalShaderRegistry.formatAdapter());
 		int[] formats = {key.format};
 		var sky = key.sky;
-		var custom = sky == null ? null : java.util.Objects.requireNonNull(mcopt.metal.MetalShaderRegistry.get(sky.name));
-		String name = sky == null ? pipelineName : sky.name;
+		String name = sky != null ? sky.name : key.precipitation ? "minecraft:pipeline/weather" : pipelineName;
 		String vs = layout.vertex.msl(), fs = layout.fragment.msl();
-		if (custom != null) {
+		if (sky != null) {
+			var custom = java.util.Objects.requireNonNull(mcopt.metal.MetalShaderRegistry.get(name));
 			vs = sky.vertex(custom, vs);
 			fs = sky.fragment(custom, fs);
+		} else if (key.precipitation || name.equals("minecraft:pipeline/lightning")) {
+			var custom = mcopt.metal.MetalShaderRegistry.get(name);
+			if (custom != null) {
+				if (custom.vertex() != null) vs = custom.vertex().apply(vs);
+				if (custom.fragment() != null) fs = custom.fragment().apply(fs);
+			}
 		}
-		vs = adapter.vertex(name, vs, custom != null, formats);
-		fs = adapter.fragment(name, fs, custom != null && custom.fragment() != null, formats);
+		// Unrecognised resource-pack shapes retain the ordinary HDR adapter.
+		vs = adapter.vertex(name, vs, !vs.equals(layout.vertex.msl()), formats);
+		fs = adapter.fragment(name, fs, !fs.equals(layout.fragment.msl()), formats);
 		long v = vs.equals(layout.vertex.msl()) ? vertex : library(new SpirvStage.Source(vs, layout.vertex.entry()));
 		try {
 			long f = fs.equals(layout.fragment.msl()) ? fragment : library(new SpirvStage.Source(fs, layout.fragment.entry()));
@@ -172,7 +179,7 @@ public final class BlazeProgram implements AutoCloseable {
 				.put(c.srcRgb()).put(c.dstRgb()).put(c.equation()).put(c.srcAlpha()).put(c.dstAlpha()).put(c.equation());
 			d.put(p.depth ? 252 : 0).put(p.topology).flip();
 			var error = stack.calloc(2048);
-			var stages = p.shaderFormat == 70 ? null : worldStages.computeIfAbsent(new Variant(p.shaderFormat, p.sky), this::worldStages);
+			var stages = p.shaderFormat == 70 ? null : worldStages.computeIfAbsent(new Variant(p.shaderFormat, p.sky, p.precipitation), this::worldStages);
 			long fs = stages == null ? fragment : stages.fragment;
 			if (c.logicOp() != 0 && c.logicOp() != 0x1503)
 				fs = logicFragments.computeIfAbsent(c.logicOp(), op -> library(BlazeLogic.apply(layout.fragment, op)));
@@ -189,7 +196,7 @@ public final class BlazeProgram implements AutoCloseable {
 		var target = targets.drawTarget();
 		var raster = targets.raster;
 		boolean depth = target.depth() != 0;
-		var p = new Pipeline(format, primitive == 0 ? 1 : primitive < 3 ? 2 : 3, raster.color(target.colorFormat(), targets.colorMask()), depth, target.shaderFormat(), targets.sky);
+		var p = new Pipeline(format, primitive == 0 ? 1 : primitive < 3 ? 2 : 3, raster.color(target.colorFormat(), targets.colorMask()), depth, target.shaderFormat(), targets.sky, target.world() && targets.precipitation);
 		long pipeline = pipelines.computeIfAbsent(p, this::pipeline);
 		int compare = raster.depthTest && depth ? raster.compare : 7;
 		int write = raster.depthTest && depth && targets.depthWrite() ? 1 : 0;

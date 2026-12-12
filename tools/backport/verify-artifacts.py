@@ -13,8 +13,6 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / "metal"
-LIB = BASE / "build/natives/natives/libmcmetal.dylib"
-HEADER = BASE / "build/generated/jni-headers/mcopt_metal_bindings_MetalCalls.h"
 
 
 def require(condition, message):
@@ -22,11 +20,11 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def native():
-    arch = subprocess.check_output(["xcrun", "lipo", "-archs", LIB], text=True).strip()
+def native(library, header):
+    arch = subprocess.check_output(["xcrun", "lipo", "-archs", library], text=True).strip()
     require(arch == "arm64", f"Unexpected native architectures {arch}")
-    expected = set(re.findall(r"JNICALL (Java_\w+)", HEADER.read_text()))
-    symbols = subprocess.check_output(["xcrun", "nm", "-gUj", LIB], text=True)
+    expected = set(re.findall(r"JNICALL (Java_\w+)", header.read_text()))
+    symbols = subprocess.check_output(["xcrun", "nm", "-gUj", library], text=True)
     exported = {s[1:] for s in symbols.splitlines() if s.startswith("_Java_mcopt_metal_bindings_")}
     require(expected and expected == exported, f"JNI missing={expected - exported}, extra={exported - expected}")
     print(f"Verified ARM64 library and {len(expected)} matching JNI exports")
@@ -79,14 +77,14 @@ def verify_widener(source, packaged, mappings):
     print(f"Verified {len(expected)} remapped access rules")
 
 
-def artifact(path, mappings):
+def artifact(path, mappings, library):
     with zipfile.ZipFile(path) as jar:
         require(jar.testzip() is None, "Invalid JAR CRC")
         names = set(jar.namelist())
         require(all(count == 1 for count in Counter(jar.namelist()).values()), "Duplicate JAR entries")
         copies = [name for name in names if re.search(r" [0-9]+\.[^./]+$", name)]
         require(not copies, f"Unexpected numbered copies in JAR: {copies[:5]}")
-        require(jar.read("natives/libmcmetal.dylib") == LIB.read_bytes(), "Packaged native backend differs from verified dylib")
+        require(jar.read("natives/libmcmetal.dylib") == library.read_bytes(), "Packaged native backend differs from verified dylib")
         metadata = json.loads(jar.read("fabric.mod.json"))
         resources = BASE / "src/main/resources"
         source_metadata = json.loads((resources / "fabric.mod.json").read_text())
@@ -130,7 +128,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--jar", type=Path)
     parser.add_argument("--mappings", type=Path)
+    parser.add_argument("--build-dir", type=Path, default=BASE / "build",
+                        help="Gradle output containing the native backend and generated JNI headers")
     args = parser.parse_args()
-    native()
+    library = args.build_dir / "natives/natives/libmcmetal.dylib"
+    native(library, args.build_dir / "generated/jni-headers/mcopt_metal_bindings_MetalCalls.h")
     if args.jar:
-        artifact(args.jar, args.mappings)
+        artifact(args.jar, args.mappings, library)

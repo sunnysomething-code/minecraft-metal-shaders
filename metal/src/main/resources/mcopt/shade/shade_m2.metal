@@ -444,7 +444,9 @@ static float3 shadeFogAir2(float3 radiance, float3 p, float vanillaFog, float ch
 	}
 	bool needSky = apMix > 0.0 || (air && L.fogMisc.z > 0.0 && edge > 0.002);
 	if (needSky) {
-		float3 vs = float3(v.x, max(v.y, 0.0), v.z);
+		// Keep aerial perspective at the horizon, then match the sky disc's negative
+		// elevation at the render boundary. Otherwise the loaded ocean ends in a bright rim.
+		float3 vs = float3(v.x, mix(max(v.y, 0.0), v.y, edge), v.z);
 		skyBehind = shadeSkyLookup(vs, lut, s, f);
 		if (R != nullptr && L.clouds0.w > 0.5) {
 			float wc = v.y >= 0.0 ? 1.0 : smoothstep(0.0, 24.0, L.clouds0.x);

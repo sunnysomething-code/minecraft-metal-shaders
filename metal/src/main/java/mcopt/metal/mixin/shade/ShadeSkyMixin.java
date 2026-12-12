@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.vertex.Tesselator;
 import mcopt.metal.MetalBackend;
 import mcopt.metal.blaze.BlazeSky;
 import mcopt.metal.shade.clouds.ShadeClouds;
@@ -65,6 +66,22 @@ abstract class ShadeSkyMixin {
 		}
 		try { draw.call(buffer); }
 		finally { targets.sky = previous; }
+	}
+
+	// 1.20.1 shares particle.json with ordinary particles. Only the precipitation batches
+	// get the original wind and atmospheric lighting stages, including mixed snow/rain.
+	@WrapOperation(method = "renderSnowAndRain", at = @At(value = "INVOKE",
+		target = "Lcom/mojang/blaze3d/vertex/Tesselator;end()V"))
+	private void mcopt$precipitation(Tesselator batch, Operation<Void> draw) {
+		if (!MetalBackend.active()) {
+			draw.call(batch);
+			return;
+		}
+		var targets = MetalBackend.targets();
+		boolean previous = targets.precipitation;
+		targets.precipitation = true;
+		try { draw.call(batch); }
+		finally { targets.precipitation = previous; }
 	}
 
 	@Inject(method = "renderClouds", at = @At("HEAD"), cancellable = true)

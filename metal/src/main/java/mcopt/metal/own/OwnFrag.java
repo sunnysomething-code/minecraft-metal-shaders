@@ -39,6 +39,14 @@ import org.lwjgl.system.MemoryUtil;
  * </ul>
  */
 final class OwnFrag {
+	// Both the opaque GPU cull and translucent CPU split must keep every section
+	// touching the shader's border fog on the full path. SO_LEAN omits that fog.
+	static float leanFogStart(float vanillaStart) {
+		if (!mcopt.metal.shade.terrain.ShadeTerrain.ON) return vanillaStart;
+		float border = mcopt.metal.shade.ShadeLook.leanBorderStart();
+		return border > 0f ? Math.min(vanillaStart, border) : vanillaStart;
+	}
+
 	static final int VANILLA = 0, CUTFIRST = 1, BPRE = 2, SPLIT = 3;
 	/** Quads per size class step. */
 	/** -Dmcopt.own.frag.sizeQuads=N (probe, power of two, default 8): quads per size class step (padding vs draws). */
@@ -728,11 +736,7 @@ final class OwnFrag {
 		float rdStart = 0;
 		long fa = MetalBridge.bufferAddress(fog.buffer());
 		if (fa != 0) rdStart = MemoryUtil.memGetFloat(fa + fog.offset() + 24);
-		// (2.0.1 opt) Under shading, clamp rdStart to ShadeLook's border-fog start so SO_LEAN units guarantee edge == 0 in shadeFogAir2
-		if (mcopt.metal.shade.terrain.ShadeTerrain.ON) {
-			float sb = mcopt.metal.shade.ShadeLook.leanBorderStart();
-			if (sb > 0f && sb < rdStart) rdStart = sb;
-		}
+		rdStart = leanFogStart(rdStart);
 		if (FOG_LOG && fa != 0) {
 			// (measurement: vanilla's fog block as the frame sets it, logged when it changes)
 			long b = fa + fog.offset();

@@ -2838,7 +2838,7 @@ public final class OwnTerrain {
 		float tRdStart = 0;
 		if (this.tHalfNow) {
 			long fa = MetalBridge.bufferAddress(fog.buffer());
-			if (fa != 0) tRdStart = MemoryUtil.memGetFloat(fa + fog.offset() + 24);
+			if (fa != 0) tRdStart = OwnFrag.leanFogStart(MemoryUtil.memGetFloat(fa + fog.offset() + 24));
 		}
 		if (OwnFrag.FOG_LOG) this.tFogStat(camera, fog, order, orderCount, visible);
 		// mcopt-shade (1.2.9, water phase 2; mcopt.shade.water.far = D blocks, 0 = off): the list's farthest run of sections wholly beyond

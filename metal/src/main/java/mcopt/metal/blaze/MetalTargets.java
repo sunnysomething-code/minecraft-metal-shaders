@@ -22,6 +22,7 @@ public final class MetalTargets implements AutoCloseable {
 	private final Map<Integer, Target> attachmentNames = new HashMap<>();
 	private final long[] attachmentSamplers = new long[2];
 	public BlazeSky sky;
+	public boolean precipitation;
 	final org.joml.Matrix4f skyProjection = new org.joml.Matrix4f();
 	public float discRadius;
 	public final BlazeRasterState raster = new BlazeRasterState();
