@@ -109,7 +109,7 @@ public final class EntityCasters {
 		// no near cascade this frame (Nether, End): forget the ready casters once (their textures are released)
 		if (was && !active && shadow != 0) {
 			fresh = false;
-			ShadowNative.entityShift(shadow, 0f, 0f, 0f, 1);
+			ShadowNative.entityTransform(shadow, 0L);
 		}
 	}
 
@@ -155,6 +155,9 @@ public final class EntityCasters {
 	// the camera the committed casters were recorded with; fresh: committed since the last cast
 	private static double camX, camY, camZ;
 	private static boolean fresh;
+	// LevelRenderer bakes the camera rotation into entity vertices on 1.20.1. Save the rotation
+	// with the vertices, since the camera can turn between their submission and their shadow.
+	private static final org.joml.Matrix4f recordedToWorld = new org.joml.Matrix4f();
 	private static final boolean LOG = Boolean.getBoolean("mcopt.shade.entityShadows.log");
 	private static long lastLog;
 	private static int lastRecorded, lastDropped;
@@ -166,7 +169,13 @@ public final class EntityCasters {
 		fresh = false;
 		double dx = camX - x, dy = camY - y, dz = camZ - z;
 		if (dx * dx + dy * dy + dz * dz > 64 * 64) stale = true; // a teleport: they'd land in the wrong place
-		ShadowNative.entityShift(shadow, (float) dx, (float) dy, (float) dz, stale ? 1 : 0);
+		if (stale) ShadowNative.entityTransform(shadow, 0L);
+		else try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
+			long transform = stack.nmalloc(16, 64);
+			recordedToWorld.setTranslation((float)dx, (float)dy, (float)dz);
+			mcopt.metal.blaze.MatrixIO.write(recordedToWorld, transform);
+			ShadowNative.entityTransform(shadow, transform);
+		}
 		if (LOG && System.nanoTime() - lastLog > 4_000_000_000L) {
 			lastLog = System.nanoTime();
 			System.out.println("[mcopt] shade: entity casters: " + ShadowNative.entityCount(shadow) + " draws cast this frame" + (stale ? " (stale: dropped)" : "")
@@ -182,6 +191,7 @@ public final class EntityCasters {
 		ShadowPass p = ShadowPass.instance();
 		if (shadow == 0 || p == null || !active) return;
 		ShadowNative.entityCommit(enc, shadow);
+		recordedToWorld.set(com.mojang.blaze3d.systems.RenderSystem.getInverseViewRotationMatrix());
 		camX = p.camX();
 		camY = p.camY();
 		camZ = p.camZ();

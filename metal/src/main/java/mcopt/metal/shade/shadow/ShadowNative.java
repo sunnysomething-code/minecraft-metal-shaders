@@ -20,7 +20,7 @@ final class ShadowNative {
 	private static final MethodHandle ENT_INIT = MetalLibrary.bind("mc_shadow_entity_init", int.class, long.class, long.class, int.class);
 	private static final MethodHandle ENT_COMMIT = MetalLibrary.bind("mc_shadow_entity_commit", void.class, long.class, long.class);
 	private static final MethodHandle ENT_RESET = MetalLibrary.bind("mc_shadow_entity_reset", void.class, long.class);
-	private static final MethodHandle ENT_SHIFT = MetalLibrary.bind("mc_shadow_entity_shift", void.class, long.class, float.class, float.class, float.class, int.class);
+	private static final MethodHandle ENT_TRANSFORM = MetalLibrary.bind("mc_shadow_entity_transform", void.class, long.class, long.class);
 	private static final MethodHandle ENT_COUNT = MetalLibrary.bind("mc_shadow_entity_count", int.class, long.class);
 	private static final MethodHandle BIND = MetalLibrary.bind("mc_shadow_bind", void.class, long.class, long.class, int.class, int.class);
 	private static final MethodHandle TINT_INIT = MetalLibrary.bind("mc_shadow_tint_init", int.class, long.class, int.class, long.class, int.class);
@@ -132,9 +132,9 @@ final class ShadowNative {
 		}
 	}
 
-	static void entityShift(long shadow, float x, float y, float z, int clear) {
+	static void entityTransform(long shadow, long transform) {
 		try {
-			ENT_SHIFT.invokeExact(shadow, x, y, z, clear);
+			ENT_TRANSFORM.invokeExact(shadow, transform);
 		} catch (Throwable t) {
 			throw rethrow(t);
 		}

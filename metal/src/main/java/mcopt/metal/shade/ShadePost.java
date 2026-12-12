@@ -324,7 +324,7 @@ public final class ShadePost {
 		ShadeRender.resource(5, prevDepth);
 		ShadeBindings.setPrevDepthValid(prevDepth != 0);
 		worldAttachments = mcopt.metal.MetalBackend.targets().attachments(main.frameBufferId);
-		worldAttachments.beginWorld(hdr[frame & 1], ShadeConfig.HDR_FORMAT);
+		worldAttachments.beginWorld(hdr[frame & 1], ShadeConfig.HDR_FORMAT, liveWidth, liveHeight);
 	}
 
 	private static mcopt.metal.blaze.MetalAttachments worldAttachments;

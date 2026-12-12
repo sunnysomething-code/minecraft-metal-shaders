@@ -19,7 +19,7 @@ public final class MetalAttachments implements AutoCloseable {
 	private int width, height;
 	// Borrowed from ShadePost. Leave color() and the sampler name attached to the LDR output.
 	private long worldColor;
-	private int worldFormat, handFormat;
+	private int worldFormat, handFormat, worldWidth, worldHeight;
 	private boolean handNeedsBindings;
 
 	/** Hand programs use a tagged shader variant while the physical target stays RGBA8. */
@@ -33,12 +33,20 @@ public final class MetalAttachments implements AutoCloseable {
 	public void endHand() { handFormat = 0; handNeedsBindings = false; }
 	public int shaderFormat() { return handFormat == 0 ? colorFormat() : handFormat; }
 
-	public void beginWorld(long handle, int format) {
+	public void beginWorld(long handle, int format, int liveWidth, int liveHeight) {
 		if (handle == 0 || handFormat != 0 || worldColor != 0 || (format != 115 && format != 92))
 			throw new IllegalStateException("Invalid HDR attachment transition");
+		if (liveWidth <= 0 || liveHeight <= 0 || liveWidth > width || liveHeight > height)
+			throw new IllegalArgumentException("HDR viewport exceeds its allocation");
 		worldColor = handle;
 		worldFormat = format;
+		worldWidth = liveWidth;
+		worldHeight = liveHeight;
 	}
+
+	// The TAA target stays allocated at maximum scale. Match the live area of the native terrain pass.
+	int drawWidth() { return world() ? worldWidth : width; }
+	int drawHeight() { return world() ? worldHeight : height; }
 
 	public void endWorld() { worldColor = 0; }
 	public boolean world() { return worldColor != 0; }
@@ -96,7 +104,7 @@ public final class MetalAttachments implements AutoCloseable {
 			long colors = MemoryUtil.memAddress(stack.longs(drawColor()));
 			long clears = MemoryUtil.memAddress(stack.floats(clearColor ? 1f : 0f, r, g, b, a));
 			int continued = mcopt.metal.Native.renderBegin(encoder, 1, colors, clears, depth(), clearDepth && useDepth ? 1 : 0,
-				(float)ClipDepth.clearValue(glDepth), width, height);
+				(float)ClipDepth.clearValue(glDepth), drawWidth(), drawHeight());
 			if (handNeedsBindings || (continued == 0 && (world() || handFormat != 0))) {
 				mcopt.metal.MetalShaderRegistry.formatAdapter().bindWorld(frames.context(), encoder);
 				handNeedsBindings = false;

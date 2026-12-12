@@ -249,6 +249,17 @@ public final class MetalTargets implements AutoCloseable {
 	public void beginDraw() {
 		var a = drawTarget();
 		a.begin(false, 0, 0, 0, 0, false, 1);
+		if (a.world() && (a.drawWidth() != a.width() || a.drawHeight() != a.height())) {
+			double dx = (double)a.drawWidth() / a.width(), dy = (double)a.drawHeight() / a.height();
+			int x = (int)Math.round(vx * dx), y = (int)Math.round(vy * dy);
+			MetalCalls.mc_blaze_viewport(encoder, x, y, (int)Math.round((vx + (long)vw) * dx) - x, (int)Math.round((vy + (long)vh) * dy) - y);
+			if (scissor) {
+				x = (int)Math.round(sx * dx);
+				y = (int)Math.round(sy * dy);
+				mcopt.metal.Native.scissor(encoder, x, y, (int)Math.round((sx + (long)sw) * dx) - x, (int)Math.round((sy + (long)sh) * dy) - y);
+			} else mcopt.metal.Native.scissor(encoder, 0, 0, a.drawWidth(), a.drawHeight());
+			return;
+		}
 		MetalCalls.mc_blaze_viewport(encoder, vx, vy, vw, vh);
 		if (scissor) mcopt.metal.Native.scissor(encoder, sx, sy, sw, sh);
 		else mcopt.metal.Native.scissor(encoder, 0, 0, a.width(), a.height());

@@ -29,7 +29,7 @@ public final class BlazeVertices implements AutoCloseable {
 	}
 	private record Pointer(Buffer buffer, int stride, long offset, int format) {}
 	private record Stream(Buffer buffer, int stride, long base) {}
-	private record Binding(BlazeVertexLayout layout, List<Stream> streams) {}
+	private record Binding(BlazeVertexLayout layout, List<Stream> streams, int uvOffset) {}
 	private static final class ArrayState {
 		final Map<Integer, Pointer> pointers = new TreeMap<>();
 		final java.util.BitSet enabled = new java.util.BitSet();
@@ -59,7 +59,16 @@ public final class BlazeVertices implements AutoCloseable {
 				if (index > 3) throw new IllegalArgumentException("Too many Metal vertex streams for slots 27–30");
 				attributes.add(new BlazeVertexLayout.Attribute(at, index, (int)(p.offset - base), p.format));
 			}
-			return binding = new Binding(new BlazeVertexLayout(streams.stream().map(Stream::stride).toList(), attributes), streams);
+			// The native caster blit consumes interleaved float3 positions and float2 UVs.
+			int uvOffset = -1;
+			if (streams.size() == 1 && enabled.get(0) && enabled.get(2)) {
+				var pos = pointers.get(0);
+				var uv = pointers.get(2);
+				long offset = uv.offset - pos.offset;
+				if (pos.offset == streams.get(0).base && pos.format == 30 && uv.format == 29 && offset >= 12 && offset + 8 <= pos.stride)
+					uvOffset = (int)offset;
+			}
+			return binding = new Binding(new BlazeVertexLayout(streams.stream().map(Stream::stride).toList(), attributes), streams, uvOffset);
 		}
 	}
 	private final Map<Integer, Buffer> buffers = new HashMap<>();
@@ -188,6 +197,14 @@ public final class BlazeVertices implements AutoCloseable {
 			indices.lastUse = frames.recordingIndex();
 			Native.index(enc, expanded == null ? indices.storage.handle() : expanded.handle(), expanded != null || width == 4 ? 1 : 0);
 			Native.drawIndexed(enc, outCount, 1, expanded == null ? (int)(offset / width) : 0, 0, 0);
+			// 1.20.1 submits full quad batches (including sorted quads) as indexed triangles.
+			if (mode == 4 && offset == 0 && count % 6 == 0 && binding.uvOffset >= 0 && targets.drawTarget().world()) {
+				var tap = mcopt.metal.MetalDrawTap.listener;
+				Stream stream = binding.streams.get(0);
+				if (tap != null && (long)(count / 6) * 4 * stream.stride <= stream.buffer.storage.size() - stream.base)
+					tap.draw(program.pipelineName(), stream.buffer.storage.handle(), stream.base, count / 6,
+						stream.stride, binding.uvOffset, program.baseTexture(targets));
+			}
 		}
 	}
 	@Override public void close() {

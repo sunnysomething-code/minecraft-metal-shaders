@@ -7,6 +7,7 @@
 // that follow never lose an encoder merge. ARC is off: everything here is retained/released by hand.
 #import "mcmetal.h"
 #include <string.h>
+#include <simd/simd.h>
 
 #define CHUNK_QUADS 32     // ShadowCasters.CHUNK_QUADS (32: a third of the vertex launches were padding with 64)
 #define QUAD_INDICES (CHUNK_QUADS * 6)  // {0, 1, 2, 2, 3, 0} per quad
@@ -35,7 +36,7 @@ typedef struct {
 	EntDraw pending[ENT_MAX], ready[ENT_MAX];
 	int pendingCount, readyCount;
 	uint32_t pendingBytes;
-	float shift[3];                      // camera-relative offset of the ready casters for this frame (set by Java)
+	simd_float4x4 entityTransform;       // previous view space to current camera-relative world space
 	id<MTLRenderPipelineState> debug;  // made for the format of the target the debug view goes into
 	MTLPixelFormat debugFormat;
 	id<MTLTexture> debugTiles;         // the debug view's tiles, drawn here and blitted into the target
@@ -500,6 +501,11 @@ int mc_shadow_render_ex(Enc *enc, Shadow *s, int layer, const void *cascade, int
 		ownDraw(s, r, own, atlas);  // (v12: mcopt's own terrain)
 		// M3: last frame's entities into the near cascade (shifted onto this frame's camera)
 		if (layer == 0 && s->readyCount > 0 && s->entity) {
+			// Fold the recorded camera transform into the cascade once, keeping the original shader and vertex buffers.
+			struct { simd_float4x4 viewProj; float bias[4]; } entityCascade;
+			memcpy(&entityCascade, cascade, sizeof entityCascade);
+			entityCascade.viewProj = simd_mul(entityCascade.viewProj, s->entityTransform);
+			[r setVertexBytes:&entityCascade length:sizeof entityCascade atIndex:3];
 			[r setRenderPipelineState:s->entity];
 			[r setVertexBuffer:s->casters offset:0 atIndex:0];
 			[r setFragmentSamplerState:s->atlasSampler atIndex:0];
@@ -507,7 +513,7 @@ int mc_shadow_render_ex(Enc *enc, Shadow *s, int layer, const void *cascade, int
 			for (int i = 0; i < s->readyCount; i++) {
 				EntDraw *d = &s->ready[i];
 				struct { float shift[3]; uint32_t stride; uint32_t uvOffset; float cutoff; float pad[2]; } p = {
-					{s->shift[0], s->shift[1], s->shift[2]}, d->stride, d->uvOffset, d->cutoff, {0, 0}};
+					{0, 0, 0}, d->stride, d->uvOffset, d->cutoff, {0, 0}};
 				[r setVertexBufferOffset:d->dst atIndex:0];
 				[r setVertexBytes:&p length:sizeof p atIndex:4];
 				[r setFragmentBytes:&p length:sizeof p atIndex:4];
@@ -727,14 +733,11 @@ void mc_shadow_entity_reset(Shadow *s) {
 	s->pendingBytes = 0;
 }
 
-// The ready casters' shift for this frame's near cascade (camera of the frame they were recorded in - this frame's camera);
-// clear: forget them (the camera jumped, another dimension).
-void mc_shadow_entity_shift(Shadow *s, float x, float y, float z, int clear) {
+// A null transform invalidates stale casters (teleport, dimension change, or skipped frame).
+void mc_shadow_entity_transform(Shadow *s, const float *transform) {
 	if (!s) return;
-	if (clear) entClear(s->ready, &s->readyCount);
-	s->shift[0] = x;
-	s->shift[1] = y;
-	s->shift[2] = z;
+	if (!transform) entClear(s->ready, &s->readyCount);
+	else memcpy(&s->entityTransform, transform, sizeof s->entityTransform);
 }
 
 int mc_shadow_entity_count(Shadow *s) { return s ? s->readyCount : 0; }

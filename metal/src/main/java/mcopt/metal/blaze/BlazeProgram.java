@@ -40,6 +40,12 @@ public final class BlazeProgram implements AutoCloseable {
 	private final Map<Pipeline, Long> pipelines = new HashMap<>();
 	private final long[] depths = new long[16];
 	private long vertex, fragment;
+	private Value baseTexture;
+
+	String pipelineName() { return pipelineName; }
+	long baseTexture(MetalTargets targets) {
+		return baseTexture == null ? 0 : targets.sampledTexture(baseTexture.units[0]);
+	}
 	private final Map<Integer, Long> logicFragments = new HashMap<>();
 	private String pipelineName = "minecraft:pipeline/effect";
 	private record Variant(int format, BlazeSky sky) {}
@@ -92,6 +98,7 @@ public final class BlazeProgram implements AutoCloseable {
 		for (var field : layout.uniforms().values()) {
 			var value = new Value(field);
 			values.add(value);
+			if (field.sampler() && field.name().equals("Sampler0")) baseTexture = value;
 			names.put(field.name(), locations.size());
 			for (int i = 0; i < field.count(); i++) {
 				names.put(field.name() + "[" + i + "]", locations.size());
