@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.blaze.MatrixIO;
+
 import mcopt.metal.Clamp;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -763,7 +765,7 @@ public final class Lod {
 		}
 
 		long c = this.compFrame;
-		this.viewProj.getToAddress(c);
+		MatrixIO.write(this.viewProj, c);
 		putD(c + 64, this.A);
 		putD(c + 80, this.B);
 		putD(c + 96, this.C);

@@ -15,6 +15,8 @@
  */
 package mcopt.metal.shade.taa;
 
+import mcopt.metal.blaze.MatrixIO;
+
 import mcopt.metal.Clamp;
 
 import com.mojang.blaze3d.pipeline.MainTarget;
@@ -434,8 +436,8 @@ public final class ShadeTaa {
 		this.viewProj.invert(this.invViewProj);
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long p = stack.nmalloc(16, PARAMS);
-			this.invViewProj.getToAddress(p);
-			this.reprojection.getToAddress(p + 64);
+			MatrixIO.write(this.invViewProj, p);
+			MatrixIO.write(this.reprojection, p + 64);
 			Matrix4f m = this.viewProj; // row 3: clip w (linear view depth)
 			put4(p + 128, m.m03(), m.m13(), m.m23(), m.m33());
 			put4(p + 144, this.width, this.height, TaaConfig.flickerHold(), TaaConfig.flickerHoldSensitivity());
@@ -446,7 +448,7 @@ public final class ShadeTaa {
 			put4(p + 208, this.historyRescale, TaaConfig.boostFrom(), reactive != 0 ? 0.85f : 0f, TaaConfig.DEBUG); // no mask: the shader skips its read
 			put4(p + 224, sharpen, TaaConfig.motionAlpha(), TaaConfig.antiFlicker(), TaaConfig.floorCentre());
 			this.combinedD.set(this.reprojection).mul(this.invD.set(this.invViewProj));
-			this.combined.set(this.combinedD).getToAddress(p + 240);
+			MatrixIO.write(this.combined.set(this.combinedD), p + 240);
 			// (candidate 7) waving leaves: their wobble phases now and last frame, the camera modulo 1024 (taa.metal taaLeafSway)
 			float[] ln = mcopt.metal.shade.ShadeFoliage.leafNow(), lp = mcopt.metal.shade.ShadeFoliage.leafPrev();
 			// (only with an RGBA16F world, quality and ultra: rg11b10f, the default below them, has no alpha for the leaves' flag)

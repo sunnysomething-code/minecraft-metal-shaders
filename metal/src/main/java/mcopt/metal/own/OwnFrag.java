@@ -1,5 +1,7 @@
 package mcopt.metal.own;
 
+import mcopt.metal.blaze.MatrixIO;
+
 import mcopt.metal.MetalBufferSlice;
 import mcopt.metal.MetalBridge;
 import org.jspecify.annotations.Nullable;
@@ -708,7 +710,7 @@ final class OwnFrag {
 			if (++this.epoch == 0) this.epoch = 1;  // (never 0, the value a cleared occVis holds)
 			this.cullFrame = f;
 			this.cullFrameLength = frameBytes;
-			clip.getToAddress(this.clipAddr);
+			MatrixIO.write(clip, this.clipAddr);
 			OwnNative.fragUoccBuffers(this.own, this.occVis, this.tList, this.bArgs, this.listsB);
 		} else if (this.occVis != 0) {
 			OwnNative.fragUoccBuffers(this.own, 0, 0, 0, 0);

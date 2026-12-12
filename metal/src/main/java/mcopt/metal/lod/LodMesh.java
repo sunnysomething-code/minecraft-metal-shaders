@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.blaze.MatrixIO;
+
 import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.TreeMap;
@@ -596,7 +598,7 @@ final class LodMesh implements LodClip.Listener {
 		int maskWords, float maskDist) {
 		long f = this.frame;
 		MemoryUtil.memSet(f, 0, FRAME_BYTES);
-		viewProj.getToAddress(f);
+		MatrixIO.write(viewProj, f);
 		int bx = (int) Math.floor(camX), by = (int) Math.floor(camY), bz = (int) Math.floor(camZ);
 		MemoryUtil.memPutFloat(f + 64, (float) (camX - bx));
 		MemoryUtil.memPutFloat(f + 68, (float) (camY - by));

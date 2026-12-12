@@ -3,6 +3,8 @@ package mcopt.metal.own;
 
 import com.mojang.blaze3d.vertex.*;
 import java.util.Random;
+import mcopt.metal.blaze.MatrixIO;
+import org.joml.Matrix4f;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.renderer.chunk.VisGraph;
@@ -108,13 +110,27 @@ public final class TerrainChecks {
 		life.close(() -> { throw new AssertionError("double disposal"); });
 	}
 
+	private static void matrixLayout() {
+		var matrix = new Matrix4f().perspective(1.2f, 1.7f, .05f, 1000f).rotateXYZ(.1f, .7f, -.3f).translate(2, 3, 4);
+		var bytes = BufferUtils.createByteBuffer(80);
+		bytes.putLong(0, -1L).putLong(72, -1L);
+		long base = MemoryUtil.memAddress(bytes) + 8;
+		MatrixIO.write(matrix, base);
+		float[] expected = matrix.get(new float[16]);
+		for (int i = 0; i < expected.length; i++)
+			check(bytes.getFloat(8 + 4 * i) == expected[i], "Metal float4x4 column order");
+		check(MatrixIO.read(new Matrix4f(), base).equals(matrix), "projection round trip");
+		check(bytes.getLong(0) == -1L && bytes.getLong(72) == -1L, "matrix write bounds");
+	}
+
 	public static void main(String[] args) throws Exception {
+		matrixLayout();
 		capture(false);
 		capture(true);
 		sort(27);
 		sort(16385);
 		visibility();
 		shutdown();
-		System.out.println("Verified terrain capture, Metal stride, 16/32-bit sorts and resorts, visibility and dispatcher shutdown");
+		System.out.println("Verified matrix layout, terrain capture, Metal stride, 16/32-bit sorts and resorts, visibility and dispatcher shutdown");
 	}
 }

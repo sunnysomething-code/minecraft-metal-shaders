@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.blaze.MatrixIO;
+
 import mcopt.metal.Clamp;
 
 import static mcopt.metal.bindings.MetalLibrary.bind;
@@ -189,7 +191,7 @@ final class LodSeam {
 		this.epochMs[slot] = System.currentTimeMillis();
 		this.engine[slot] = es.csv();
 		long f = this.frameBuf;
-		new Matrix4f(viewProj).invert().getToAddress(f);
+		MatrixIO.write(new Matrix4f(viewProj).invert(), f);
 		// a teleport (more than 32 blocks in a frame) is not a transition: the history starts again after it
 		if (t > 0) {
 			double[] prev = this.cam[(int) ((t - 1) % RING)];
@@ -198,7 +200,7 @@ final class LodSeam {
 		int hist = (int) Math.min(3, t - this.jumpAt);
 		for (int k = 1; k <= 3; k++) {
 			int s = (int) ((t - k + RING * 4L) % RING);
-			(k <= hist ? this.vp[s] : viewProj).getToAddress(f + 64L * k);
+			MatrixIO.write((k <= hist ? this.vp[s] : viewProj), f + 64L * k);
 			long cd = f + 256 + 16L * (k - 1);
 			MemoryUtil.memPutFloat(cd, k <= hist ? (float) (cx - this.cam[s][0]) : 0);
 			MemoryUtil.memPutFloat(cd + 4, k <= hist ? (float) (cy - this.cam[s][1]) : 0);

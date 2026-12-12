@@ -1,5 +1,7 @@
 package mcopt.metal.lod;
 
+import mcopt.metal.blaze.MatrixIO;
+
 import mcopt.metal.Clamp;
 
 import static mcopt.metal.bindings.MetalLibrary.bind;
@@ -61,7 +63,7 @@ final class LodTaa {
 	/** Right before the mesh's draw: this frame's constants for the fragment stage. farStart: blocks (cylindrical). */
 	void beforeDraw(double cx, double cy, double cz, float farStart) {
 		long f = this.frameBuf;
-		this.prevVP.getToAddress(f);
+		MatrixIO.write(this.prevVP, f);
 		boolean teleported = Math.abs(cx - this.px) + Math.abs(cy - this.py) + Math.abs(cz - this.pz) > 32;
 		MemoryUtil.memPutFloat(f + 64, (float) (cx - this.px));
 		MemoryUtil.memPutFloat(f + 68, (float) (cy - this.py));

@@ -1,5 +1,7 @@
 package mcopt.metal.own;
 
+import mcopt.metal.blaze.MatrixIO;
+
 import mcopt.metal.Clamp;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -2102,7 +2104,7 @@ public final class OwnTerrain {
 		if (projection == null || fog == null || globals == null) return false;
 		Matrix4f proj = new Matrix4f();
 		long pa = MetalBridge.bufferAddress(projection.buffer());
-		if (pa != 0) proj.setFromAddress(pa + projection.offset());
+		if (pa != 0) MatrixIO.read(proj, pa + projection.offset());
 		else proj.set(camera.projectionMatrix);
 		Matrix4fc view = camera.viewRotationMatrix;
 		Matrix4f clip = new Matrix4f(proj).mul(view);
@@ -2167,7 +2169,7 @@ public final class OwnTerrain {
 				int fw = Minecraft.getInstance().getMainRenderTarget().width, fh = Minecraft.getInstance().getMainRenderTarget().height;
 				if (solid && level != null && fw > 0 && fh > 0) {
 					long sp = stack.ncalloc(16, 1, SOLID_BYTES);
-					clip.getToAddress(sp);
+					MatrixIO.write(clip, sp);
 					MemoryUtil.memCopy(f + 64, sp + 64, 12);
 					MemoryUtil.memCopy(f + 80, sp + 80, 12);
 					MemoryUtil.memCopy(f + 96, sp + 96, 12);
@@ -2214,7 +2216,7 @@ public final class OwnTerrain {
 			MemoryUtil.memPutInt(d + 8, (int) fadeMs);
 			if (CPU_CLIP) {
 				MemoryUtil.memPutInt(d + 12, 1);
-				clip.getToAddress(d + 16);
+				MatrixIO.write(clip, d + 16);
 			}
 			long arena = this.arenaBuffer;
 			boolean draw = !mode.equals("skip") && !mode.equals("skipall"), fragSplit = false;
@@ -2257,7 +2259,7 @@ public final class OwnTerrain {
 			if (mode.equals("split")) split = OwnNative.split(this.own, this.enc) == 1;
 			if (occ) {
 				long o = stack.ncalloc(16, 1, OCC_FRAME_BYTES);
-				clip.getToAddress(o);
+				MatrixIO.write(clip, o);
 				MemoryUtil.memPutInt(o + 64, camera.blockPos.getX());
 				MemoryUtil.memPutInt(o + 68, camera.blockPos.getY());
 				MemoryUtil.memPutInt(o + 72, camera.blockPos.getZ());
@@ -2781,7 +2783,7 @@ public final class OwnTerrain {
 		if (fpa == 0) this.tFrNow = false;
 		if (this.tFrNow) {
 			// (TFRUSTUM: the side planes of the clip matrix the draw below uses, normalized: inside when x . p + w >= 0)
-			Matrix4f fp = new Matrix4f().setFromAddress(fpa + projection.offset());
+			Matrix4f fp = MatrixIO.read(new Matrix4f(), fpa + projection.offset());
 			Matrix4f fc = fp.mul(camera.viewRotationMatrix);
 			Vector4f fv = new Vector4f();
 			int[] fps = {Matrix4fc.PLANE_NX, Matrix4fc.PLANE_PX, Matrix4fc.PLANE_NY, Matrix4fc.PLANE_PY};
@@ -2931,7 +2933,7 @@ public final class OwnTerrain {
 		if (mcopt.metal.shade.terrain.ShadeTerrain.ON) mcopt.metal.shade.terrain.ShadeTerrain.beforeTranslucent(this.encoder);
 		Matrix4f proj = new Matrix4f();
 		long pa = MetalBridge.bufferAddress(projection.buffer());
-		if (pa != 0) proj.setFromAddress(pa + projection.offset());
+		if (pa != 0) MatrixIO.read(proj, pa + projection.offset());
 		else proj.set(camera.projectionMatrix);
 		Matrix4fc view = camera.viewRotationMatrix;
 		Matrix4f clip = new Matrix4f(proj).mul(view);
@@ -2953,7 +2955,7 @@ public final class OwnTerrain {
 			MemoryUtil.memPutInt(d + 8, (int) fadeMs);
 			if (CPU_CLIP) {
 				MemoryUtil.memPutInt(d + 12, 1);
-				clip.getToAddress(d + 16);
+				MatrixIO.write(clip, d + 16);
 			}
 			// (tprobe 8: the translucent draw with the frag variants' half colour and lean varyings: K_HALF 1 << 18, K_LEAN 1 << 19; thalf:
 			// half on both parts, lean on the second)
@@ -2995,7 +2997,7 @@ public final class OwnTerrain {
 		this.ensureQuadIndices();
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long q = stack.ncalloc(16, 1, QUAD_FRAME_BYTES);
-			clip.getToAddress(q);
+			MatrixIO.write(clip, q);
 			MemoryUtil.memCopy(f + 64, q + 64, 12);
 			MemoryUtil.memCopy(f + 80, q + 80, 12);
 			MemoryUtil.memPutInt(q + 96, Minecraft.getInstance().getMainRenderTarget().width);
@@ -3021,7 +3023,7 @@ public final class OwnTerrain {
 		this.ensureQuadIndices();
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long q = stack.ncalloc(16, 1, QUAD_FRAME_BYTES);
-			clip.getToAddress(q);
+			MatrixIO.write(clip, q);
 			MemoryUtil.memCopy(f + 64, q + 64, 12);
 			MemoryUtil.memCopy(f + 80, q + 80, 12);
 			MemoryUtil.memPutInt(q + 116, this.qcap);
@@ -3090,7 +3092,7 @@ public final class OwnTerrain {
 		}
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long q = stack.ncalloc(16, 1, QUAD_FRAME_BYTES);
-			clip.getToAddress(q);
+			MatrixIO.write(clip, q);
 			MemoryUtil.memCopy(f + 64, q + 64, 12);
 			MemoryUtil.memCopy(f + 80, q + 80, 12);
 			MemoryUtil.memPutInt(q + 120, RUN);
