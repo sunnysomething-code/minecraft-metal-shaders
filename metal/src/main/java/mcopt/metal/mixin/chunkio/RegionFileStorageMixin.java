@@ -9,7 +9,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.storage.RegionFile;
 import net.minecraft.world.level.chunk.storage.RegionFileStorage;
-import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
+import java.nio.file.Path;
+import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -25,20 +26,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(RegionFileStorage.class)
 abstract class RegionFileStorageMixin {
-	@Shadow @Final private RegionStorageInfo info;
+	@Shadow @Final private Path folder;
 
-	@Shadow
-	protected abstract RegionFile getRegionFile(ChunkPos pos, boolean create) throws IOException;
+	@Invoker("getRegionFile")
+	protected abstract RegionFile mcopt$region(ChunkPos pos) throws IOException;
 
 	@Inject(method = "write", at = @At("HEAD"), cancellable = true)
 	private void mcopt$skipUnchanged(ChunkPos pos, CompoundTag value, CallbackInfo ci) {
 		if (value == null || SharedConstants.DEBUG_DONT_SAVE_WORLD) return;
-		String type = this.info.type();
+		String type = this.folder.getFileName().toString();
 		long t0 = System.nanoTime();
 		RegionSkip.Result result;
 		RegionSkip.Buffers buffers = null;
 		try {
-			RegionFile region = this.getRegionFile(pos, false);
+			RegionFile region = this.mcopt$region(pos);
 			if (region == null || !region.hasChunk(pos)) {
 				result = RegionSkip.Result.NO_STORED;
 			} else {
@@ -85,8 +86,8 @@ abstract class RegionFileStorageMixin {
 		if (!ChunkIo.STATS || value == null) return;
 		long[] start = MCOPT_WRITE_START.get();
 		if (start[0] != 0) {
-			ChunkIo.count("save." + this.info.type() + ".vanillaWriteNs", System.nanoTime() - start[0]);
-			ChunkIo.count("save." + this.info.type() + ".vanillaWrites");
+			ChunkIo.count("save." + this.folder.getFileName().toString() + ".vanillaWriteNs", System.nanoTime() - start[0]);
+			ChunkIo.count("save." + this.folder.getFileName().toString() + ".vanillaWrites");
 			start[0] = 0;
 		}
 	}

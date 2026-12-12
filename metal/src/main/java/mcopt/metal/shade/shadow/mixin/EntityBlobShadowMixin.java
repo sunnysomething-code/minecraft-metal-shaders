@@ -17,8 +17,10 @@ package mcopt.metal.shade.shadow.mixin;
 
 import mcopt.metal.shade.shadow.EntityCasters;
 import net.minecraft.core.BlockPos;
-import net.minecraft.client.renderer.entity.EntityRenderer;
-import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import org.spongepowered.asm.mixin.Mixin;
@@ -31,10 +33,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * (EntityCasters.dropBlob: sunlit ground with sky light >= 5); caves, dark interiors, the night, the Nether and the End keep
  * them. Applied only with mcopt.shade=true and shadows on (ShadowMixinPlugin); inert while entity shadows are off.
  */
-@Mixin(EntityRenderer.class)
+@Mixin(EntityRenderDispatcher.class)
 abstract class EntityBlobShadowMixin {
-	@Inject(method = "extractShadowPiece", at = @At("HEAD"), cancellable = true)
-	private void mcopt$realShadowHere(EntityRenderState state, Level level, float pow, BlockPos.MutableBlockPos pos, ChunkAccess chunk, CallbackInfo ci) {
-		if (EntityCasters.ON && EntityCasters.dropBlob(level, pos)) ci.cancel();
+	@Inject(method = "renderBlockShadow", at = @At("HEAD"), cancellable = true)
+	private static void mcopt$realShadowHere(PoseStack.Pose pose, VertexConsumer sink, ChunkAccess chunk, LevelReader reader, BlockPos pos,
+			double x, double y, double z, float radius, float power, CallbackInfo ci) {
+		if (EntityCasters.ON && reader instanceof Level level && EntityCasters.dropBlob(level, pos)) ci.cancel();
 	}
 }

@@ -56,7 +56,7 @@ public final class WeatherFrame {
 			lastPrecipCheck = now;
 			try {
 				BlockPos pos = BlockPos.containing(camX, camY, camZ);
-				precipitation = level.getPrecipitationAt(pos);
+				precipitation = level.getBiome(pos).value().getPrecipitationAt(pos);
 				line = snowLine(level.getBiome(pos).value(), level.getSeaLevel());
 			} catch (RuntimeException e) {
 				precipitation = Biome.Precipitation.NONE;
@@ -111,7 +111,7 @@ public final class WeatherFrame {
 				double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
 				if (d > 256.0) continue;
 				// strokes: bright for the first ticks, then a flicker that follows the bolt's own seed
-				float age = bolt.tickCount + mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+				float age = bolt.tickCount + mc.getFrameTime();
 				double n = Math.sin((bolt.seed & 1023) * 0.37 + age * 7.3) * Math.sin(age * 3.1 + (bolt.seed >> 10 & 255));
 				float stroke = (age < 2.5f ? 1.0f : 0.45f + 0.55f * (float) Math.abs(n));
 				float w = stroke / (1f + (float) (d * d) / (110f * 110f));

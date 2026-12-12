@@ -131,7 +131,7 @@ final class LodYield {
 		try {
 			java.util.concurrent.ForkJoinPool p = pool;
 			if (p == null) {
-				if (!(net.minecraft.util.Util.backgroundExecutor().service() instanceof java.util.concurrent.ForkJoinPool f)) return CORES;
+				if (!(net.minecraft.Util.backgroundExecutor() instanceof java.util.concurrent.ForkJoinPool f)) return CORES;
 				pool = p = f;
 			}
 			return p.getActiveThreadCount();

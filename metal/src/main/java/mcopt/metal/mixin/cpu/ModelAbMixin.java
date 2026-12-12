@@ -2,25 +2,25 @@ package mcopt.metal.mixin.cpu;
 
 import mcopt.metal.cpu.Ab;
 import mcopt.metal.cpu.Cpu;
-import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.LevelRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** -Dmcopt.cpu.model=ab: times FeatureRenderDispatcher.prepareFrame (where models are built) with the lever alternately off/on. */
-@Mixin(FeatureRenderDispatcher.class)
+/** -Dmcopt.cpu.model=ab: times FeatureRenderDispatcher.renderLevel (where models are built) with the lever alternately off/on. */
+@Mixin(LevelRenderer.class)
 abstract class ModelAbMixin {
-	@Unique private static final Ab mcopt$ab = new Ab("model.prepareFrame");
+	@Unique private static final Ab mcopt$ab = new Ab("model.renderLevel");
 
-	@Inject(method = "prepareFrame", at = @At("HEAD"))
-	private void mcopt$begin(CallbackInfoReturnable<?> cir) {
+	@Inject(method = "renderLevel", at = @At("HEAD"))
+	private void mcopt$begin(CallbackInfo cir) {
 		if (Cpu.MODEL_AB) Cpu.modelActive = mcopt$ab.begin();
 	}
 
-	@Inject(method = "prepareFrame", at = @At("RETURN"))
-	private void mcopt$end(CallbackInfoReturnable<?> cir) {
+	@Inject(method = "renderLevel", at = @At("RETURN"))
+	private void mcopt$end(CallbackInfo cir) {
 		if (Cpu.MODEL_AB) mcopt$ab.end();
 	}
 }

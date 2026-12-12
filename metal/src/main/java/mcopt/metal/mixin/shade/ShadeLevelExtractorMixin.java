@@ -16,6 +16,7 @@
 package mcopt.metal.mixin.shade;
 
 import mcopt.metal.shade.ShadeEntityCull;
+import mcopt.metal.cpu.EntityBox;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -46,7 +47,13 @@ abstract class ShadeLevelExtractorMixin {
 	@Redirect(method = "renderLevel", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
 	private boolean mcopt$visible(EntityRenderDispatcher dispatcher, Entity entity, Frustum frustum, double x, double y, double z) {
-		return dispatcher.shouldRender(entity, frustum, x, y, z) && !ShadeEntityCull.isEntityOccluded(level, entity, x, y, z);
+		boolean cache = EntityBox.ON && EntityBox.active;
+		if (cache) EntityBox.begin(entity);
+		try {
+			return dispatcher.shouldRender(entity, frustum, x, y, z) && !ShadeEntityCull.isEntityOccluded(level, entity, x, y, z);
+		} finally {
+			if (cache) EntityBox.clear();
+		}
 	}
 
 	@Redirect(method = "renderLevel", at = @At(value = "INVOKE", ordinal = 0,

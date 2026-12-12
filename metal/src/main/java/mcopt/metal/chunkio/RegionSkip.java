@@ -184,16 +184,16 @@ public final class RegionSkip {
 		Set<String> out = new TreeSet<>();
 		try {
 			CompoundTag stored = NbtIo.read(new DataInputStream(new ByteArrayInputStream(b.stored, 0, b.storedLength)));
-			Set<String> keys = new TreeSet<>(stored.keySet());
-			keys.addAll(fresh.keySet());
+			Set<String> keys = new TreeSet<>(stored.getAllKeys());
+			keys.addAll(fresh.getAllKeys());
 			for (String k : keys) {
 				Tag x = stored.get(k), y = fresh.get(k);
 				if (java.util.Objects.equals(x, y)) continue;
 				if (k.equals("sections") && x instanceof ListTag lx && y instanceof ListTag ly && lx.size() == ly.size()) {
 					for (int i = 0; i < lx.size(); i++) {
 						if (lx.get(i) instanceof CompoundTag sx && ly.get(i) instanceof CompoundTag sy) {
-							Set<String> sk = new TreeSet<>(sx.keySet());
-							sk.addAll(sy.keySet());
+							Set<String> sk = new TreeSet<>(sx.getAllKeys());
+							sk.addAll(sy.getAllKeys());
 							for (String s : sk) if (!java.util.Objects.equals(sx.get(s), sy.get(s))) out.add("sections." + s);
 						} else {
 							out.add("sections.?");

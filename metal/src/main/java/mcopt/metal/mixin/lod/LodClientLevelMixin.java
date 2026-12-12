@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class LodClientLevelMixin {
 	@Inject(method = "onChunkLoaded", at = @At("TAIL"))
 	private void mcopt$lodChunkLoaded(ChunkPos pos, CallbackInfo ci) {
-		Lod.chunk(((ClientLevel) (Object) this).getChunkSource().getChunk(pos.x(), pos.z(), false));
+		Lod.chunk(((ClientLevel) (Object) this).getChunkSource().getChunk(pos.x, pos.z, net.minecraft.world.level.chunk.ChunkStatus.FULL, false));
 	}
 
 	@Inject(method = "sendBlockUpdated", at = @At("HEAD"))

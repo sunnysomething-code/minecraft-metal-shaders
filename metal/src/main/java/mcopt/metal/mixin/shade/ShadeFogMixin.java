@@ -18,14 +18,14 @@ package mcopt.metal.mixin.shade;
 import mcopt.metal.shade.ShadeFrameUpdater;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.fog.FogRenderer;
+import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.world.level.material.FogType;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
 /**
  * Under water in the overworld, the game's fog colour (which is also the frame's clear colour, seen behind distant
@@ -34,13 +34,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(FogRenderer.class)
 abstract class ShadeFogMixin {
-	@Shadow
-	private FogType getFogType(Camera camera) {
-		throw new AssertionError();
-	}
+	@Shadow private static float fogRed;
+	@Shadow private static float fogGreen;
+	@Shadow private static float fogBlue;
 
-	@Inject(method = "computeFogColor", at = @At("TAIL"))
-	private void mcopt$waterFog(Camera camera, float partialTicks, ClientLevel level, int renderDistance, float darkenWorldAmount, Vector4f dest, CallbackInfo ci) {
-		if (this.getFogType(camera) == FogType.WATER) ShadeFrameUpdater.waterFog(level, dest);
+	@WrapOperation(method = "setupColor", at = @At(value = "INVOKE",
+		target = "Lcom/mojang/blaze3d/systems/RenderSystem;clearColor(FFFF)V", ordinal = 1))
+	private static void mcopt$waterFog(float red, float green, float blue, float alpha, Operation<Void> clear,
+			Camera camera, float partialTicks, ClientLevel level, int distance, float darken) {
+		if (camera.getFluidInCamera() == FogType.WATER) {
+			Vector4f color = new Vector4f(red, green, blue, 1);
+			ShadeFrameUpdater.waterFog(level, color);
+			red = fogRed = color.x;
+			green = fogGreen = color.y;
+			blue = fogBlue = color.z;
+		}
+		clear.call(red, green, blue, alpha);
 	}
 }

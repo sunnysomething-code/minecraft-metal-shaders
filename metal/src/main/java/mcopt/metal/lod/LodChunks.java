@@ -95,7 +95,7 @@ final class LodChunks {
 
 	@SuppressWarnings("unchecked")
 	static Snapshot snapshot(LevelChunk chunk) {
-		int minY = chunk.getMinY();
+		int minY = chunk.getMinBuildHeight();
 		BlockState[] top = new BlockState[256], under = new BlockState[256], crown = new BlockState[256], crownLeaf = new BlockState[256];
 		short[] height = new short[256], water = new short[256], crownLo = new short[256], crownHi = new short[256];
 		int[] crownRuns = new int[256];
@@ -197,7 +197,7 @@ final class LodChunks {
 				sections[k] = sec.hasOnlyAir() ? null : sec.getStates().copy();
 			}
 		}
-		return new Snapshot(chunk.getPos().x(), chunk.getPos().z(), top, under, height, water, biome, crown, crownLeaf, crownLo, crownHi, crownRuns, trunk, above,
+		return new Snapshot(chunk.getPos().x, chunk.getPos().z, top, under, height, water, biome, crown, crownLeaf, crownLo, crownHi, crownRuns, trunk, above,
 			runFrom, sections, secFirst, minY);
 	}
 
@@ -277,7 +277,7 @@ final class LodChunks {
 				int blocks = 1;
 				while (blocks < 3 && s.above[i * 3 + blocks] != null && LodColors.look(s.above[i * 3 + blocks]).cross()) blocks++;
 				BlockState upper = blocks > 1 ? s.above[i * 3 + blocks - 1] : null;
-				var off = p0.getOffset(pos.set(x, s.height[i], z));
+				var off = p0.getOffset(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, pos.set(x, s.height[i], z));
 				plantA[i] = LodClip.plantWordA(LodPalette.id(p0), upper != null ? LodPalette.id(upper) : 0, blocks);
 				plantB[i] = LodClip.plantWordB(LodColors.side(p0, b, x, z), off.x(), off.y(), off.z());
 			}

@@ -1,24 +1,23 @@
 package mcopt.metal.own;
 
-import mcopt.metal.MetalConst;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.systems.RenderSystem;
+import mcopt.metal.MetalBackend;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
 import java.util.Map;
 import java.io.InputStream;
 import java.security.MessageDigest;
 import java.util.HexFormat;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.ResourceLocation;
 
 /** Exact opt-in removal of a HUD vignette whose packed RGB is zero. No texture-dependent or rounded-positive-source skip. */
 public final class OwnVignette {
 	private static final boolean ON = Boolean.getBoolean("mcopt.own.vignetteNoop");
 	private static final boolean CHECK = ON || OwnProbe.ON;
-	private static volatile RenderPipeline verifiedPipeline;
+	public static boolean drawing;
+	private static ShaderInstance lastShader;
+	private static boolean verified;
 	private static final boolean AUDIT = Boolean.getBoolean("mcopt.own.vignetteAudit");
-	private static final ResourceLocation SHADER = new net.minecraft.resources.ResourceLocation("core/position_tex_color");
 	private static int lastColor;
 	private static long calls, skips;
 	private static boolean lastSkipped;
@@ -26,23 +25,16 @@ public final class OwnVignette {
 
 	private OwnVignette() { }
 
-	/** Fail closed while shaders reload, including a failed reload retaining a previous pipeline. */
-	public static void invalidateShaders() {
-		verifiedPipeline = null;
-	}
-
-	/** The two vanilla shaders contain their uniform declarations inline: there are no unverified includes. */
-	public static void shadersApplied() {
-		if (!CHECK) return;
-		RenderPipeline candidate = RenderPipelines.VIGNETTE;
-		boolean vanillaShaders = candidate.getShaderDefines().isEmpty() && candidate.getShaders().size() == 2
-			&& candidate.getShaders().values().stream().allMatch(SHADER::equals)
-			&& !candidate.getVertexFormatBindings().isEmpty() && candidate.getVertexFormatBinding(0) == DefaultVertexFormat.POSITION_TEX_COLOR
-			&& candidate.getVertexFormatBindings().stream().skip(1).allMatch(v -> v == null)
-			&& matches("position_tex_color.vsh", "98df7a3e71c56e710e3957015c22501524f9cf6a8ce92bbca5f46b901e25ff6d")
-			&& matches("position_tex_color.fsh", "598daa2518ddc018438107cd7e2eb0375b4c083f5c00152662b03c5e0ac8b7ff");
-		verifiedPipeline = vanillaShaders ? candidate : null;
-		System.out.println("mcopt-own vignetteNoop: vanilla shader guard " + vanillaShaders);
+	/** Shader reload creates a new instance. Check its program and both stages once. */
+	private static boolean vanilla(ShaderInstance shader) {
+		if (shader == null || shader != GameRenderer.getPositionTexShader()) return false;
+		if (lastShader != shader) {
+			lastShader = shader;
+			verified = matches("position_tex.json", "293661940f1cff63d50f4ccd635eef023b79b0d26cac649c48d4aae3b0349ac5")
+				&& matches("position_tex.vsh", "9a029736938d0e93ae8178acd911ac04dba796f0c27ae29d0bb110ece0af745d")
+				&& matches("position_tex.fsh", "07a6a1508ff305cdaf34f03b1e186ac4dfc12fff8fe9f97677e2eeffb36cef22");
+		}
+		return verified;
 	}
 
 	private static boolean matches(String file, String expected) {
@@ -55,20 +47,25 @@ public final class OwnVignette {
 
 	public static Map<String, Object> audit() {
 		return Map.of("calls", calls, "skips", skips, "lastColor", String.format("%08x", lastColor),
-			"lastSkipped", lastSkipped, "shaderGuard", verifiedPipeline != null, "enabled", AUDIT);
+			"lastSkipped", lastSkipped, "shaderGuard", verified, "enabled", AUDIT);
 	}
 
-	public static boolean skip(RenderPipeline pipeline, int color) {
-		if (AUDIT) { calls++; lastColor = color; lastSkipped = false; }
-		if (!OwnProbe.bool("vignetteNoop", ON) || SharedConstants.DEBUG_RENDER_UI_LAYERING_RECTANGLES || (color & 0xffffff) != 0 || pipeline != verifiedPipeline || OwnTerrain.get() == null || pipeline.getDepthStencilState() != null || pipeline.getColorTargetStates().size() != 1) return false;
-		var target = pipeline.getColorTargetStates().get(0);
-		if (target == null || target.blendFunction().isEmpty()) return false;
-		var blend = target.blendFunction().get();
-		if (blend.color().sourceFactor() != MetalConst.Factor.ZERO || blend.color().destFactor() != MetalConst.Factor.ONE_MINUS_SRC_COLOR
-			|| blend.color().op() != MetalConst.Blend.ADD || blend.alpha().sourceFactor() != MetalConst.Factor.ZERO
-			|| blend.alpha().destFactor() != MetalConst.Factor.ONE || blend.alpha().op() != MetalConst.Blend.ADD) return false;
-		// Every vertex RGB is zero. The verified shader multiplies bounded texture * vertex colour * finite vanilla modulation.
-		// RGB source=0 exactly, destination factor=1 exactly; alpha factor=1. No depth/stencil writes. Discard also changes nothing.
+	public static boolean skip(ShaderInstance shader) {
+		if (!CHECK || !MetalBackend.active()) return false;
+		float[] rgb = RenderSystem.getShaderColor();
+		if (AUDIT) {
+			calls++;
+			lastColor = 0xff000000 | Math.round(rgb[0] * 255) << 16 | Math.round(rgb[1] * 255) << 8 | Math.round(rgb[2] * 255);
+			lastSkipped = false;
+		}
+		if (!OwnProbe.bool("vignetteNoop", ON) || rgb[0] != 0 || rgb[1] != 0 || rgb[2] != 0
+				|| OwnTerrain.get() == null || !vanilla(shader)) return false;
+		var targets = MetalBackend.targets();
+		var state = targets.raster;
+		var blend = state.color(0, targets.colorMask());
+		// 1.20.1 can replace destination alpha here. Black RGB alone is insufficient.
+		if (state.depthTest || !blend.blend() || blend.equation() != 0 || blend.srcRgb() != 0 || blend.dstRgb() != 3
+				|| ((blend.mask() & 1) != 0 && (blend.srcAlpha() != 0 || blend.dstAlpha() != 1))) return false;
 		if (AUDIT) { skips++; lastSkipped = true; }
 		if (!announced) {
 			announced = true;

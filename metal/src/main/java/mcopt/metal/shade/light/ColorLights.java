@@ -205,7 +205,7 @@ public final class ColorLights {
 		if (e > 0) {
 			id = 16 + classOf(s.getBlock()) * 16 + Math.min(e, 15);
 		} else {
-			int d = s.getLightDampening();
+			int d = s.getLightBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO);
 			id = d >= 15 ? 15 : Math.max(0, d);
 		}
 		IDS.put(s, (byte) id);
@@ -223,7 +223,7 @@ public final class ColorLights {
 		else statCoarse++;
 		LevelChunk chunk = level.getChunkSource().getChunk(sx, sz, ChunkStatus.FULL, false);
 		if (chunk == null) return 0;
-		int index = sy - level.getMinSectionY();
+		int index = sy - level.getMinSection();
 		LevelChunkSection sec = index >= 0 && index < level.getSectionsCount() ? chunk.getSection(index) : null;
 		if (sec == null || sec.hasOnlyAir()) {
 			if (fine) Arrays.fill(fineBuf, (byte) 0);

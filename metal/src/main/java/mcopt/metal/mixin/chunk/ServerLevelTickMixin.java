@@ -3,7 +3,6 @@ package mcopt.metal.mixin.chunk;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.profiling.Profiler;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
@@ -11,7 +10,9 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.material.FluidState;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Overwrite;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * D3 (-Dmcopt.chunk.ticks=true): ServerLevel.tickChunk's random-tick loop (11.7% of the server thread on the Neo with 200 mobs)
@@ -22,30 +23,21 @@ import org.spongepowered.asm.mixin.Overwrite;
  */
 @Mixin(ServerLevel.class)
 abstract class ServerLevelTickMixin {
-	/**
-	 * @author mcopt
-	 * @reason same random ticks with less per-pick overhead (opt-in); see class doc.
-	 */
-	@Overwrite
-	public void tickChunk(final LevelChunk chunk, final int tickSpeed) {
+	// Keep the target's lightning and precipitation work, including its precise random sequence.
+	@Inject(method = "tickChunk", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/util/profiling/ProfilerFiller;popPush(Ljava/lang/String;)V", ordinal = 1, shift = At.Shift.AFTER),
+		cancellable = true)
+	private void mcopt$randomTicks(LevelChunk chunk, int tickSpeed, CallbackInfo ci) {
 		ServerLevel self = (ServerLevel) (Object) this;
 		LevelRandAccessor lcg = (LevelRandAccessor) self;
 		ChunkPos chunkPos = chunk.getPos();
 		int minX = chunkPos.getMinBlockX();
 		int minZ = chunkPos.getMinBlockZ();
-		ProfilerFiller profiler = Profiler.get();
-		profiler.push("iceandsnow");
-
-		for (int i = 0; i < tickSpeed; i++) {
-			if (self.getRandom().nextInt(48) == 0) {
-				self.tickPrecipitation(self.getBlockRandomPos(minX, 0, minZ, 15));
-			}
-		}
-
-		profiler.popPush("tickBlocks");
+		ProfilerFiller profiler = self.getProfiler();
+		ci.cancel();
 		if (tickSpeed > 0) {
 			LevelChunkSection[] sections = chunk.getSections();
-			int minSectionY = chunk.getMinSectionY();
+			int minSectionY = chunk.getMinSection();
 			for (int sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
 				LevelChunkSection section = sections[sectionIndex];
 				if (section.isRandomlyTicking()) {

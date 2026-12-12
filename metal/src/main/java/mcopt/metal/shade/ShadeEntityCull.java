@@ -118,7 +118,10 @@ public final class ShadeEntityCull {
 		if (LOG) statEntTested++;
 		if (neverCullEntity(entity)) return false;
 
-		AABB box = entity.getBoundingBox();
+		// A visible leash holder can pull an otherwise hidden mob into the render loop.
+		if (entity instanceof net.minecraft.world.entity.Mob mob && mob.isLeashed()) return false;
+		AABB box = mcopt.metal.cpu.EntityBox.bounds(entity);
+		if (box.hasNaN() || box.getSize() == 0 || entity.noCulling) return false;
 		double cx = 0.5 * (box.minX + box.maxX);
 		double cy = 0.5 * (box.minY + box.maxY);
 		double cz = 0.5 * (box.minZ + box.maxZ);

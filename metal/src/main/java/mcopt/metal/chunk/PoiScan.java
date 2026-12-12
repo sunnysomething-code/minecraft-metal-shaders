@@ -72,14 +72,14 @@ public final class PoiScan {
 	) {
 		SectionStorageAccess storage = (SectionStorageAccess) poi;
 		LevelHeightAccessor height = storage.mcopt$levelHeightAccessor();
-		int minY = height.getMinSectionY(), maxY = height.getMaxSectionY();
+		int minY = height.getMinSection(), maxY = height.getMaxSection() - 1;
 		int chunkRadius = Math.floorDiv(radius, 16) + 1;
-		ChunkPos c = ChunkPos.containing(center);
+		ChunkPos c = new ChunkPos(center);
 		long radiusSqr = (long) radius * radius;
 		Predicate<? super PoiRecord> occupied = occupancy.getTest();
 		List<Pair<Holder<PoiType>, BlockPos>> out = new ArrayList<>();
-		for (int z = c.z() - chunkRadius; z <= c.z() + chunkRadius; z++) {
-			for (int x = c.x() - chunkRadius; x <= c.x() + chunkRadius; x++) {
+		for (int z = c.z - chunkRadius; z <= c.z + chunkRadius; z++) {
+			for (int x = c.x - chunkRadius; x <= c.x + chunkRadius; x++) {
 				for (int sy = minY; sy <= maxY; sy++) {
 					Optional<?> section = storage.mcopt$getOrLoad(SectionPos.asLong(x, sy, z));
 					if (section.isEmpty()) continue;

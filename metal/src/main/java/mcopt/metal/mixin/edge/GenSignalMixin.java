@@ -1,25 +1,25 @@
 package mcopt.metal.mixin.edge;
 
-import java.util.concurrent.CompletableFuture;
 import mcopt.metal.EdgeCap;
-import net.minecraft.server.level.GenerationChunkHolder;
-import net.minecraft.util.StaticCache2D;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.status.ChunkStatusTasks;
-import net.minecraft.world.level.chunk.status.ChunkStep;
-import net.minecraft.world.level.chunk.status.WorldGenContext;
+import net.minecraft.world.level.chunk.ChunkStatus;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(ChunkStatusTasks.class)
+@Mixin(ChunkStatus.class)
 abstract class GenSignalMixin {
-	// every generation step (never run for a chunk loaded from disk at FULL); chunks saved part-generated, as at the edge of an
-	// explored area, resume at a later step without generateStructureStarts
-	@Inject(method = {"generateStructureStarts", "generateStructureReferences", "generateBiomes", "buildTerrain", "generateFeatures"}, at = @At("HEAD"))
-	private static void mcopt$generating(WorldGenContext context, ChunkStep step, StaticCache2D<GenerationChunkHolder> cache, ChunkAccess chunk,
-			CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir) {
-		if (EdgeCap.ON) EdgeCap.generating(chunk.getPos());
+	@Inject(method = "generate", at = @At("HEAD"))
+	private void mcopt$generating(java.util.concurrent.Executor executor, net.minecraft.server.level.ServerLevel level,
+			net.minecraft.world.level.chunk.ChunkGenerator generator,
+			net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager structures,
+			net.minecraft.server.level.ThreadedLevelLightEngine light, java.util.function.Function<?, ?> convert,
+			java.util.List<ChunkAccess> neighbors, CallbackInfoReturnable<?> cir) {
+		if (!EdgeCap.ON) return;
+		ChunkStatus stage = (ChunkStatus)(Object)this;
+		if (stage == ChunkStatus.STRUCTURE_STARTS || stage == ChunkStatus.STRUCTURE_REFERENCES || stage == ChunkStatus.BIOMES
+				|| stage == ChunkStatus.NOISE || stage == ChunkStatus.FEATURES)
+			EdgeCap.generating(neighbors.get(neighbors.size() / 2).getPos());
 	}
 }

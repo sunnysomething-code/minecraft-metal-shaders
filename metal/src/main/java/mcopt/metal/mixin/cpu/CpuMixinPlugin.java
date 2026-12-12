@@ -18,6 +18,7 @@ public final class CpuMixinPlugin implements IMixinConfigPlugin {
 	@Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
 		String name = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
 		if (name.startsWith("CullFast")) return false;  // (the culler mixins need Sodium: not in this tree)
+		if (name.equals("MobLeashAccess")) return Cpu.LEASH;
 		if (name.endsWith("Access")) return false;  // (likewise)
 		if (name.startsWith("Cull")) return Cpu.cullHooks();
 		if (name.startsWith("AbFrame")) return Cpu.AB_SHOTS || Cpu.PASS_AB || Cpu.LEASH_AB || Cpu.LISTS_AB || Cpu.MODEL_AB || Cpu.MERGE_AB || mcopt.metal.cpu.EntityBox.AB;

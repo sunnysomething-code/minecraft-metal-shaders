@@ -17,17 +17,16 @@ package mcopt.metal.shade.dims.mixin;
 
 import mcopt.metal.shade.dims.ShadeDims;
 import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.fog.FogData;
-import net.minecraft.client.renderer.fog.FogRenderer;
+
+import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.FogType;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * In the Nether and the End (open air, no blindness or darkness) the fog is ours: shade_final applies a layered haze from
@@ -38,34 +37,30 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(FogRenderer.class)
 abstract class DimsFogMixin {
-	@Shadow
-	private FogType getFogType(Camera camera) {
-		throw new AssertionError();
-	}
-
 	@Inject(method = "setupFog", at = @At("RETURN"))
-	private void mcopt$dimsFog(Camera camera, int renderDistanceInChunks, DeltaTracker deltaTracker, float darkenWorldAmount, ClientLevel level,
-		CallbackInfoReturnable<FogData> cir) {
+	private static void mcopt$dimsFog(Camera camera, FogRenderer.FogMode mode, float distance, boolean thick, float partial, CallbackInfo ci) {
+		ClientLevel level = net.minecraft.client.Minecraft.getInstance().level;
+		if (mode != FogRenderer.FogMode.FOG_TERRAIN || camera.getFluidInCamera() != FogType.NONE) return;
+		if (camera.getEntity() instanceof net.minecraft.world.entity.LivingEntity eye &&
+				(eye.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS) || eye.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS))) return;
 		if (level == null || !mcopt.metal.shade.dims.ShadeDims.on()) return;
 		var dim = level.dimension();
 		if (dim != Level.NETHER && dim != Level.END) return;
-		if (this.getFogType(camera) != FogType.ATMOSPHERIC) return;
-		FogData fog = cir.getReturnValue();
-		if (fog == null || fog.environmentalEnd < 24f) return; // blindness, darkness: vanilla's
+		if (RenderSystem.getShaderFogEnd() < 24f) return;
 		// our fog's density follows vanilla's fog end, but other mods may have pushed it away already (Distant Horizons does:
 		// the Nether then had no fog at all); never more than vanilla's own Nether distance / the render distance
-		float rd = renderDistanceInChunks * 16f;
-		float end = Math.min(fog.environmentalEnd, dim == Level.NETHER ? Math.min(rd, 192f) * 0.5f : rd);
-		ShadeDims.vanillaFog(Math.min(fog.environmentalStart, end * 0.5f), end);
+		float rd = distance;
+		float end = Math.min(RenderSystem.getShaderFogEnd(), dim == Level.NETHER ? Math.min(rd, 192f) * 0.5f : rd);
+		ShadeDims.vanillaFog(Math.min(RenderSystem.getShaderFogStart(), end * 0.5f), end);
 		// the Nether: vanilla's fog only at the view distance's edge (entities, particles out there fade into the fog colour
 		// where our border fog is already opaque); its end is where Sodium stops drawing chunks (ShadeDims.netherCull)
 		float cull = dim == Level.NETHER ? ShadeDims.netherCull(end) : 0f;
 		if (cull > 0f) {
-			fog.environmentalStart = cull * 0.96f;
-			fog.environmentalEnd = cull;
+			RenderSystem.setShaderFogStart(cull * 0.96f);
+			RenderSystem.setShaderFogEnd(cull);
 		} else {
-			fog.environmentalStart = 1e6f;
-			fog.environmentalEnd = 1e6f + 1f;
+			RenderSystem.setShaderFogStart(1e6f);
+			RenderSystem.setShaderFogEnd(1e6f + 1f);
 		}
 	}
 }

@@ -41,7 +41,7 @@ public final class EdgeCap {
 		int r = reach;
 		if (r == 0) return;
 		long p = player;
-		int dx = pos.x() - (int) (p >> 32), dz = pos.z() - (int) p;
+		int dx = pos.x - (int) (p >> 32), dz = pos.z - (int) p;
 		int d2 = dx * dx + dz * dz;
 		if (LOG) {
 			GEN.incrementAndGet();
@@ -55,7 +55,7 @@ public final class EdgeCap {
 		}
 	}
 
-	/** Render thread, once a frame (FramerateLimitTracker.getFramerateLimit). */
+	/** Render thread, once a frame (Minecraft.getFramerateLimit). */
 	public static int limit(int limit) {
 		if (!ON) return limit;
 		Minecraft mc = Minecraft.getInstance();
@@ -93,7 +93,7 @@ public final class EdgeCap {
 
 	private static int refresh(Minecraft mc) {
 		Monitor m = mc.getWindow().findBestMonitor();
-		float hz = m == null ? 0 : m.currentMode().getRefreshRate();
+		float hz = m == null ? 0 : m.getCurrentMode().getRefreshRate();
 		return hz >= 30 ? Math.round(hz) : 120;
 	}
 }

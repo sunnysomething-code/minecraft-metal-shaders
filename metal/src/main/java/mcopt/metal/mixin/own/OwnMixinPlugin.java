@@ -31,6 +31,8 @@ public final class OwnMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+		if (mixinClassName.contains(".OwnVignette")) return ENABLED && (Boolean.getBoolean("mcopt.own.vignetteNoop")
+			|| Boolean.getBoolean("mcopt.own.vignetteAudit") || System.getProperty("mcopt.own.probe") != null);
 		if (mixinClassName.endsWith(".FrameLogNoAnimMixin")) return ENABLED && Boolean.getBoolean("mcopt.own.int.noAnim");  // (measurement only, not exact)
 		if (mixinClassName.contains(".FrameLog")) return ENABLED && Boolean.getBoolean("mcopt.own.int.frameLog");  // (measurement only)
 		return ENABLED;

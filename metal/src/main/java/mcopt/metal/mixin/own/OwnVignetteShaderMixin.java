@@ -1,24 +1,19 @@
 package mcopt.metal.mixin.own;
 
-import java.util.concurrent.CompletableFuture;
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import mcopt.metal.own.OwnVignette;
-import net.minecraft.client.renderer.ShaderManager;
+import net.minecraft.client.renderer.ShaderInstance;
+import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Invalidate before asynchronous reload; whitelist only after successful pipeline installation. */
-@Mixin(ShaderManager.class)
+/** Check the effective blend after ShaderInstance.apply, including alpha writes. */
+@Mixin(VertexBuffer.class)
 abstract class OwnVignetteShaderMixin {
-	@Inject(method = "reload", at = @At("HEAD"))
-	private void mcopt$vignetteReload(CallbackInfoReturnable<CompletableFuture<Void>> ci) {
-		OwnVignette.invalidateShaders();
-	}
-
-	@Inject(method = "apply", at = @At("TAIL"))
-	private void mcopt$vignetteApplied(CallbackInfo ci) {
-		OwnVignette.shadersApplied();
+	@WrapOperation(method = "_drawWithShader", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/VertexBuffer;draw()V"))
+	private void mcopt$draw(VertexBuffer buffer, Operation<Void> draw, Matrix4f view, Matrix4f projection, ShaderInstance shader) {
+		if (!OwnVignette.drawing || !OwnVignette.skip(shader)) draw.call(buffer);
 	}
 }

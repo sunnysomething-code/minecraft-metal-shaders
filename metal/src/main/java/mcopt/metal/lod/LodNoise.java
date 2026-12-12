@@ -154,7 +154,7 @@ final class LodNoise {
 		final DensitySampler.Bound[] carvers = LodNoise.this.split != null
 			? LodNoise.this.split.carvers().stream().map(this.samplers::get).toArray(DensitySampler.Bound[]::new) : new DensitySampler.Bound[0];
 		final Climate.Sampler climate = LodNoise.this.random.createClimateSampler(this.ctx);
-		final BiomeResolver resolver = LodNoise.this.biomes.createResolver(this.climate);
+		final net.minecraft.world.level.biome.BiomeManager.NoiseBiomeSource resolver = (x, y, z) -> LodNoise.this.biomes.getNoiseBiome(x, y, z, this.climate);
 		float[] columns = new float[0];
 	}
 
@@ -189,8 +189,8 @@ final class LodNoise {
 		this.biomes = gen.getBiomeSource();
 		this.multi = this.biomes instanceof MultiNoiseBiomeSource m ? m : null;
 		this.seaLevel = settings.seaLevel();
-		this.minY = Math.max(level.getMinY(), settings.noiseSettings().minY());
-		this.maxY = Math.min(level.getMaxY(), settings.noiseSettings().minY() + settings.noiseSettings().height() - 1);
+		this.minY = Math.max(level.getMinBuildHeight(), settings.noiseSettings().minY());
+		this.maxY = Math.min((level.getMaxBuildHeight() - 1), settings.noiseSettings().minY() + settings.noiseSettings().height() - 1);
 		this.context = new WorldGenerationContext(gen, level);
 		this.workers = ThreadLocal.withInitial(Worker::new);
 	}
@@ -209,12 +209,12 @@ final class LodNoise {
 			terrain = cheese.get().value();
 			slide = true;
 		}
-		System.out.println("mcopt-lod: terrain from " + (slide ? "overworld/sloped_cheese (+ top slide)" : "the router's final density") + " in " + level.dimension().identifier());
+		System.out.println("mcopt-lod: terrain from " + (slide ? "overworld/sloped_cheese (+ top slide)" : "the router's final density") + " in " + level.dimension().location());
 		return new LodNoise(level, settings, random, terrain, slide);
 	}
 
 	/** This thread's biome resolver (the climate noise, as the game's chunks are filled). */
-	BiomeResolver resolver() {
+	net.minecraft.world.level.biome.BiomeManager.NoiseBiomeSource resolver() {
 		return this.workers.get().resolver;
 	}
 
@@ -322,11 +322,11 @@ final class LodNoise {
 	private short waterOver(Aquifer aquifer, float[] col, int x, int top, int z, int y0) {
 		if (top >= this.seaLevel) return LodTile.DRY;
 		try {
-			BlockState over = aquifer.computeSubstance(x, top, z, Math.min(-1e-4F, interpolatedAt(col, top, y0)));
+			BlockState over = aquifer.computeSubstance(new net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, top, z), Math.min(-1e-4F, interpolatedAt(col, top, y0)));
 			if (over == null || !over.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) return LodTile.DRY;
 			int y = top;
 			while (y < this.seaLevel + 16) {
-				BlockState next = aquifer.computeSubstance(x, y + 1, z, Math.min(-1e-4F, interpolatedAt(col, y + 1, y0)));
+				BlockState next = aquifer.computeSubstance(new net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, y + 1, z), Math.min(-1e-4F, interpolatedAt(col, y + 1, y0)));
 				if (next == null || !next.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) break;
 				y++;
 			}
@@ -446,13 +446,13 @@ final class LodNoise {
 				boolean leaves = top.is(net.minecraft.tags.BlockTags.LEAVES);
 				int topColor = LodColors.top(top, b, bx, bz);
 				pos.set(bx, t.canopyHi[i] + 1, bz);
-				if (leaves && b.coldEnoughToSnow(pos, this.seaLevel)) topColor = LodColors.top(this.snow, b, bx, bz);
+				if (leaves && b.coldEnoughToSnow(pos)) topColor = LodColors.top(this.snow, b, bx, bz);
 				int sideColor = LodColors.side(top, b, bx, bz);
 				t.crownTop[i] = topColor;
 				t.crownSide[i] = sideColor;
 				if (LodConfig.TEXTURES) {
 					// a crown's word: its top's and its sides' blocks, and the ground's under it (its walls in the crown's shade)
-					boolean snowy = leaves && b.coldEnoughToSnow(pos, this.seaLevel);
+					boolean snowy = leaves && b.coldEnoughToSnow(pos);
 					BlockState ground = t.state[i] != null ? t.state[i] : top;
 					t.tex[i] = LodPalette.word(LodPalette.id(snowy ? this.snow : top), LodPalette.id(top), LodPalette.id(ground));
 				}
@@ -467,7 +467,7 @@ final class LodNoise {
 					t.fringe[i] = false;
 					t.standing[i] = true;
 					if (LodConfig.TEXTURES) {
-						boolean snowy = leaves && b.coldEnoughToSnow(pos, this.seaLevel);
+						boolean snowy = leaves && b.coldEnoughToSnow(pos);
 						t.tex[i] = LodPalette.word(LodPalette.id(snowy ? this.snow : top), LodPalette.id(top), LodPalette.id(trunk != null ? trunk : top));
 					}
 					continue;
@@ -615,7 +615,7 @@ final class LodNoise {
 				if (wet) {
 					int depth = waterTop - ground[i];
 					pos.set(bx, waterTop, bz);
-					if (b.coldEnoughToSnow(pos, this.seaLevel)) {
+					if (b.coldEnoughToSnow(pos)) {
 						topColor = LodColors.top(this.ice, b, bx, bz);
 						texTop = this.ice;
 					} else {
@@ -628,7 +628,7 @@ final class LodNoise {
 				} else {
 					t.water[i] = LodTile.DRY;
 					pos.set(bx, ground[i], bz);
-					if (b.coldEnoughToSnow(pos, this.seaLevel) && surface.isSolidRender()) {
+					if (b.coldEnoughToSnow(pos) && surface.isSolidRender()) {
 						topColor = LodColors.top(this.snow, b, bx, bz);
 						texTop = this.snow;
 						// a snow layer on a grass block makes it snowy: its side shows the snowy side texture
@@ -648,7 +648,7 @@ final class LodNoise {
 							float cover = LodTrees.cover(biomes[i], c);
 							// snow lies on the canopy where it falls at the canopy's height (a dusting: needles show through)
 							pos.set(bx, h[i], bz);
-							if (b.coldEnoughToSnow(pos, this.seaLevel)) leaves = LodColors.mix(leaves, LodColors.top(this.snow, b, bx, bz), 0.45F);
+							if (b.coldEnoughToSnow(pos)) leaves = LodColors.mix(leaves, LodColors.top(this.snow, b, bx, bz), 0.45F);
 							topColor = c >= 16 ? LodColors.mix(topColor, leaves, cover) : leaves;
 							// a stand's side is foliage in the shade of the trunks, under the snow
 							int shade = LodColors.multiply(raw, 0x8C8C8C);

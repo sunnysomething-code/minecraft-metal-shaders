@@ -11,7 +11,7 @@ public final class LazyNarrator implements Narrator {
 		return real;
 	}
 
-	@Override public void say(String msg, boolean interrupt, float volume) { real().say(msg, interrupt, volume); }
+	@Override public void say(String msg, boolean interrupt) { real().say(msg, interrupt); }
 	@Override public void clear() { real().clear(); }
 	@Override public boolean active() { return real().active(); }
 	@Override public synchronized void destroy() { if (real != null) real.destroy(); }

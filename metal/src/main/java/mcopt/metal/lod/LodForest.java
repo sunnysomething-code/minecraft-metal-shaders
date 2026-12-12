@@ -30,7 +30,6 @@ import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
-import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.material.FluidState;
 import org.jspecify.annotations.Nullable;
@@ -85,7 +84,7 @@ final class LodForest {
 		this.step = stepData(this.generator);
 		boolean[] t = new boolean[0], p = new boolean[0];
 		if (this.step != null) {
-			var registry = this.level.registryAccess().lookupOrThrow(Registries.PLACED_FEATURE);
+			var registry = this.level.registryAccess().registryOrThrow(Registries.PLACED_FEATURE);
 			t = new boolean[this.step.features().size()];
 			p = new boolean[t.length];
 			int count = 0;
@@ -207,7 +206,7 @@ final class LodForest {
 			for (int gx = 0; gx < 6; gx++) {
 				int lx = -4 + gx * 24 / 5, lz = -4 + gz * 24 / 5;
 				int i = Clamp.clamp(lz, 0, 15) * 16 + Clamp.clamp(lx, 0, 15);
-				Holder<Biome> b = s.biomes.getBiome(chunkX * 16 + lx, g.height()[i], chunkZ * 16 + lz);
+				Holder<Biome> b = s.biomes.getBiome(new BlockPos(chunkX * 16 + lx, g.height()[i], chunkZ * 16 + lz));
 				if (!seen.add(b)) continue;
 				List<net.minecraft.core.HolderSet<PlacedFeature>> steps = this.generator.getBiomeGenerationSettings(b).features();
 				if (steps.size() <= VEG) continue;
@@ -218,17 +217,17 @@ final class LodForest {
 			}
 		}
 		WorldgenRandom random = new WorldgenRandom(new XoroshiroRandomSource(0L));
-		BlockPos origin = new BlockPos(chunkX * 16, this.level.getMinY(), chunkZ * 16);
+		BlockPos origin = new BlockPos(chunkX * 16, this.level.getMinBuildHeight(), chunkZ * 16);
 		long decoration = random.setDecorationSeed(this.seed, origin.getX(), origin.getZ());
-		FeaturePlacer placer = new FeaturePlacer(s.proxy, this.generator);
+
 		for (int idx = wanted.nextSetBit(0); idx >= 0; idx = wanted.nextSetBit(idx + 1)) {
 			random.setFeatureSeed(decoration, idx, VEG);
 			s.treeFeature = this.tree[idx];
 			try {
-				placer.placeWithBiomeCheck(step.features().get(idx), random, origin);
+				step.features().get(idx).placeWithBiomeCheck(s.proxy, this.generator, random, origin);
 			} catch (RuntimeException e) {
 				if (this.failures.incrementAndGet() <= 5) {
-					var id = this.level.registryAccess().lookupOrThrow(Registries.PLACED_FEATURE).getKey(step.features().get(idx));
+					var id = this.level.registryAccess().registryOrThrow(Registries.PLACED_FEATURE).getKey(step.features().get(idx));
 					System.out.println("mcopt-lod: tree feature " + id + " failed in chunk " + chunkX + "," + chunkZ + ": " + e);
 				}
 			}
@@ -352,7 +351,7 @@ final class LodForest {
 		net.minecraft.world.level.chunk.ProtoChunk scratch() {
 			if (this.scratch == null) {
 				this.scratch = new net.minecraft.world.level.chunk.ProtoChunk(net.minecraft.world.level.ChunkPos.ZERO, net.minecraft.world.level.chunk.UpgradeData.EMPTY,
-					LodForest.this.level, LodForest.this.level.palettedContainerFactory(), null);
+					LodForest.this.level, LodForest.this.level.registryAccess().registryOrThrow(Registries.BIOME), null);
 			}
 			return this.scratch;
 		}
@@ -449,8 +448,8 @@ final class LodForest {
 					if (n == 3) return this.height((Heightmap.Types) a[0], (Integer) a[1], (Integer) a[2]);
 					if (n == 0) return LodForest.this.level.getHeight();
 					break;
-				case "getMinY":
-					return LodForest.this.level.getMinY();
+				case "getMinBuildHeight":
+					return LodForest.this.level.getMinBuildHeight();
 				case "getBiome":
 					if (n == 1) return this.biomes.getBiome((BlockPos) a[0]);
 					break;
@@ -469,7 +468,7 @@ final class LodForest {
 					// a feature marking blocks for post-processing (fallen trees, multiface growth): a scratch chunk takes the marks
 					return this.scratch();
 				case "getLightEngine":
-					return net.minecraft.world.level.lighting.LevelLightEngine.EMPTY;
+					return LodForest.this.level.getLightEngine();
 				case "ensureCanWrite":
 				case "hasChunk":
 				case "isAreaLoaded":

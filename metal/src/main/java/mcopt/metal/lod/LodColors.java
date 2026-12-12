@@ -4,24 +4,20 @@ import mcopt.metal.Clamp;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.renderer.BiomeColors;
-import net.minecraft.client.renderer.block.BlockAndTintGetter;
-import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
-import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
@@ -85,7 +81,6 @@ final class LodColors {
 			case TINT_GRASS -> b.getGrassColor(x, z);
 			case TINT_FOLIAGE -> b.getFoliageColor();
 			case TINT_WATER -> b.getWaterColor();
-			case TINT_DRY_FOLIAGE -> b.getDryFoliageColor();
 			case TINT_CONSTANT -> constant;
 			default -> 0xFFFFFF;
 		};
@@ -113,17 +108,17 @@ final class LodColors {
 
 	private static Look compute(BlockState state) {
 		Minecraft mc = Minecraft.getInstance();
-		BlockStateModel model = mc.getModelManager().getBlockStateModelSet().get(state);
-		List<BlockStateModelPart> parts = new ArrayList<>();
-		model.collectParts(RandomSource.create(42L), parts);
-		BakedQuad up = first(parts, Direction.UP), side = first(parts, Direction.NORTH);
-		if (side == null) side = first(parts, Direction.EAST);
+		BakedModel model = mc.getBlockRenderer().getBlockModel(state);
+		RandomSource random = RandomSource.create(42L);
+		List<BakedQuad> unculled = model.getQuads(state, null, random);
+		BakedQuad up = first(model, state, random, unculled, Direction.UP), side = first(model, state, random, unculled, Direction.NORTH);
+		if (side == null) side = first(model, state, random, unculled, Direction.EAST);
 		// a plant's crossed quads (diagonal, upright): their sprite and tint are the plant's
-		BakedQuad diagonal = diagonal(parts);
+		BakedQuad diagonal = diagonal(unculled);
 		if (diagonal != null) side = diagonal;
-		TextureAtlasSprite particle = model.particleMaterial().sprite();
-		TextureAtlasSprite topSprite = up != null ? up.materialInfo().sprite() : particle;
-		TextureAtlasSprite sideSprite = side != null ? side.materialInfo().sprite() : topSprite;
+		TextureAtlasSprite particle = model.getParticleIcon();
+		TextureAtlasSprite topSprite = up != null ? up.getSprite() : particle;
+		TextureAtlasSprite sideSprite = side != null ? side.getSprite() : topSprite;
 		int topRgb = average(topSprite), sideRgb = average(sideSprite);
 		int[] topTint = tintOf(state, up), sideTint = tintOf(state, side);
 		if (state.getBlock() == Blocks.WATER) {
@@ -136,18 +131,16 @@ final class LodColors {
 			diagonal != null, profile);
 	}
 
-	private static @Nullable BakedQuad diagonal(List<BlockStateModelPart> parts) {
-		for (BlockStateModelPart p : parts) {
-			for (BakedQuad q : p.getQuads(null)) {
-				var a = q.position0();
-				var b = q.position1();
-				var c = q.position2();
-				float ux = b.x() - a.x(), uy = b.y() - a.y(), uz = b.z() - a.z(), vx = c.x() - a.x(), vy = c.y() - a.y(), vz = c.z() - a.z();
-				float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-				float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-				if (len < 1e-6F) continue;
-				if (Math.abs(ny) < 0.3F * len && Math.abs(nx) > 0.5F * len && Math.abs(nz) > 0.5F * len) return q;
-			}
+	private static @Nullable BakedQuad diagonal(List<BakedQuad> quads) {
+		for (BakedQuad q : quads) {
+			int[] p = q.getVertices();
+			int stride = p.length / 4;
+			float ux = delta(p, stride, 0), uy = delta(p, stride, 1), uz = delta(p, stride, 2);
+			float vx = delta(p, stride * 2, 0), vy = delta(p, stride * 2, 1), vz = delta(p, stride * 2, 2);
+			float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+			float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+			if (len < 1e-6F) continue;
+			if (Math.abs(ny) < 0.3F * len && Math.abs(nx) > 0.5F * len && Math.abs(nz) > 0.5F * len) return q;
 		}
 		return null;
 	}
@@ -169,7 +162,7 @@ final class LodColors {
 				int topRow = h;
 				for (int x = x0; x < x1; x++) {
 					for (int y = 0; y < h; y++) {
-						if ((img.getPixel(x, y) >>> 24) >= 128) {
+						if ((img.getPixelRGBA(x, y) >>> 24) >= 128) {
 							topRow = Math.min(topRow, y);
 							break;
 						}
@@ -190,33 +183,31 @@ final class LodColors {
 		return new float[] {s.getU0(), s.getV0(), s.getU1(), s.getV1()};
 	}
 
-	private static @Nullable BakedQuad first(List<BlockStateModelPart> parts, Direction d) {
-		for (BlockStateModelPart p : parts) {
-			List<BakedQuad> q = p.getQuads(d);
-			if (!q.isEmpty()) return q.get(0);
-		}
-		for (BlockStateModelPart p : parts) {
-			for (BakedQuad q : p.getQuads(null)) if (q.direction() == d) return q;
-		}
+	private static float delta(int[] data, int offset, int axis) {
+		return Float.intBitsToFloat(data[offset + axis]) - Float.intBitsToFloat(data[axis]);
+	}
+
+	private static @Nullable BakedQuad first(BakedModel model, BlockState state, RandomSource random, List<BakedQuad> unculled, Direction d) {
+		random.setSeed(42L);
+		List<BakedQuad> face = model.getQuads(state, d, random);
+		if (!face.isEmpty()) return face.get(0);
+		for (BakedQuad q : unculled) if (q.getDirection() == d) return q;
 		return null;
 	}
 
 	/** {kind, constant} of the tint the game applies to this quad, found by asking its tint source with a probing level. */
 	private static int[] tintOf(BlockState state, @Nullable BakedQuad quad) {
-		if (quad == null || quad.materialInfo().tintIndex() < 0) return new int[] {TINT_NONE, 0};
-		BlockTintSource source = Minecraft.getInstance().getBlockColors().getTintSource(state, quad.materialInfo().tintIndex());
-		if (source == null) return new int[] {TINT_NONE, 0};
+		if (quad == null || quad.getTintIndex() < 0) return new int[] {TINT_NONE, 0};
 		Probe probe = new Probe();
 		int c;
 		try {
-			c = source.colorInWorld(state, probe, BlockPos.ZERO);
+			c = Minecraft.getInstance().getBlockColors().getColor(state, probe, BlockPos.ZERO, quad.getTintIndex());
 		} catch (RuntimeException e) {
 			return new int[] {TINT_NONE, 0};
 		}
 		if (probe.asked == BiomeColors.GRASS_COLOR_RESOLVER) return new int[] {TINT_GRASS, 0};
 		if (probe.asked == BiomeColors.FOLIAGE_COLOR_RESOLVER) return new int[] {TINT_FOLIAGE, 0};
 		if (probe.asked == BiomeColors.WATER_COLOR_RESOLVER) return new int[] {TINT_WATER, 0};
-		if (probe.asked == BiomeColors.DRY_FOLIAGE_COLOR_RESOLVER) return new int[] {TINT_DRY_FOLIAGE, 0};
 		if (probe.asked != null) return new int[] {TINT_GRASS, 0};
 		return c == -1 ? new int[] {TINT_NONE, 0} : new int[] {TINT_CONSTANT, c & 0xFFFFFF};
 	}
@@ -236,13 +227,13 @@ final class LodColors {
 			long r = 0, g = 0, b = 0, a = 0;
 			for (int y = 0; y < h; y++) {
 				for (int x = 0; x < w; x++) {
-					int p = img.getPixel(x, y);
+					int p = img.getPixelRGBA(x, y);
 					int al = p >>> 24;
 					if (al < 16) continue;
 					// average in linear light, as the eye sees a far, unresolved texture
-					r += (long) lin((p >> 16) & 255) * al;
+					r += (long) lin(p & 255) * al;
 					g += (long) lin((p >> 8) & 255) * al;
-					b += (long) lin(p & 255) * al;
+					b += (long) lin((p >> 16) & 255) * al;
 					a += al;
 				}
 			}
@@ -276,8 +267,8 @@ final class LodColors {
 		@Nullable ColorResolver asked;
 
 		@Override
-		public CardinalLighting cardinalLighting() {
-			return CardinalLighting.DEFAULT;
+		public float getShade(Direction face, boolean shade) {
+			return Minecraft.getInstance().level.getShade(face, shade);
 		}
 
 		@Override
@@ -288,7 +279,7 @@ final class LodColors {
 
 		@Override
 		public LevelLightEngine getLightEngine() {
-			return LevelLightEngine.EMPTY;
+			return Minecraft.getInstance().level.getLightEngine();
 		}
 
 		@Override
@@ -312,7 +303,7 @@ final class LodColors {
 		}
 
 		@Override
-		public int getMinY() {
+		public int getMinBuildHeight() {
 			return -64;
 		}
 	}

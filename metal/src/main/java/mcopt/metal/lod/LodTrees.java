@@ -30,14 +30,14 @@ final class LodTrees {
 	}
 
 	private static Profile derive(Holder<Biome> biome) {
-		String name = biome.unwrapKey().map(k -> k.identifier().getPath()).orElse("");
+		String name = biome.unwrapKey().map(k -> k.location().getPath()).orElse("");
 		BlockState oak = Blocks.OAK_LEAVES.defaultBlockState(), spruce = Blocks.SPRUCE_LEAVES.defaultBlockState(), birch = Blocks.BIRCH_LEAVES.defaultBlockState();
 		return switch (name) {
 			case "forest", "flower_forest" -> new Profile(0.72F, 6, oak);
 			case "birch_forest" -> new Profile(0.7F, 7, birch);
 			case "old_growth_birch_forest" -> new Profile(0.75F, 11, birch);
 			case "dark_forest" -> new Profile(0.95F, 8, Blocks.DARK_OAK_LEAVES.defaultBlockState());
-			case "pale_garden" -> new Profile(0.9F, 8, Blocks.PALE_OAK_LEAVES.defaultBlockState());
+			case "pale_garden" -> new Profile(0.9F, 8, net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(new net.minecraft.resources.ResourceLocation("pale_oak_leaves")).orElse(Blocks.DARK_OAK_LEAVES).defaultBlockState());
 			case "taiga", "snowy_taiga" -> new Profile(0.55F, 9, spruce);
 			case "old_growth_pine_taiga", "old_growth_spruce_taiga" -> new Profile(0.65F, 16, spruce);
 			case "grove" -> new Profile(0.35F, 9, spruce);
@@ -67,7 +67,7 @@ final class LodTrees {
 		if (p.cover <= 0) return 0;
 		if (!ground.is(Blocks.GRASS_BLOCK) && !ground.is(Blocks.PODZOL) && !ground.is(Blocks.DIRT) && !ground.is(Blocks.COARSE_DIRT)
 			&& !ground.is(Blocks.MUD) && !ground.is(Blocks.SNOW_BLOCK) && !ground.is(Blocks.MYCELIUM) && !ground.is(Blocks.ROOTED_DIRT)
-			&& !ground.is(Blocks.MOSS_BLOCK) && !ground.is(Blocks.PALE_MOSS_BLOCK)) return 0;
+			&& !ground.is(Blocks.MOSS_BLOCK) && !net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(ground.getBlock()).getPath().equals("pale_moss_block")) return 0;
 		if (cell >= 16) return Math.round(p.cover * p.height * 0.85F);
 		float n = valueNoise(x / 22.0F, z / 22.0F);
 		float density = Clamp.clamp((p.cover - n) * 3.0F + 0.5F, 0.0F, 1.0F);

@@ -29,7 +29,8 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
-import net.minecraft.world.level.chunk.Strategy;
+import net.minecraft.world.level.chunk.PalettedContainer.Strategy;
+import net.minecraft.core.IdMap;
 
 /**
  * C4 (-Dmcopt.chunk.parse=true|verify): chunk-section palettes decoded without DFU. Vanilla's codecs
@@ -39,7 +40,7 @@ import net.minecraft.world.level.chunk.Strategy;
  * <li>block entry "ns:path" (a string): the block's default state (Codec.either tries the registry name first);</li>
  * <li>block entry {id: "ns:path", properties: {...}}: the default state, then for every property of the block, a string value the
  *     property accepts replaces the default (missing, non-string or unknown values keep it: orElseGet), unknown keys are ignored,
- *     a singleton block ignores properties; no "properties" keeps the default (lenientOptionalFieldOf);</li>
+ *     a singleton block ignores properties; no "Properties" keeps the default (lenientOptionalFieldOf);</li>
  * <li>biome entry "ns:path": the registry's reference holder.</li>
  * </ul>
  * The entries go, in list order, into the same PackedData and the same PalettedContainer.unpack, so the container (palette order,
@@ -130,7 +131,7 @@ public final class FastPalette {
 	private static byte[] tagBytes(Tag tag) {
 		try {
 			java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-			net.minecraft.nbt.NbtIo.writeAnyTag(tag, new java.io.DataOutputStream(bytes));
+			net.minecraft.nbt.NbtIo.write((CompoundTag)tag, new java.io.DataOutputStream(bytes));
 			return bytes.toByteArray();
 		} catch (java.io.IOException e) {
 			throw new IllegalStateException(e);
@@ -139,23 +140,22 @@ public final class FastPalette {
 
 	/**
 	 * serialize=true: encode a block-state container as codecRW(BlockState.CODEC) does: vanilla's own pack() (canonical palette,
-	 * storage words), then {"palette": [entries], "data": long[] if any}; a default state is its block's id string, any other
-	 * state {"id": block id, "properties": {name: value} for every property in name order}.
+	 * storage words), then {"palette": [entries], "data": long[] if any}; each state has a Name and, when present, Properties.
 	 */
-	public static Tag encodeBlockStates(PalettedContainer<BlockState> container, Strategy<BlockState> strategy) {
-		PalettedContainerRO.PackedData<BlockState> packed = container.pack(strategy);
+	public static Tag encodeBlockStates(PalettedContainer<BlockState> container, Strategy strategy) {
+		PalettedContainerRO.PackedData<BlockState> packed = container.pack(Block.BLOCK_STATE_REGISTRY, strategy);
 		ListTag palette = new ListTag();
 		for (BlockState state : packed.paletteEntries()) palette.add(encodeState(state));
 		return containerTag(palette, packed);
 	}
 
 	/** serialize=true: a biome container as codecRO(holderByNameCodec) encodes it; null (vanilla) for a non-reference holder. */
-	public static Tag encodeBiomes(PalettedContainerRO<Holder<Biome>> container, Strategy<Holder<Biome>> strategy) {
-		PalettedContainerRO.PackedData<Holder<Biome>> packed = container.pack(strategy);
+	public static Tag encodeBiomes(PalettedContainerRO<Holder<Biome>> container, Strategy strategy, Registry<Biome> registry) {
+		PalettedContainerRO.PackedData<Holder<Biome>> packed = container.pack(registry.asHolderIdMap(), strategy);
 		ListTag palette = new ListTag();
 		for (Holder<Biome> biome : packed.paletteEntries()) {
 			if (!(biome instanceof Holder.Reference<Biome> ref)) return null;
-			palette.add(StringTag.valueOf(ref.key().identifier().toString()));
+			palette.add(StringTag.valueOf(ref.key().location().toString()));
 		}
 		return containerTag(palette, packed);
 	}
@@ -170,12 +170,12 @@ public final class FastPalette {
 	private static Tag encodeState(BlockState state) {
 		Block block = state.getBlock();
 		String id = BuiltInRegistries.BLOCK.getKey(block).toString();
-		if (state == block.defaultBlockState()) return StringTag.valueOf(id);
 		CompoundTag tag = new CompoundTag();
-		tag.putString("id", id);
+		tag.putString("Name", id);
+		if (state.getValues().isEmpty()) return tag;
 		CompoundTag properties = new CompoundTag();
 		for (Property<?> property : block.getStateDefinition().getProperties()) properties.putString(property.getName(), valueName(state, property));
-		tag.put("properties", properties);
+		tag.put("Properties", properties);
 		return tag;
 	}
 
@@ -183,7 +183,7 @@ public final class FastPalette {
 		return property.getName(state.getValue(property));
 	}
 
-	public static PalettedContainer<BlockState> blockStates(CompoundTag container, Strategy<BlockState> strategy) {
+	public static PalettedContainer<BlockState> blockStates(CompoundTag container, Strategy strategy) {
 		if (!(container.get("palette") instanceof ListTag list)) return null;
 		List<BlockState> palette = new ArrayList<>(list.size());
 		for (Tag entry : list) {
@@ -191,62 +191,59 @@ public final class FastPalette {
 			if (state == null) return null;
 			palette.add(state);
 		}
-		return unpack(container, strategy, palette);
+		return unpack(container, Block.BLOCK_STATE_REGISTRY, strategy, palette);
 	}
 
-	public static PalettedContainerRO<Holder<Biome>> biomes(CompoundTag container, Strategy<Holder<Biome>> strategy, Registry<Biome> registry) {
+	public static PalettedContainerRO<Holder<Biome>> biomes(CompoundTag container, Strategy strategy, Registry<Biome> registry) {
 		if (!(container.get("palette") instanceof ListTag list)) return null;
 		List<Holder<Biome>> palette = new ArrayList<>(list.size());
 		for (Tag entry : list) {
 			if (!(entry instanceof StringTag string)) return null;
 			ResourceLocation id = identifier(string.getAsString());
 			if (id == null) return null;
-			Optional<Holder.Reference<Biome>> holder = registry.get(id);
+			Optional<Holder.Reference<Biome>> holder = registry.getHolder(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BIOME, id));
 			if (holder.isEmpty()) return null;
 			palette.add(holder.get());
 		}
-		return unpack(container, strategy, palette);
+		return unpack(container, registry.asHolderIdMap(), strategy, palette);
 	}
 
-	private static <T> PalettedContainer<T> unpack(CompoundTag container, Strategy<T> strategy, List<T> palette) {
+	private static <T> PalettedContainer<T> unpack(CompoundTag container, IdMap<T> ids, Strategy strategy, List<T> palette) {
 		Tag data = container.get("data");
 		Optional<LongStream> storage;
 		if (data == null) storage = Optional.empty();
 		else if (data instanceof LongArrayTag longs) storage = Optional.of(Arrays.stream(longs.getAsLongArray()));
 		else return null;
-		return PalettedContainer.unpack(strategy, new PalettedContainerRO.PackedData<>(palette, storage)).result().orElse(null);
+		return PalettedContainer.unpack(ids, strategy, new PalettedContainerRO.PackedData<>(palette, storage)).result().orElse(null);
 	}
 
 	private static BlockState blockState(Tag entry) {
-		if (entry instanceof StringTag string) {
-			Block block = block(string.getAsString());
-			return block == null ? null : block.defaultBlockState();
-		}
-		if (!(entry instanceof CompoundTag tag) || !(tag.get("id") instanceof StringTag name)) return null;
+		if (!(entry instanceof CompoundTag tag) || !(tag.get("Name") instanceof StringTag name)) return null;
 		Block block = block(name.getAsString());
 		if (block == null) return null;
 		StateDefinition<Block, BlockState> definition = block.getStateDefinition();
 		BlockState state = block.defaultBlockState();
-		if (definition.isSingletonState()) return state;
-		Tag properties = tag.get("properties");
+		if (definition.getProperties().isEmpty()) return state;
+		Tag properties = tag.get("Properties");
 		if (properties == null) return state;
 		if (!(properties instanceof CompoundTag values)) return null;
 		for (Property<?> property : definition.getProperties()) {
-			if (values.get(property.getName()) instanceof StringTag value) state = with(state, property, value.getAsString());
+			if (!(values.get(property.getName()) instanceof StringTag value)) return null;
+			state = with(state, property, value.getAsString());
+			if (state == null) return null;
 		}
 		return state;
 	}
 
 	private static <T extends Comparable<T>> BlockState with(BlockState state, Property<T> property, String value) {
 		Optional<T> v = property.getValue(value);
-		return v.isPresent() ? state.setValue(property, v.get()) : state;
+		return v.isPresent() ? state.setValue(property, v.get()) : null;
 	}
 
 	private static Block block(String name) {
 		ResourceLocation id = identifier(name);
 		if (id == null) return null;
-		Optional<Holder.Reference<Block>> holder = BuiltInRegistries.BLOCK.get(id);
-		return holder.map(Holder.Reference::value).orElse(null);
+		return BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
 	}
 
 	private static ResourceLocation identifier(String name) {

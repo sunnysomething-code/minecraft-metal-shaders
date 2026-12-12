@@ -21,10 +21,10 @@ abstract class ModelLoopMixin {
 	@Shadow @Final private List<ModelPart.Cube> cubes;
 
 	@Inject(method = "compile", at = @At("HEAD"), cancellable = true)
-	private void mcopt$indexed(PoseStack.Pose pose, VertexConsumer builder, int lightCoords, int overlayCoords, int color, CallbackInfo ci) {
+	private void mcopt$indexed(PoseStack.Pose pose, VertexConsumer builder, int lightCoords, int overlayCoords, float red, float green, float blue, float alpha, CallbackInfo ci) {
 		if (!Cpu.modelActive) return;
 		List<ModelPart.Cube> cubes = this.cubes;
-		for (int i = 0, n = cubes.size(); i < n; i++) cubes.get(i).compile(pose, builder, lightCoords, overlayCoords, color);
+		for (int i = 0, n = cubes.size(); i < n; i++) cubes.get(i).compile(pose, builder, lightCoords, overlayCoords, red, green, blue, alpha);
 		ci.cancel();
 	}
 }

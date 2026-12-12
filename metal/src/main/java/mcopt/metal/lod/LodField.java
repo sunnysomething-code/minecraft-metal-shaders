@@ -220,7 +220,7 @@ final class LodField {
 			BlockState plant = t.plantLower[i];
 			if (pl != null && plant != null && !wet && t.level == 0) {
 				// the game's random offset of the plant (its position's hash), as it will be drawn there
-				var off = plant.getOffset(pos.set(t.x0 + (i % t.size), surface, t.z0 + (i / t.size)));
+				var off = plant.getOffset(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, pos.set(t.x0 + (i % t.size), surface, t.z0 + (i / t.size)));
 				BlockState upper = t.plantUpper[i];
 				pl[i] = LodClip.plantWordA(LodPalette.id(plant), upper != null ? LodPalette.id(upper) : 0, t.plantBlocks[i]);
 				pl[LodTile.CELLS + i] = LodClip.plantWordB(t.plantColor[i], off.x(), off.y(), off.z());
@@ -415,8 +415,8 @@ final class LodField {
 			if (level == 0 && LodConfig.VERIFY) this.verify(s);
 			int cell = 1 << level;
 			// cells whose sample point (their corner, as generated) is in the chunk
-			int c0x = Math.ceilDiv(bx, cell), c1x = Math.floorDiv(bx + 15, cell);
-			int c0z = Math.ceilDiv(bz, cell), c1z = Math.floorDiv(bz + 15, cell);
+			int c0x = -Math.floorDiv(-bx, cell), c1x = Math.floorDiv(bx + 15, cell);
+			int c0z = -Math.floorDiv(-bz, cell), c1z = Math.floorDiv(bz + 15, cell);
 			for (int cz = c0z; cz <= c1z; cz++) {
 				for (int cx = c0x; cx <= c1x; cx++) {
 					int k = (cz * cell - bz) * 16 + (cx * cell - bx);

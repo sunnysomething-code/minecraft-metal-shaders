@@ -218,6 +218,7 @@ public final class BlazeTexture implements AutoCloseable {
 		return sampler;
 	}
 
+	public int levels() { return levels; }
 	public int width() { return width; }
 	public int height() { return height; }
 	public long handle() { return texture; }

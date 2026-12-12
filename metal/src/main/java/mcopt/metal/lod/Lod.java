@@ -12,8 +12,8 @@ import mcopt.metal.MetalHooks;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.fog.FogData;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.Camera;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -167,30 +167,20 @@ public final class Lod {
 		return activeReach;
 	}
 
-	/**
-	 * The fog when far terrain draws: the render-distance fog moves out to the reach (from fogStart x reach), and the
-	 * environmental fog (0 to 1024 blocks in clear weather, shorter in rain) is stretched by the same factor, so the far
-	 * terrain fades into the game's own fog color at its edge as the real terrain did at the render distance.
-	 */
-	public static void adjustFog(FogData fog, FogType type) {
+	/** Only the distance ramp is present in 1.20.1. Keep the start of sky fog at zero. */
+	public static void adjustFog(boolean sky) {
 		float reach = activeReach;
-		if (reach <= 0 || type != FogType.ATMOSPHERIC) return;
-		// as the game sets it for a render distance of the reach: a fade over its last tenth (4..64 blocks)
-		fog.renderDistanceStart = LodConfig.FOG_START >= 0 ? (float) (reach * LodConfig.FOG_START) : reach - Clamp.clamp(reach / 10.0F, 4.0F, 64.0F);
-		fog.renderDistanceEnd = reach;
-		if (fog.environmentalEnd >= 512) {
-			// the haze stretched with the reach (unchanged up to 1024 / haze blocks, so a short reach looks exactly like the game)
-			float scale = Math.max(1.0F, (float) (LodConfig.HAZE * reach) / 1024.0F);
-			fog.environmentalStart *= scale;
-			fog.environmentalEnd *= scale;
-		}
+		if (reach <= RenderSystem.getShaderFogEnd()) return;
+		float start = LodConfig.FOG_START >= 0 ? (float)(reach * LodConfig.FOG_START) : reach - Clamp.clamp(reach / 10f, 4f, 64f);
+		RenderSystem.setShaderFogStart(sky ? 0 : start);
+		RenderSystem.setShaderFogEnd(reach);
 	}
 
 	/** Top of the level's frame: the camera and fog this frame draws with. */
-	public static void beginLevel(CameraRenderState camera) {
+	public static void beginLevel(Camera camera, Matrix4f view, Matrix4f projection) {
 		Lod l = get();
 		if (l == null) return;
-		l.begin(camera);
+		l.begin(camera, view, projection);
 	}
 
 	/** End of the level's opaque phase (after the real terrain and solid features): the far terrain. */
@@ -258,7 +248,7 @@ public final class Lod {
 		LodField field = this.field;
 		if (seam == null || clip == null || field == null) return;
 		var target = Minecraft.getInstance().getMainRenderTarget();
-		if (target.getColorTexture() == null || target.getDepthTexture() == null) return;
+		if (mcopt.metal.MetalBackend.targets().attachments(target.frameBufferId).colorTexture() == null || mcopt.metal.MetalBackend.targets().attachments(target.frameBufferId).depthTexture() == null) return;
 		int changed = 0;
 		for (int i = 0; i < this.mask.length; i++) {
 			changed += Integer.bitCount(this.mask[i] ^ this.seamMaskPrev[i]);
@@ -268,7 +258,7 @@ public final class Lod {
 		LodSeam.EngineState es = seam.engineState(clip, field, this.mesh, this.frustum, this.viewProj, this.camX, this.camY, this.camZ, target.width, target.height,
 			this::chunkMasked);
 		es.maskChanged = changed;
-		seam.frame(MetalBridge.enc(this.encoder), MetalBridge.textureHandle(target.getColorTexture()), MetalBridge.textureHandle(target.getDepthTexture()),
+		seam.frame(MetalBridge.enc(this.encoder), MetalBridge.textureHandle(mcopt.metal.MetalBackend.targets().attachments(target.frameBufferId).colorTexture()), MetalBridge.textureHandle(mcopt.metal.MetalBackend.targets().attachments(target.frameBufferId).depthTexture()),
 			target.width, target.height, this.viewProj, this.camX, this.camY, this.camZ, rd, this.fogR, this.fogG, this.fogB, es);
 	}
 
@@ -296,7 +286,7 @@ public final class Lod {
 		}
 	}
 
-	private void begin(CameraRenderState camera) {
+	private void begin(Camera camera, Matrix4f view, Matrix4f projection) {
 		Minecraft mc = Minecraft.getInstance();
 		this.ensureWorld(mc);
 		if (this.field == null) {
@@ -306,27 +296,28 @@ public final class Lod {
 		}
 		activeReach = (float) LodConfig.reachBlocks();
 		shadeReach(activeReach);
-		this.camX = camera.pos.x;
-		this.camY = camera.pos.y;
-		this.camZ = camera.pos.z;
-		Matrix4f proj = new Matrix4f(camera.projectionMatrix);
-		this.viewProj.set(proj).mul(camera.viewRotationMatrix);
-		camera.viewRotationMatrix.positiveZ(this.forward).negate();
+		this.camX = camera.getPosition().x;
+		this.camY = camera.getPosition().y;
+		this.camZ = camera.getPosition().z;
+		Matrix4f proj = mcopt.metal.blaze.ClipDepth.reversedProjection(projection, new Matrix4f());
+		this.viewProj.set(proj).mul(view);
+		view.positiveZ(this.forward).negate();
 		this.frustum.set(this.viewProj, false);
-		FogData fog = camera.fogData;
-		this.fogR = fog.color.x;
-		this.fogG = fog.color.y;
-		this.fogB = fog.color.z;
-		this.fogStart = fog.renderDistanceStart;
-		this.fogEnd = fog.renderDistanceEnd;
-		this.envStart = fog.environmentalStart;
-		this.envEnd = fog.environmentalEnd;
-		this.fogOn = camera.fogType != FogType.LAVA;
+		float[] fog = RenderSystem.getShaderFogColor();
+		this.fogR = fog[0];
+		this.fogG = fog[1];
+		this.fogB = fog[2];
+		boolean spherical = RenderSystem.getShaderFogShape().getIndex() == 0;
+		this.fogStart = spherical ? 1e6f : RenderSystem.getShaderFogStart();
+		this.fogEnd = spherical ? 1e6f + 1 : RenderSystem.getShaderFogEnd();
+		this.envStart = spherical ? RenderSystem.getShaderFogStart() : 1e6f;
+		this.envEnd = spherical ? RenderSystem.getShaderFogEnd() : 1e6f + 1;
+		this.fogOn = camera.getFluidInCamera() != FogType.LAVA;
 		this.haveFrame = true;
 		LodTaa taa = this.taa;
 		if (taa != null && this.mesh != null) {
 			var target = mc.getMainRenderTarget();
-			if (target.getColorTexture() != null) taa.beginLevel(MetalBridge.enc(this.encoder), MetalBridge.textureHandle(target.getColorTexture()), target.width,
+			if (mcopt.metal.MetalBackend.targets().attachments(target.frameBufferId).colorTexture() != null) taa.beginLevel(MetalBridge.enc(this.encoder), MetalBridge.textureHandle(mcopt.metal.MetalBackend.targets().attachments(target.frameBufferId).colorTexture()), target.width,
 				target.height, this.lastR0, this.lastR1);
 		}
 	}
@@ -362,12 +353,12 @@ public final class Lod {
 		if (sl == null) return;
 		LodNoise noise = LodNoise.of(sl);
 		if (noise == null) {
-			System.out.println("mcopt-lod: no far terrain in " + level.dimension().identifier() + " (not noise-generated, or a ceiling)");
+			System.out.println("mcopt-lod: no far terrain in " + level.dimension().location() + " (not noise-generated, or a ceiling)");
 			return;
 		}
 		Path root = LodConfig.CACHE_DIR != null ? Path.of(LodConfig.CACHE_DIR) : mc.gameDirectory.toPath().resolve("mcopt-lod");
 		String save = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
-		Path cache = root.resolve(save).resolve(level.dimension().identifier().getNamespace() + "_" + level.dimension().identifier().getPath());
+		Path cache = root.resolve(save).resolve(level.dimension().location().getNamespace() + "_" + level.dimension().location().getPath());
 		// tiles cached under other crown or tree levels lack (or carry) data these levels need: their own directory
 		if (LodConfig.CROWN_LEVELS != 1 || LodConfig.TREE_LEVELS != 1) cache = cache.resolve("c" + LodConfig.CROWN_LEVELS + "t" + LodConfig.TREE_LEVELS);
 		this.clip = new LodClip(this.ctx, LodConfig.N, LodConfig.reachBlocks());
@@ -557,12 +548,12 @@ public final class Lod {
 	private long atlasHandle() {
 		try {
 			var atlas = Minecraft.getInstance().getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
-			var tex = atlas.getTexture();
-			this.atlasMips = Math.max(0, tex.getMipLevels() - 1);
-			long handle = MetalBridge.textureHandle(tex);
+			var tex = mcopt.metal.MetalBackend.targets().image(atlas.getId());
+			this.atlasMips = Math.max(0, tex.levels() - 1);
+			long handle = tex.handle();
 			if (!this.atlasLogged) {
 				this.atlasLogged = true;
-				System.out.println("mcopt-lod: block atlas " + tex.getWidth(0) + "x" + tex.getHeight(0) + ", " + tex.getMipLevels() + " mips, handle " + Long.toHexString(handle));
+				System.out.println("mcopt-lod: block atlas " + tex.width() + "x" + tex.height() + ", " + tex.levels() + " mips, handle " + Long.toHexString(handle));
 			}
 			return handle;
 		} catch (RuntimeException e) {
@@ -1028,8 +1019,8 @@ public final class Lod {
 
 	private boolean unseen(int ox, int oz, ClientLevel level) {
 		float g = 32;
-		return !this.frustum.testAab((float) (ox - this.camX) - g, (float) (level.getMinY() - this.camY), (float) (oz - this.camZ) - g,
-			(float) (ox + 16 - this.camX) + g, (float) (level.getMaxY() - this.camY), (float) (oz + 16 - this.camZ) + g);
+		return !this.frustum.testAab((float) (ox - this.camX) - g, (float) (level.getMinBuildHeight() - this.camY), (float) (oz - this.camZ) - g,
+			(float) (ox + 16 - this.camX) + g, (float) (level.getMaxBuildHeight() - this.camY), (float) (oz + 16 - this.camZ) + g);
 	}
 
 	/** -Dmcopt.lod.handoffPush=K: far terrain's clip depth times K (see source()); 0: off. */
@@ -1129,32 +1120,15 @@ public final class Lod {
 		return this.probeOn;
 	}
 
-	/** The lightmap's texel for sky 15 / block 0, computed as lightmap.fsh does from this frame's lightmap state. */
+	/** Use the actual 1.20.1 sky-15, block-0 lightmap texel, including night vision, darkness and gamma. */
 	private float[] skyLight() {
-		var s = Minecraft.getInstance().gameRenderer.gameRenderState().lightmapRenderState;
-		float nv = s.nightVisionEffectIntensity;
-		float r = Math.max(s.ambientColor.x(), s.nightVisionColor.x() * nv) + s.skyLightColor.x() * s.skyFactor;
-		float g = Math.max(s.ambientColor.y(), s.nightVisionColor.y() * nv) + s.skyLightColor.y() * s.skyFactor;
-		float b = Math.max(s.ambientColor.z(), s.nightVisionColor.z() * nv) + s.skyLightColor.z() * s.skyFactor;
-		float boss = s.bossOverlayWorldDarkening;
-		r = r + (r * 0.7F - r) * boss;
-		g = g + (g * 0.6F - g) * boss;
-		b = b + (b * 0.6F - b) * boss;
-		r = Clamp.clamp(r - s.darknessEffectScale, 0, 1);
-		g = Clamp.clamp(g - s.darknessEffectScale, 0, 1);
-		b = Clamp.clamp(b - s.darknessEffectScale, 0, 1);
-		float max = Math.max(r, Math.max(g, b));
-		if (max > 0) {
-			float inv = 1 - max;
-			float scaled = (1 - inv * inv * inv * inv) / max;
-			r += (r * scaled - r) * s.brightness;
-			g += (g * scaled - g) * s.brightness;
-			b += (b * scaled - b) * s.brightness;
+		var light = Minecraft.getInstance().gameRenderer.lightTexture();
+		var pixels = ((mcopt.metal.mixin.blaze.LightTextureAccess)light).mcopt$image().getPixels();
+		if (pixels != null) {
+			int abgr = pixels.getPixelRGBA(0, 15);
+			for (int i = 0; i < 3; i++) sky[i] = (abgr >>> (8 * i) & 255) / 255f;
 		}
-		this.sky[0] = r;
-		this.sky[1] = g;
-		this.sky[2] = b;
-		return this.sky;
+		return sky;
 	}
 
 	private void stats(LodField w) {
@@ -1267,7 +1241,7 @@ public final class Lod {
 			editLog--;
 			System.out.println("mcopt-lod: block changed at " + pos.toShortString() + ": " + from + " -> " + to);
 		}
-		l.edited.put(net.minecraft.world.level.ChunkPos.pack(pos.getX() >> 4, pos.getZ() >> 4), System.nanoTime());
+		l.edited.put(net.minecraft.world.level.ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4), System.nanoTime());
 	}
 
 	private void resnapshot(Minecraft mc, long now) {
@@ -1293,7 +1267,7 @@ public final class Lod {
 	public static void unloaded(net.minecraft.world.level.chunk.LevelChunk chunk) {
 		Lod l = instance;
 		if (l == null || !HANDOFF_DRAWN || chunk == null) return;
-		int mx = chunk.getPos().x() - l.readyX, mz = chunk.getPos().z() - l.readyZ;
+		int mx = chunk.getPos().x - l.readyX, mz = chunk.getPos().z - l.readyZ;
 		if (l.readyX == Integer.MIN_VALUE || mx < 0 || mz < 0 || mx >= l.readySize || mz >= l.readySize) return;
 		l.handed[mz * MASK_MAX + mx] = false;
 		l.listedRun[mz * MASK_MAX + mx] = 0;

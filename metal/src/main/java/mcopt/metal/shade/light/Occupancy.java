@@ -53,7 +53,7 @@ final class Occupancy {
 	}
 
 	private static boolean occludes(BlockState s) {
-		return fullOnly ? s.isSolidRender() : s.canOcclude();
+		return fullOnly ? s.isSolidRender(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO) : s.canOcclude();
 	}
 
 	private final IntBuffer bits;
@@ -188,7 +188,7 @@ final class Occupancy {
 		int[] w = this.scratch;
 		java.util.Arrays.fill(w, 0);
 		boolean ok = true;
-		int index = sy - lvl.getMinSectionY();
+		int index = sy - lvl.getMinSection();
 		if (index >= 0 && index < lvl.getSectionsCount()) {
 			LevelChunk chunk = lvl.getChunkSource().getChunk(sx, sz, ChunkStatus.FULL, false);
 			if (chunk == null) {
