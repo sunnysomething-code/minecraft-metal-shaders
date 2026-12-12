@@ -12,7 +12,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
@@ -21,28 +20,22 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Aquifer;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
-import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.WorldGenerationContext;
-import net.minecraft.world.level.levelgen.densityfunction.DensityBuffer;
-import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
-import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
-import net.minecraft.world.level.levelgen.densityfunction.DensitySamplerSet;
-import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
-import net.minecraft.world.level.levelgen.densityfunction.DensityFunctions;
-import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
-import net.minecraft.world.level.levelgen.densityfunction.generator.ConstantFunction;
-import net.minecraft.world.level.levelgen.densityfunction.op.BinaryFunction;
-import net.minecraft.world.level.levelgen.densityfunction.op.InterpolatedFunction;
-import net.minecraft.world.level.levelgen.densityfunction.op.UnaryFunction;
-import net.minecraft.world.level.levelgen.material.MaterialRuleContext;
-import net.minecraft.world.level.levelgen.material.rule.RuleEvaluator;
+import net.minecraft.world.level.levelgen.DensityFunction;
+import net.minecraft.world.level.levelgen.DensityFunctions;
+import net.minecraft.world.level.levelgen.DensityFunctions.TwoArgumentSimpleFunction;
+import net.minecraft.world.level.levelgen.NoiseChunk;
+import net.minecraft.world.level.levelgen.SurfaceRules;
+import net.minecraft.world.level.levelgen.blending.Blender;
+import net.minecraft.world.level.levelgen.synth.BlendedNoise;
+import mcopt.metal.lod.LodNativeNoise.Bound;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Far terrain straight from the world generator, without generating a chunk: the game's own density functions sampled in
- * batches over a tile's columns at the tile's resolution (26.3's DensityVolume takes a step), the biome from the same
+ * batches over a tile's columns at the tile's resolution (strided FunctionContext coordinates), the biome from the same
  * climate noise the game uses, the top block from the dimension's material rules (the data-driven surface rules), colors
  * from the block textures and biome tints, and an impostor canopy where the biome grows trees.
  *
@@ -67,8 +60,7 @@ final class LodNoise {
 	 */
 	final @Nullable Split split;
 	/** The game's aquifers (levels 0-1: whether a column's ground lies under water, and the water's level), or null. */
-	final Aquifer.@Nullable Config aquifers;
-	final @Nullable PositionalRandomFactory aquiferRandom;
+	final boolean aquifers;
 	final Aquifer.@Nullable FluidPicker fluidPicker;
 
 	record Split(DensityFunction inner, int cellXz, int cellY, java.util.List<DensityFunction> carvers) {
@@ -96,34 +88,34 @@ final class LodNoise {
 	}
 
 	private static boolean beardifier(DensityFunction f) {
-		return String.valueOf(f).equals("BEARDIFIER") || f.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT).contains("beardifier");
+		return f instanceof DensityFunctions.BeardifierOrMarker;
 	}
 
-	static @Nullable Split split(DensityFunction f, java.util.List<DensityFunction> carvers) {
+	private @Nullable Split split(DensityFunction f, java.util.List<DensityFunction> carvers) {
 		for (int guard = 0; guard < 64; guard++) {
 			if (f instanceof DensityFunctions.HolderHolder h) {
 				f = h.function().value();
-			} else if (f instanceof InterpolatedFunction i) {
-				return new Split(i.input(), i.cellSizeXz(), i.cellSizeY(), carvers);
-			} else if (f instanceof UnaryFunction u && u.type() == UnaryFunction.Type.SQUEEZE) {
+			} else if (f instanceof DensityFunctions.MarkerOrMarked i && i.type() == DensityFunctions.Marker.Type.Interpolated) {
+				return new Split(i.wrapped(), settings.noiseSettings().getCellWidth(), settings.noiseSettings().getCellHeight(), carvers);
+			} else if (f instanceof DensityFunctions.Mapped u && u.type() == DensityFunctions.Mapped.Type.SQUEEZE) {
 				f = u.input();
-			} else if (f instanceof BinaryFunction b && b.type() == BinaryFunction.Type.MUL && b.left() instanceof ConstantFunction c && c.value() > 0) {
-				f = b.right();
-			} else if (f instanceof BinaryFunction b && b.type() == BinaryFunction.Type.MUL && b.right() instanceof ConstantFunction c && c.value() > 0) {
-				f = b.left();
-			} else if (f instanceof BinaryFunction b && b.type() == BinaryFunction.Type.ADD && beardifier(b.right())) {
+			} else if (f instanceof TwoArgumentSimpleFunction b && b.type() == TwoArgumentSimpleFunction.Type.MUL && b.argument1().minValue() > 0) {
+				f = b.argument2();
+			} else if (f instanceof TwoArgumentSimpleFunction b && b.type() == TwoArgumentSimpleFunction.Type.MUL && b.argument2().minValue() > 0) {
+				f = b.argument1();
+			} else if (f instanceof TwoArgumentSimpleFunction b && b.type() == TwoArgumentSimpleFunction.Type.ADD && beardifier(b.argument2())) {
 				// structures' terrain adaptation: nothing where no structure stands (the far terrain has none)
-				f = b.left();
-			} else if (f instanceof BinaryFunction b && b.type() == BinaryFunction.Type.ADD && beardifier(b.left())) {
-				f = b.right();
-			} else if (f instanceof BinaryFunction b && b.type() == BinaryFunction.Type.MIN) {
+				f = b.argument1();
+			} else if (f instanceof TwoArgumentSimpleFunction b && b.type() == TwoArgumentSimpleFunction.Type.ADD && beardifier(b.argument1())) {
+				f = b.argument2();
+			} else if (f instanceof TwoArgumentSimpleFunction b && b.type() == TwoArgumentSimpleFunction.Type.MIN) {
 				java.util.List<DensityFunction> withRight = new java.util.ArrayList<>(carvers);
-				withRight.add(b.right());
-				Split s = split(b.left(), withRight);
+				withRight.add(b.argument2());
+				Split s = split(b.argument1(), withRight);
 				if (s != null) return s;
 				java.util.List<DensityFunction> withLeft = new java.util.ArrayList<>(carvers);
-				withLeft.add(b.left());
-				return split(b.right(), withLeft);
+				withLeft.add(b.argument1());
+				return split(b.argument2(), withLeft);
 			} else {
 				return null;
 			}
@@ -145,15 +137,13 @@ final class LodNoise {
 			LodGenQos.once(LodGenQos.LOD, "far-terrain generation");
 		}
 
-		final SamplerContext ctx = SamplerContext.builder().enableCaches().build();
-		// (-Dmcopt.lod.nativeNoise: copies whose noise leaves are evaluated by LodNativeNoise's backends; off: the game's own)
-		final DensitySamplerSet samplers = LodNativeNoise.wrap(LodNoise.this.random.samplersWithContext(this.ctx), LodNoise.this);
-		final DensitySampler.Bound terrain = this.samplers.get(LodNoise.this.terrain);
-		final DensitySampler.Bound fine = this.samplers.get(LodNoise.this.fine);
-		final DensitySampler.@Nullable Bound inner = LodNoise.this.split != null ? this.samplers.get(LodNoise.this.split.inner()) : null;
-		final DensitySampler.Bound[] carvers = LodNoise.this.split != null
-			? LodNoise.this.split.carvers().stream().map(this.samplers::get).toArray(DensitySampler.Bound[]::new) : new DensitySampler.Bound[0];
-		final Climate.Sampler climate = LodNoise.this.random.createClimateSampler(this.ctx);
+		final LodNativeNoise.Samplers samplers = new LodNativeNoise.Samplers();
+		final Bound terrain = this.samplers.get(LodNoise.this.terrain);
+		final Bound fine = this.samplers.get(LodNoise.this.fine);
+		final @Nullable Bound inner = LodNoise.this.split != null ? this.samplers.get(LodNoise.this.split.inner()) : null;
+		final Bound[] carvers = LodNoise.this.split != null
+			? LodNoise.this.split.carvers().stream().map(this.samplers::get).toArray(Bound[]::new) : new Bound[0];
+		final Climate.Sampler climate = LodNoise.this.random.sampler();
 		final net.minecraft.world.level.biome.BiomeManager.NoiseBiomeSource resolver = (x, y, z) -> LodNoise.this.biomes.getNoiseBiome(x, y, z, this.climate);
 		float[] columns = new float[0];
 	}
@@ -163,28 +153,16 @@ final class LodNoise {
 		this.settings = settings;
 		this.random = random;
 		this.terrain = terrain;
-		this.fine = LodConfig.FINE_DENSITY ? settings.noiseRouter().finalDensity() : terrain;
-		Split sp = LodConfig.FINE_DENSITY ? split(settings.noiseRouter().finalDensity(), java.util.List.of()) : null;
+		this.fine = LodConfig.FINE_DENSITY ? random.router().finalDensity() : terrain;
+		Split sp = LodConfig.FINE_DENSITY ? split(random.router().finalDensity(), java.util.List.of()) : null;
 		// the walk below assumes the game's cells of 4 x 8 x 4 blocks
 		this.split = sp != null && sp.cellXz() == 4 && sp.cellY() == STEP_Y ? sp : null;
-		if (this.split == null && LodConfig.FINE_DENSITY) System.out.println("mcopt-lod: final density: " + describe(settings.noiseRouter().finalDensity(), 5));
+		if (this.split == null && LodConfig.FINE_DENSITY) System.out.println("mcopt-lod: final density: " + describe(random.router().finalDensity(), 5));
 		System.out.println("mcopt-lod: final density " + (this.split != null ? "split: interpolated over " + sp.cellXz() + "x" + sp.cellY() + " cells, "
 			+ this.split.carvers().size() + " carver(s) per block" : "not split (" + (sp == null ? "unexpected shape" : "cells " + sp.cellXz() + "x" + sp.cellY()) + ")"));
 		this.slideTop = slideTop;
-		Aquifer.Config aq = settings.aquifers().orElse(null);
-		Aquifer.FluidPicker picker = null;
-		if (aq != null && level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator nb) {
-			try {
-				java.lang.reflect.Field fp = NoiseBasedChunkGenerator.class.getDeclaredField("globalFluidPicker");
-				fp.setAccessible(true);
-				picker = (Aquifer.FluidPicker) ((java.util.function.Supplier<?>) fp.get(nb)).get();
-			} catch (ReflectiveOperationException | RuntimeException e) {
-				System.out.println("mcopt-lod: no fluid picker (" + e + "): water by sea level");
-			}
-		}
-		this.aquifers = picker != null ? aq : null;
-		this.fluidPicker = picker;
-		this.aquiferRandom = picker != null ? random.getOrCreateRandomFactory(new net.minecraft.resources.ResourceLocation("aquifer")) : null;
+		this.fluidPicker = level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator nb ? nb.globalFluidPicker.get() : null;
+		this.aquifers = this.fluidPicker != null && settings.isAquifersEnabled();
 		ChunkGenerator gen = level.getChunkSource().getGenerator();
 		this.biomes = gen.getBiomeSource();
 		this.multi = this.biomes instanceof MultiNoiseBiomeSource m ? m : null;
@@ -201,16 +179,35 @@ final class LodNoise {
 		if (level.dimensionType().hasCeiling()) return null;
 		NoiseGeneratorSettings settings = gen.generatorSettings().value();
 		RandomState random = level.getChunkSource().randomState();
-		DensityFunction terrain = settings.noiseRouter().finalDensity();
+		DensityFunction terrain = random.router().finalDensity();
 		boolean slide = false;
 		Optional<? extends Holder<DensityFunction>> cheese = level.registryAccess().lookupOrThrow(Registries.DENSITY_FUNCTION)
 			.get(ResourceKey.create(Registries.DENSITY_FUNCTION, new net.minecraft.resources.ResourceLocation("overworld/sloped_cheese")));
 		if (cheese.isPresent() && gen.stable(NoiseGeneratorSettings.OVERWORLD)) {
-			terrain = cheese.get().value();
+			terrain = seedTerrain(cheese.get().value(), random);
 			slide = true;
 		}
 		System.out.println("mcopt-lod: terrain from " + (slide ? "overworld/sloped_cheese (+ top slide)" : "the router's final density") + " in " + level.dimension().location());
 		return new LodNoise(level, settings, random, terrain, slide);
+	}
+
+	/** Registry entries are unseeded. Reuse the dimension's wired noise instances and legacy blend seed. */
+	private static DensityFunction seedTerrain(DensityFunction source, RandomState state) {
+		BlendedNoise[] blend = new BlendedNoise[1];
+		state.router().finalDensity().mapAll(f -> {
+			if (f instanceof BlendedNoise b) blend[0] = b;
+			return f;
+		});
+		return source.mapAll(new DensityFunction.Visitor() {
+			@Override public DensityFunction apply(DensityFunction f) {
+				return f instanceof BlendedNoise && blend[0] != null ? blend[0] : f;
+			}
+
+			@Override public DensityFunction.NoiseHolder visitNoise(DensityFunction.NoiseHolder noise) {
+				var key = noise.noiseData().unwrapKey();
+				return key.isEmpty() ? noise : new DensityFunction.NoiseHolder(noise.noiseData(), state.getOrCreateNoise(key.get()));
+			}
+		});
 	}
 
 	/** This thread's biome resolver (the climate noise, as the game's chunks are filled). */
@@ -247,16 +244,16 @@ final class LodNoise {
 			return;
 		}
 		int ny = (this.maxY - this.minY) / STEP_Y + 1, y0 = Math.floorDiv(this.minY, STEP_Y) * STEP_Y;
-		DensityVolume volume = new DensityVolume(g, ny, g, x0, y0, z0, s, STEP_Y, s);
+		DensityGrid volume = new DensityGrid(g, ny, g, x0, y0, z0, s, STEP_Y, s);
 		int vsize = volume.size();
 		if (w.columns.length < vsize) w.columns = new float[vsize];
-		DensityBuffer buffer = DensityBuffer.createUnpooled(vsize);
+		double[] buffer = new double[vsize];
 		boolean fine = LodConfig.FINE_DENSITY && t.level < LodConfig.FINE_LEVELS;
 		// with the final density split, the interpolated part at the cell corners (the game interpolates it, then squeezes)
 		boolean exact = fine && w.inner != null && s == 4;
 		(exact ? w.inner : fine ? w.fine : w.terrain).sampleVolume(buffer, volume);
 		float[] d = w.columns;
-		for (int i = 0; i < vsize; i++) d[i] = buffer.get(i);
+		for (int i = 0; i < vsize; i++) d[i] = (float)buffer[i];
 		if (this.slideTop && !fine) {
 			// the final density's top slide: toward -0.078125 from y 240 to 256
 			for (int k = 0; k < ny; k++) {
@@ -277,9 +274,9 @@ final class LodNoise {
 			// bilinear between the 4-block corners (levels 0 and 1), then the crossing of the interpolated column
 			float[] col = new float[ny];
 			// the game's aquifers decide what fills the air over ground under sea level (the sea, a local level, or nothing)
-			Aquifer aquifer = exact && this.aquifers != null && this.aquiferRandom != null && this.fluidPicker != null
-				? this.aquifers.create(w.samplers, this.aquiferRandom, volume, this.fluidPicker) : null;
-			if (aquifer != null) t.waterKnown = true;
+			// One bounded aquifer grid per chunk intersected by the tile. Never query another chunk's grid.
+			java.util.Map<Long, Aquifer> water = exact && aquifers ? new java.util.HashMap<>() : null;
+			t.waterKnown = water != null;
 			for (int z = 0; z < size; z++) {
 				for (int x = 0; x < size; x++) {
 					float bx = (x * c + c * 0.5F - 0.5F) / s, bz = (z * c + c * 0.5F - 0.5F) / s;
@@ -298,7 +295,7 @@ final class LodNoise {
 						for (int y = top - 1, guard = 0; y > this.minY && guard < 24; y--, guard++) {
 							if (!(interpolatedAt(col, y, y0) > 0)) continue;
 							boolean carved = false;
-							for (DensitySampler.Bound cv : w.carvers) {
+							for (Bound cv : w.carvers) {
 								if (!(cv.sampleValue(bxw, y, bzw) > 0)) {
 									carved = true;
 									break;
@@ -311,7 +308,17 @@ final class LodNoise {
 						}
 					}
 					h[z * size + x] = (short) top;
-					if (aquifer != null) t.water[z * size + x] = this.waterOver(aquifer, col, x0 + x * c + c / 2, top, z0 + z * c + c / 2, y0);
+					if (water != null) {
+						int wx = x0 + x * c + c / 2, wz = z0 + z * c + c / 2;
+						if (top >= seaLevel) t.water[z * size + x] = LodTile.DRY;
+						else {
+							long key = net.minecraft.world.level.ChunkPos.asLong(wx >> 4, wz >> 4);
+							Aquifer aq = water.computeIfAbsent(key, k -> new NoiseChunk(16 / settings.noiseSettings().getCellWidth(),
+								random, wx & ~15, wz & ~15, settings.noiseSettings(), DensityFunctions.BeardifierMarker.INSTANCE,
+								settings, fluidPicker, Blender.empty()).aquifer());
+							t.water[z * size + x] = waterOver(aq, col, wx, top, wz, y0);
+						}
+					}
 				}
 			}
 		}
@@ -364,15 +371,15 @@ final class LodNoise {
 	private void coarseSurface(LodTile t, Worker w) {
 		int c = t.cell(), x0 = t.minX(), z0 = t.minZ(), n = t.size;
 		int y0 = Math.floorDiv(this.minY, COARSE_Y) * COARSE_Y, ny = (this.maxY - y0) / COARSE_Y + 1;
-		DensityVolume volume = new DensityVolume(n, ny, n, x0, y0, z0, c, COARSE_Y, c);
+		DensityGrid volume = new DensityGrid(n, ny, n, x0, y0, z0, c, COARSE_Y, c);
 		int size = volume.size();
 		if (w.columns.length < size) w.columns = new float[size];
-		DensityBuffer buffer = DensityBuffer.createUnpooled(size);
+		double[] buffer = new double[size];
 		w.terrain.sampleVolume(buffer, volume);
 		float[] d = w.columns;
 		for (int k = 0; k < ny; k++) {
 			int y = y0 + k * COARSE_Y;
-			for (int col = 0; col < n * n; col++) d[k + col * ny] = this.slide(y, buffer.get(k + col * ny));
+			for (int col = 0; col < n * n; col++) d[k + col * ny] = this.slide(y, (float)buffer[k + col * ny]);
 		}
 		for (int z = 0; z < n; z++) {
 			for (int x = 0; x < n; x++) {
@@ -523,26 +530,22 @@ final class LodNoise {
 		int c = t.cell(), x0 = t.minX(), z0 = t.minZ(), size = t.size;
 		int bs = Math.max(c, 4), n = size * c / bs;
 		if (this.multi != null) {
-			DensityVolume v = new DensityVolume(n, 2, n, x0 + bs / 2, 0, z0 + bs / 2, bs, 256, bs);
-			int vsize = v.size();
-			DensityBuffer te = DensityBuffer.createUnpooled(vsize), hu = DensityBuffer.createUnpooled(vsize), co = DensityBuffer.createUnpooled(vsize),
-				er = DensityBuffer.createUnpooled(vsize), de = DensityBuffer.createUnpooled(vsize), we = DensityBuffer.createUnpooled(vsize);
-			w.climate.temperature().sampleVolume(te, v);
-			w.climate.humidity().sampleVolume(hu, v);
-			w.climate.continentalness().sampleVolume(co, v);
-			w.climate.erosion().sampleVolume(er, v);
-			w.climate.depth().sampleVolume(de, v);
-			w.climate.weirdness().sampleVolume(we, v);
+			DensityGrid v = new DensityGrid(n, 2, n, x0 + bs / 2, 0, z0 + bs / 2, bs, 256, bs);
+			double[] te = w.samplers.get(w.climate.temperature()).sample(v);
+			double[] hu = w.samplers.get(w.climate.humidity()).sample(v);
+			double[] co = w.samplers.get(w.climate.continentalness()).sample(v);
+			double[] er = w.samplers.get(w.climate.erosion()).sample(v);
+			double[] de = w.samplers.get(w.climate.depth()).sample(v);
+			double[] we = w.samplers.get(w.climate.weirdness()).sample(v);
+			int per = bs / c;
 			for (int bz = 0; bz < n; bz++) {
 				for (int bx = 0; bx < n; bx++) {
-					int i0 = v.indexUnchecked(bx, 0, bz), i1 = v.indexUnchecked(bx, 1, bz);
-					// the cell's surface (finer levels: the first of the 4-block group)
-					int cx = bx * bs / c, cz = bz * bs / c;
-					int y = t.height[cz * size + cx];
-					float f = y / 256.0F;
-					float depth = de.get(i0) + (de.get(i1) - de.get(i0)) * f;
-					Holder<Biome> b = this.multi.getNoiseBiome(Climate.target(te.get(i0), hu.get(i0), co.get(i0), er.get(i0), depth, we.get(i0)));
-					int per = bs / c;
+					int i0 = 2 * (bz * n + bx);
+					int cx = bx * per, cz = bz * per;
+					double f = t.height[cz * size + cx] / 256.0;
+					float depth = (float)(de[i0] + (de[i0 + 1] - de[i0]) * f);
+					Holder<Biome> b = this.multi.getNoiseBiome(Climate.target((float)te[i0], (float)hu[i0], (float)co[i0],
+						(float)er[i0], depth, (float)we[i0]));
 					for (int dz = 0; dz < per; dz++) for (int dx = 0; dx < per; dx++) t.biome[(cz + dz) * size + cx + dx] = b;
 				}
 			}
@@ -564,12 +567,13 @@ final class LodNoise {
 			int x = Clamp.clamp((pos.getX() - x0) / c, 0, size - 1), z = Clamp.clamp((pos.getZ() - z0) / c, 0, size - 1);
 			return biomes[z * size + x];
 		};
-		// The context's own volume only serves its prefilled lookups (ore veins, deep down, never at a surface) and the preliminary
-		// surface (set per column below): one block. A strided volume here makes interpolated functions expand it to every block.
-		DensityVolume expected = new DensityVolume(1, 1, 1, x0, 0, z0);
-		MaterialRuleContext ctx = LodMaterialContextAccess.create(this.random.surfaceSystem(), this.random, expected, w.samplers, biomeAt, this.context, null);
-		LodMaterialContextAccess access = (LodMaterialContextAccess) (Object) ctx;
-		RuleEvaluator rule = this.settings.materialRule().value().compile(ctx);
+		// In 1.20.1 only steepness and preliminary height read the chunk. Bind both to the sampled tile.
+		SurfaceRules.Context ctx = LodMaterialContextAccess.create(random.surfaceSystem(), random, null, null,
+			biomeAt, level.registryAccess().registryOrThrow(Registries.BIOME), context);
+		var access = (LodMaterialContextAccess)(Object)ctx;
+		boolean[] steep = new boolean[1];
+		access.mcopt$steep(() -> steep[0]);
+		SurfaceRules.SurfaceRule rule = settings.surfaceRule().apply(ctx);
 		BlockState stone = this.settings.defaultBlock();
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		short[] h = t.height;
@@ -592,17 +596,18 @@ final class LodNoise {
 					gx /= c;
 					gz /= c;
 				}
-				access.mcopt$updateXZ(bx, bz, gx, gz);
+				steep[0] = gz >= 4 || gx <= -4;
+				access.mcopt$updateXZ(bx, bz);
 				// what getMinSurfaceLevel would compute from the preliminary surface (an estimate of this very surface)
-				access.mcopt$setMinSurfaceLevel(top + ctx.surfaceDepth() - 8);
+				access.mcopt$setMinSurfaceLevel(top + access.mcopt$surfaceDepth() - 8);
 				access.mcopt$setLastMinSurfaceLevelUpdate(access.mcopt$lastUpdateXZ());
 				int waterHeight = wet ? waterTop : Integer.MIN_VALUE;
-				access.mcopt$updateY(1, 64, waterHeight, top);
+				access.mcopt$updateY(1, 64, waterHeight, bx, top, bz);
 				BlockState surface = rule.tryApply(bx, top, bz);
 				if (surface == null) surface = stone;
 				t.state[i] = surface;
 				// the block under the top block (a wall's second block down shows it)
-				access.mcopt$updateY(2, 64, waterHeight, top - 1);
+				access.mcopt$updateY(2, 64, waterHeight, bx, top - 1, bz);
 				BlockState below = rule.tryApply(bx, top - 1, bz);
 				if (below == null) below = stone;
 				Biome b = biomes[i].value();
@@ -628,7 +633,7 @@ final class LodNoise {
 				} else {
 					t.water[i] = LodTile.DRY;
 					pos.set(bx, ground[i], bz);
-					if (b.coldEnoughToSnow(pos) && surface.isSolidRender()) {
+					if (b.coldEnoughToSnow(pos) && surface.isSolidRender(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, pos)) {
 						topColor = LodColors.top(this.snow, b, bx, bz);
 						texTop = this.snow;
 						// a snow layer on a grass block makes it snowy: its side shows the snowy side texture

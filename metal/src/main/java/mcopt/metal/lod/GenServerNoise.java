@@ -1,17 +1,15 @@
 package mcopt.metal.lod;
 
-import net.minecraft.world.level.levelgen.densityfunction.DensitySamplerSet;
+import java.util.WeakHashMap;
+import net.minecraft.world.level.levelgen.NoiseRouter;
 
-/**
- * The server-side door of LodNativeNoise (-Dmcopt.gen.nativeNoise=neon|java): GenNoiseChunkMixin passes the sampler set a
- * NoiseChunk takes from its RandomState through here, so the integrated server's chunk generation evaluates the same copied
- * noise leaves as the far terrain. Off: the same set is returned.
- */
+/** One copied router per seeded world. Never mutate the original or share NoiseChunk's interpolation caches. */
 public final class GenServerNoise {
-	private GenServerNoise() {
-	}
+	private static final WeakHashMap<NoiseRouter, NoiseRouter> COPIES = new WeakHashMap<>();
+	private GenServerNoise() {}
 
-	public static DensitySamplerSet wrap(DensitySamplerSet set, Object randomState) {
-		return LodNativeNoise.wrapServer(set, randomState);
+	public static synchronized NoiseRouter wrap(NoiseRouter original) {
+		if (LodNativeNoise.SERVER_BACKEND == null) return original;
+		return COPIES.computeIfAbsent(original, router -> router.mapAll(new LodNativeNoise.Copier(LodNativeNoise.SERVER)));
 	}
 }

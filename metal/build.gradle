@@ -192,3 +192,21 @@ tasks.named('runClient') {
 	def java17 = providers.gradleProperty('backportJava17')
 	if (java17.present) executable = java17.get()
 }
+
+def noiseChecks = tasks.register('compileNoiseChecks', JavaCompile) {
+	dependsOn 'compileJava'
+	source rootProject.fileTree('tools/backport/noise') { include '*.java' }
+	classpath = sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath
+	destinationDirectory = layout.buildDirectory.dir('backport/noise-checks')
+	options.compilerArgs.addAll(['-proc:none', '--add-modules', 'jdk.incubator.vector'])
+}
+tasks.register('verifyBackportNoise', JavaExec) {
+	group = 'verification'
+	dependsOn noiseChecks, 'compileNative'
+	classpath = files(noiseChecks.flatMap { it.destinationDirectory }, layout.buildDirectory.dir('natives')) +
+		sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath + configurations.backportMacNatives
+	mainClass = 'mcopt.metal.lod.NoiseChecks'
+	jvmArgs '--add-modules', 'jdk.incubator.vector'
+	systemProperty 'org.lwjgl.system.allocator', 'system'
+	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
+}
