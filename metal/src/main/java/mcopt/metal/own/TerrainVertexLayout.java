@@ -15,6 +15,16 @@ public final class TerrainVertexLayout {
 
 	private TerrainVertexLayout() {}
 
+	// 1.20.1 LightTexture.block/sky return levels (0..15). Average and compare the
+	// actual UV2 coordinates (0..240) to retain fractional light at fluid corners.
+	public static int blockUv(int packed) { return packed & 0xffff; }
+	public static int skyUv(int packed) { return packed >>> 16; }
+
+	static int withEmission(int packed, int level) {
+		int emission = level << 4;
+		return blockUv(packed) < emission ? (packed & 0xffff0000) | emission : packed;
+	}
+
 	/** The sorted 1.20.1 index list has six unsigned indices per quad, including index-only resorts. */
 	public static void writeOrder(ByteBuffer indices, int count, long dst) {
 		if (count <= 0 || !indices.isDirect() || (indices.remaining() != 12L * count && indices.remaining() != 24L * count))

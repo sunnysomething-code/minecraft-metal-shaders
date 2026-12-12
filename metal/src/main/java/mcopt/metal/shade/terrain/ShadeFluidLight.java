@@ -17,7 +17,7 @@ package mcopt.metal.shade.terrain;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
+import mcopt.metal.own.TerrainVertexLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockAndTintGetter;
 
@@ -76,8 +76,8 @@ public final class ShadeFluidLight implements VertexConsumer {
 			for (int dx = -1; dx <= 0; dx++) {
 				int lo = this.sample(cx + dx, cy - 1, cz + dz), hi = this.sample(cx + dx, cy, cz + dz);
 				if (lo < 0 && hi < 0) continue;
-				block += Math.max(lo < 0 ? 0 : LightTexture.block(lo), hi < 0 ? 0 : LightTexture.block(hi));
-				sky += Math.max(lo < 0 ? 0 : LightTexture.sky(lo), hi < 0 ? 0 : LightTexture.sky(hi));
+				block += Math.max(lo < 0 ? 0 : TerrainVertexLayout.blockUv(lo), hi < 0 ? 0 : TerrainVertexLayout.blockUv(hi));
+				sky += Math.max(lo < 0 ? 0 : TerrainVertexLayout.skyUv(lo), hi < 0 ? 0 : TerrainVertexLayout.skyUv(hi));
 				n++;
 			}
 		}

@@ -288,8 +288,7 @@ public final class OwnRegion implements BlockAndTintGetter {
 		} else {
 			p = this.packedBrightness(pos);
 		}
-		int blockLight = LightTexture.block(p), emission = state.getLightEmission() << 4;
-		return blockLight < emission ? (p & 0xFFFF0000) | emission : p;
+		return TerrainVertexLayout.withEmission(p, state.getLightEmission());
 	}
 
 	private int packedBrightness(BlockPos pos) {

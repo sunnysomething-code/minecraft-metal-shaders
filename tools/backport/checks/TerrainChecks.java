@@ -8,6 +8,7 @@ import org.joml.Matrix4f;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.renderer.chunk.VisGraph;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.lwjgl.BufferUtils;
@@ -124,6 +125,14 @@ public final class TerrainChecks {
 	}
 
 	public static void main(String[] args) throws Exception {
+		for (int sky = 0; sky <= 15; sky++) for (int block = 0; block <= 15; block++) {
+			int packed = LightTexture.pack(block, sky);
+			check(TerrainVertexLayout.blockUv(packed) == block * 16, "UV2 block light");
+			check(TerrainVertexLayout.skyUv(packed) == sky * 16, "UV2 sky light");
+			for (int emission = 0; emission <= 15; emission++)
+				check(TerrainVertexLayout.withEmission(packed, emission) == LightTexture.pack(Math.max(emission, block), sky),
+					"emission preserves brighter light and sky");
+		}
 		matrixLayout();
 		capture(false);
 		capture(true);
