@@ -8,6 +8,7 @@
 		"ShadeFogMixin",
 		"ShadeWorldTargetMixin",
 		"ShadeLevelRendererMixin",
+		"ShadeSkyMixin",
 		"ShadeLevelExtractorMixin",
 		"ShadePostMixin",
 		"ShadeTaaGameRendererMixin",

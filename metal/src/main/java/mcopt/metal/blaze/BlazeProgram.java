@@ -17,7 +17,7 @@ import static org.lwjgl.util.spvc.Spvc.*;
 
 /** Linked Metal libraries, uniform values and render pipeline variants of one 1.20.1 program object. */
 public final class BlazeProgram implements AutoCloseable {
-	private record Pipeline(BlazeVertexLayout format, int topology, BlazeRasterState.Color color, boolean depth, int shaderFormat) {}
+	private record Pipeline(BlazeVertexLayout format, int topology, BlazeRasterState.Color color, boolean depth, int shaderFormat, BlazeSky sky) {}
 	private record Location(Value value, int element) {}
 	private static final class Value {
 		final BlazeShaderLayout.Uniform field;
@@ -42,7 +42,8 @@ public final class BlazeProgram implements AutoCloseable {
 	private long vertex, fragment;
 	private final Map<Integer, Long> logicFragments = new HashMap<>();
 	private String pipelineName = "minecraft:pipeline/effect";
-	private final Map<Integer, Stages> worldStages = new HashMap<>();
+	private record Variant(int format, BlazeSky sky) {}
+	private final Map<Variant, Stages> worldStages = new HashMap<>();
 	private record Stages(long vertex, long fragment) {}
 
 	public void name(String name) {
@@ -61,11 +62,19 @@ public final class BlazeProgram implements AutoCloseable {
 	}
 
 	// Adapt the pair together: per-pixel lighting needs the varyings emitted by its vertex patch.
-	private Stages worldStages(int format) {
+	private Stages worldStages(Variant key) {
 		var adapter = java.util.Objects.requireNonNull(mcopt.metal.MetalShaderRegistry.formatAdapter());
-		int[] formats = {format};
-		String vs = adapter.vertex(pipelineName, layout.vertex.msl(), false, formats);
-		String fs = adapter.fragment(pipelineName, layout.fragment.msl(), false, formats);
+		int[] formats = {key.format};
+		var sky = key.sky;
+		var custom = sky == null ? null : java.util.Objects.requireNonNull(mcopt.metal.MetalShaderRegistry.get(sky.name));
+		String name = sky == null ? pipelineName : sky.name;
+		String vs = layout.vertex.msl(), fs = layout.fragment.msl();
+		if (custom != null) {
+			vs = sky.vertex(custom, vs);
+			fs = sky.fragment(custom, fs);
+		}
+		vs = adapter.vertex(name, vs, custom != null, formats);
+		fs = adapter.fragment(name, fs, custom != null && custom.fragment() != null, formats);
 		long v = vs.equals(layout.vertex.msl()) ? vertex : library(new SpirvStage.Source(vs, layout.vertex.entry()));
 		try {
 			long f = fs.equals(layout.fragment.msl()) ? fragment : library(new SpirvStage.Source(fs, layout.fragment.entry()));
@@ -156,7 +165,7 @@ public final class BlazeProgram implements AutoCloseable {
 				.put(c.srcRgb()).put(c.dstRgb()).put(c.equation()).put(c.srcAlpha()).put(c.dstAlpha()).put(c.equation());
 			d.put(p.depth ? 252 : 0).put(p.topology).flip();
 			var error = stack.calloc(2048);
-			var stages = p.shaderFormat == 70 ? null : worldStages.computeIfAbsent(p.shaderFormat, this::worldStages);
+			var stages = p.shaderFormat == 70 ? null : worldStages.computeIfAbsent(new Variant(p.shaderFormat, p.sky), this::worldStages);
 			long fs = stages == null ? fragment : stages.fragment;
 			if (c.logicOp() != 0 && c.logicOp() != 0x1503)
 				fs = logicFragments.computeIfAbsent(c.logicOp(), op -> library(BlazeLogic.apply(layout.fragment, op)));
@@ -173,7 +182,7 @@ public final class BlazeProgram implements AutoCloseable {
 		var target = targets.drawTarget();
 		var raster = targets.raster;
 		boolean depth = target.depth() != 0;
-		var p = new Pipeline(format, primitive == 0 ? 1 : primitive < 3 ? 2 : 3, raster.color(target.colorFormat(), targets.colorMask()), depth, target.shaderFormat());
+		var p = new Pipeline(format, primitive == 0 ? 1 : primitive < 3 ? 2 : 3, raster.color(target.colorFormat(), targets.colorMask()), depth, target.shaderFormat(), targets.sky);
 		long pipeline = pipelines.computeIfAbsent(p, this::pipeline);
 		int compare = raster.depthTest && depth ? raster.compare : 7;
 		int write = raster.depthTest && depth && targets.depthWrite() ? 1 : 0;
@@ -196,6 +205,15 @@ public final class BlazeProgram implements AutoCloseable {
 				Native.buffer(encoder, slot, v.large.handle(), 0);
 			}
 		}
+		if (p.sky != null) p.sky.bind(encoder, matrix("ModelViewMat"), matrix("ProjMat"), targets.discRadius, targets.skyProjection);
+	}
+
+	private long matrix(String name) {
+		var loc = names.get(name);
+		if (loc == null) throw new IllegalStateException("Missing sky uniform " + name);
+		var data = locations.get(loc).value.data;
+		if (data == null || data.capacity() < 64) throw new IllegalStateException("Invalid sky matrix " + name);
+		return MemoryUtil.memAddress(data);
 	}
 
 	@Override public void close() {
