@@ -113,7 +113,7 @@ public final class MetalTargets implements AutoCloseable {
 
 	public int newImage() {
 		int id = name();
-		images.put(id, new BlazeTexture(context, uploads));
+		images.put(id, new BlazeTexture(frames, uploads));
 		return id;
 	}
 

@@ -287,7 +287,7 @@ public final class ShadeDims {
 		putSky(f.sky.horizon[6], 0x6A3FA0, 0.7f * skyGain); // the nebula a little fainter: a hint in the void, not cyan smoke
 		putSky(f.sky.horizon[7], 0x2F7F8F, 0.6f * skyGain);
 		// the dragon fight: vanilla draws no sky at all (boss fog); the final pass paints ours then, in a thicker haze
-		bossFog = net.minecraft.client.Minecraft.getInstance().gui.hud.getBossOverlay().shouldCreateWorldFog();
+		bossFog = net.minecraft.client.Minecraft.getInstance().gui.getBossOverlay().shouldCreateWorldFog();
 		fogDensity = END_FOG_SIGMA * DimsConfig.user("mcopt.shade.user.endFog") * (bossFog ? 2.5f : 1f); // (1.1) the player's End haze, live
 		// the End flash (26.x): direction from the sky state's angles, as SkyRenderer places its sprite
 		float target = END_FLASH.intensity(tick, f.partialTick);
@@ -309,7 +309,7 @@ public final class ShadeDims {
 			float target = t < 0.05f ? 1f : t < 0.3f ? 0.6f : 0f;
 			cold = snap ? target : cold + (target - cold) * (1f - (float) Math.exp(-8f * Math.max(dt, 0f) / 6f));
 		}
-		long day = Math.floorDiv(level.getDefaultClockTime() - 6000L, 24000L); // a night belongs to the day it starts in (1.2.7, audit D1: days
+		long day = Math.floorDiv(level.getDayTime() - 6000L, 24000L); // a night belongs to the day it starts in (1.2.7, audit D1: days
 			// from noon to noon; "+ 6000" turned the day over at midnight, 18000, so a night's aurora chance flipped halfway through)
 		float chance = mcHash(day) < 0.35f ? 1f : 0f;
 		// auto (Gael, 2026-10-08, "frecuentes"): every clear night in cold biomes (0.6 in cool ones), and on about one night in

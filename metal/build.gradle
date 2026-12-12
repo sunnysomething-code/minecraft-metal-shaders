@@ -128,7 +128,7 @@ def compileChecks = tasks.register('compileBackportChecks', JavaCompile) {
 	options.compilerArgs.add('-proc:none')
 }
 
-['verifyBackportCore': 'CoreChecks', 'verifyBackportGpu': 'GpuChecks'].each { taskName, entry ->
+['verifyBackportCore': 'CoreChecks', 'verifyBackportGpu': 'GpuChecks', 'verifyBackportAtlas': 'AtlasGpuChecks'].each { taskName, entry ->
 	tasks.register(taskName, JavaExec) {
 		group = 'verification'
 		dependsOn compileChecks
@@ -149,6 +149,7 @@ def compileChecks = tasks.register('compileBackportChecks', JavaCompile) {
 configurations { backportMacNatives }
 dependencies { backportMacNatives 'org.lwjgl:lwjgl:3.3.1:natives-macos-arm64' }
 tasks.named('verifyBackportGpu') { classpath += configurations.backportMacNatives }
+tasks.named('verifyBackportAtlas') { classpath += configurations.backportMacNatives; systemProperty 'org.lwjgl.system.allocator', 'system'; systemProperty 'mcopt.own.int.onePassVerify', '2' }
 tasks.register('verifyBackportTerrain', JavaExec) {
 	group = 'verification'
 	dependsOn compileChecks

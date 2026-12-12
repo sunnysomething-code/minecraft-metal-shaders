@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Measurement only, NOT exact (-Dmcopt.own.int.noAnim): texture animations are never drawn into the atlases (they freeze). */
 @Mixin(TextureAtlas.class)
 public class FrameLogNoAnimMixin {
-	@Inject(method = "uploadAnimationFrames", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "cycleAnimationFrames", at = @At("HEAD"), cancellable = true)
 	private void mcopt$noAnim(CallbackInfo ci) {
 		ci.cancel();
 	}

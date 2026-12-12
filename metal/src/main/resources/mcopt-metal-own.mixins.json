@@ -3,6 +3,6 @@
 	"package": "mcopt.metal.mixin.own",
 	"plugin": "mcopt.metal.mixin.own.OwnMixinPlugin",
 	"compatibilityLevel": "JAVA_17",
-	"client": ["OwnLevelRendererMixin", "OwnRenderSectionMixin", "OwnRebuildTaskMixin", "OwnSectionOwner", "OwnResortTaskMixin", "OwnSectionCompilerMixin", "OwnSectionDispatcherMixin", "OwnIntCompilerMixin", "OwnIntAoMixin", "OwnSolidExtractorMixin", "OwnSolidLevelMixin", "OwnIntBlockEntitiesMixin", "FrameLogMinecraftMixin", "FrameLogGameRendererMixin", "FrameLogLevelRendererMixin", "FrameLogTexturesMixin", "FrameLogNoAnimMixin", "OwnAnimAtlasAccess", "OwnAnimSpriteAccess", "OwnAnimCopyMixin", "OwnAtlasWriteMixin", "OwnAnimFlushMixin", "OwnAnimFlushFrameMixin", "OwnAnimIdentityMixin", "OwnIntSectionTaskAccess", "OwnIntLifeScanMixin", "OwnVignetteMixin", "OwnVignetteShaderMixin"],
+	"client": ["OwnLevelRendererMixin", "OwnRenderSectionMixin", "OwnRebuildTaskMixin", "OwnSectionOwner", "OwnResortTaskMixin", "OwnSectionCompilerMixin", "OwnSectionDispatcherMixin", "OwnIntCompilerMixin", "OwnIntAoMixin", "OwnSolidExtractorMixin", "OwnSolidLevelMixin", "OwnIntBlockEntitiesMixin", "FrameLogMinecraftMixin", "FrameLogGameRendererMixin", "FrameLogLevelRendererMixin", "FrameLogTexturesMixin", "FrameLogNoAnimMixin", "OwnIntSectionTaskAccess", "OwnIntLifeScanMixin", "OwnVignetteMixin", "OwnVignetteShaderMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

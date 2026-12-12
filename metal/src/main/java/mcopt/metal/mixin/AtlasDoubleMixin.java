@@ -1,34 +1,47 @@
 package mcopt.metal.mixin;
 
-import mcopt.metal.AtlasDouble;
-import net.minecraft.client.renderer.texture.TextureAtlas;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import java.util.List;
+import mcopt.metal.MetalBackend;
+import mcopt.metal.blaze.BlazeTexture;
+import mcopt.metal.own.AnimCopy;
 import net.minecraft.client.renderer.texture.SpriteLoader;
-import org.spongepowered.asm.mixin.Mixin;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** -Dmcopt.metal.atlasDouble: the blocks atlas double-buffered (see AtlasDouble). Does nothing without the flag. */
+/** Keep texture identity stable across swaps. The named BlazeTexture owns scratch and spare allocations. */
 @Mixin(TextureAtlas.class)
-public class AtlasDoubleMixin {
-	@Inject(method = "upload(Lnet/minecraft/client/renderer/texture/SpriteLoader$Preparations;)V", at = @At("RETURN"))
-	private void mcopt$adUploaded(SpriteLoader.Preparations preparations, CallbackInfo ci) {
-		if (AtlasDouble.ON) AtlasDouble.uploaded((TextureAtlas) (Object) this);
-		mcopt.metal.shade.ShadePbr.atlasUploaded((TextureAtlas)(Object)this, preparations);
+public abstract class AtlasDoubleMixin {
+	@Shadow private List<?> animatedTextures;
+	@Unique private BlazeTexture mcopt$animated;
+
+	@Inject(method = "upload", at = @At("RETURN"))
+	private void mcopt$uploaded(SpriteLoader.Preparations preparations, CallbackInfo ci) {
+		TextureAtlas atlas = (TextureAtlas)(Object)this;
+		if (MetalBackend.active() && !animatedTextures.isEmpty()) {
+			boolean alternate = Boolean.getBoolean("mcopt.metal.atlasDouble")
+				&& (Boolean.getBoolean("mcopt.metal.atlasDoubleAll") || atlas.location().getPath().endsWith("atlas/blocks.png"));
+			mcopt$animated = AnimCopy.configure(atlas, alternate);
+		}
+		mcopt.metal.shade.ShadePbr.atlasUploaded(atlas, preparations);
 	}
 
-	@Inject(method = "clearTextureData()V", at = @At("HEAD"))
-	private void mcopt$adRelease(CallbackInfo ci) {
-		if (AtlasDouble.ON) AtlasDouble.release((TextureAtlas) (Object) this);
-	}
+	@Inject(method = "clearTextureData", at = @At("HEAD"))
+	private void mcopt$release(CallbackInfo ci) { mcopt$animated = null; }
 
-	@Inject(method = "cycleAnimationFrames()V", at = @At("HEAD"))
-	private void mcopt$adBefore(CallbackInfo ci) {
-		if (AtlasDouble.ON) AtlasDouble.before((TextureAtlas) (Object) this);
-	}
-
-	@Inject(method = "cycleAnimationFrames()V", at = @At("RETURN"))
-	private void mcopt$adAfter(CallbackInfo ci) {
-		if (AtlasDouble.ON) AtlasDouble.after((TextureAtlas) (Object) this);
+	@WrapMethod(method = "cycleAnimationFrames")
+	private void mcopt$animate(Operation<Void> tick) {
+		BlazeTexture image = mcopt$animated;
+		if (image == null) {
+			tick.call();
+			return;
+		}
+		image.beginAnimation();
+		try { tick.call(); }
+		finally { AnimCopy.finish(image); }
 	}
 }

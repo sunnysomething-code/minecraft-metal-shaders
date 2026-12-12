@@ -12,6 +12,8 @@ public final class TextureUploads implements AutoCloseable {
 
 	public TextureUploads(long device, long encoder) { this.device = device; this.encoder = encoder; }
 
+	long encoder() { return encoder; }
+
 	public void upload(long texture, int level, int x, int y, int w, int h, long source, long srcPitch,
 			int srcComponents, int destBytes, int destChannels) {
 		if (w == 0 || h == 0) return;

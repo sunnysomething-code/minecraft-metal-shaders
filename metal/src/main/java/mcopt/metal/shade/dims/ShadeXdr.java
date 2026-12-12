@@ -156,7 +156,7 @@ public final class ShadeXdr {
 	/** No threshold/empty-highlight skipping: all world pixels use the HDR curve. */
 	public static boolean fullSceneFrame() {
 		var mc = net.minecraft.client.Minecraft.getInstance();
-		var screen = mc != null ? mc.gui.screen() : null;
+		var screen = mc != null ? mc.screen : null;
 		return fullScene() && on && edrHere && displayPeak() > 1.00001f
 			&& (screen == null || screen instanceof net.minecraft.client.gui.screens.ChatScreen);
 	}
@@ -174,7 +174,7 @@ public final class ShadeXdr {
 		if (fullScene()) return fullSceneFrame();
 		// (2.0.1 opt) skip 23.8 MB xdrExcess write while a menu/inventory screen is open (finalPass discards it anyway)
 		var mc = net.minecraft.client.Minecraft.getInstance();
-		var screen = mc != null ? mc.gui.screen() : null;
+		var screen = mc != null ? mc.screen : null;
 		if (screen != null && !(screen instanceof net.minecraft.client.gui.screens.ChatScreen)) return false;
 		// (v12-opt, mcopt.shade.xdrPeakSkip, live, default true; false = 1.2) with a peak of SDR white (the screen reports no EDR
 		// headroom: maximumExtendedDynamicRangeColorComponentValue 1, as in many bench runs; or mcopt.shade.xdrPeak=1) the XDR final
@@ -275,7 +275,7 @@ public final class ShadeXdr {
 			// no highlights then (they would show unblurred through the menu). The chat screen draws no background (the world
 			// stays as it is, its text box is GUI coverage in main's alpha): highlights stay on, no brightness jump on opening it.
 			var mc = net.minecraft.client.Minecraft.getInstance();
-			var screen = mc != null ? mc.gui.screen() : null;
+			var screen = mc != null ? mc.screen : null;
 			// Full-scene registration happens after output upscaling has completed. Until
 			// then, never let the presenter treat the complete world image as excess.
 			frame.invokeExact(enc, fullScene() || screen != null && !(screen instanceof net.minecraft.client.gui.screens.ChatScreen) ? 0L : t1);

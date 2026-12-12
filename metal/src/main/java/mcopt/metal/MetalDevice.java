@@ -70,21 +70,9 @@ final class MetalDevice {
 		return MetalSampler.create(this.encoder, u, v, min, mag, maxAnisotropy, maxLod);
 	}
 
-	/**
-	 * -Dmcopt.metal.residentAnim: sprite animation frame textures kept in a residency set the queue carries. Each frame is a small texture
-	 * drawn into its atlas only on the ticks that need it; between those uses its pages go idle and the system compresses them, and the
-	 * first pass of the next tick that samples them waits while they come back (on the base chips ~0.4-0.6 ms of GPU in the blocks atlas's
-	 * mip-0 animation pass, the same draws ~10 us on the mips after it). Resident, they stay wired. Pure residency: nothing drawn changes.
-	 */
-
-
 	public MetalTexture createTexture(@Nullable String label, int usage, MetalFormat format, int width, int height, int layers, int mips) {
-		// The occlusion pyramid and shader effects both sample the scene depth.
 		if (MetalTerrain.OCC && format == MetalFormat.D32_FLOAT) usage |= MetalTexture.USAGE_TEXTURE_BINDING;
-		MetalTexture texture = MetalTexture.create(encoder, label == null ? "" : label, format, width, height, layers, mips, usage,
-			mcopt.metal.own.AnimCopy.creatingAnimatedAtlas);
-		if (ResidentAnim.creating) texture.makeResident();
-		return texture;
+		return MetalTexture.create(encoder, label == null ? "" : label, format, width, height, layers, mips, usage, false);
 	}
 
 	public MetalTexture.View createTextureView(MetalTexture texture, int baseMip, int mips) {

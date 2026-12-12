@@ -117,8 +117,9 @@ public final class ShadeVl {
 			Object encoder = MetalBridge.currentEncoder();
 			if (encoder == null || MetalBridge.inRenderPass(encoder)) return;
 			RenderTarget main = mc.getMainRenderTarget();
-			var color = main.getColorTexture();
-			var depth = main.getDepthTexture();
+			var target = mcopt.metal.MetalBackend.targets().attachments(main.frameBufferId);
+			var color = target.colorTexture();
+			var depth = target.depthTexture();
 			if (color == null || depth == null || !ready(encoder, false)) return;
 			MetalBridge.flushClear(encoder, color);
 			MetalBridge.flushClear(encoder, depth);
