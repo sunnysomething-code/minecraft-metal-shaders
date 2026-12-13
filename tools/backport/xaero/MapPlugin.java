@@ -21,6 +21,7 @@ public final class MapPlugin implements IMixinConfigPlugin {
 	}
 
 	public void postApply(String name, ClassNode target, String mixin, IMixinInfo info) {
+		if (!mixin.endsWith(".MapMixin")) return;
 		if (target.name.endsWith("/graphics/ImprovedFramebuffer")) useMetalTargets(target);
 		for (var method : target.methods) {
 			var code = method.instructions;

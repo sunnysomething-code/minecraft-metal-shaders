@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package mcopt.compat.maps;
 
+import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
@@ -12,6 +13,11 @@ import org.lwjgl.system.MemoryUtil;
 
 /** Render-thread map transfers. Keep Xaero's pixel-buffer offsets separate from host addresses. */
 public final class MapCalls {
+	public interface ShapeCache { void supplyForIOThread(); }
+	private static volatile WeakReference<ShapeCache> cache = new WeakReference<>(null);
+	public static void register(ShapeCache current) { cache = new WeakReference<>(current); }
+	public static ShapeCache shapes() { return cache.get(); }
+
 	private static final int PACK = 35051, UNPACK = 35052, BGRA = 32993, RGBA = 6408, BYTE = 5121;
 	private static final int RGBA8 = 32856, RGB8 = 32849;
 	private static final HashMap<Integer, Buffer> buffers = new HashMap<>();
@@ -93,13 +99,11 @@ public final class MapCalls {
 	private static void check(int target) {
 		if (target != 3553) throw new IllegalArgumentException("Expected map texture 2D, got " + target);
 	}
-	public static void glBindTexture(int target, int id) { check(target); targets().bindTexture(id); }
+	public static void glBindTexture(int target, int id) { check(target); com.mojang.blaze3d.platform.GlStateManager._bindTexture(id); }
 	public static void glTexParameteri(int target, int key, int value) { glTexParameterf(target, key, value); }
 	public static void glTexParameterf(int target, int key, float value) {
 		check(target);
-		var a = targets().boundAttachment();
-		if (a == null) targets().currentImage().parameter(key, value);
-		else a.parameter(key, value);
+		targets().boundParameter(key, value);
 	}
 	public static void glGenerateMipmap(int target) {
 		check(target);

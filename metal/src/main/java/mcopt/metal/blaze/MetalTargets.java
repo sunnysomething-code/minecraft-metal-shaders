@@ -161,6 +161,20 @@ public final class MetalTargets implements AutoCloseable {
 		textures.put(target.color, target.attachments.color());
 	}
 
+	// GL texture zero has sampler parameters, but no allocated image. Xaero resets LOD
+	// before its deferred tile binder runs. Never apply this state to the next named tile.
+	private BlazeTexture defaultSampler;
+	public void boundParameter(int key, float value) {
+		if (boundTextures[activeUnit] == 0) {
+			if (defaultSampler == null) defaultSampler = new BlazeTexture(frames, uploads);
+			defaultSampler.parameter(key, value);
+			return;
+		}
+		Target a = boundAttachment();
+		if (a != null) a.parameter(key, value);
+		else currentImage().parameter(key, value);
+	}
+
 	public Target boundAttachment() { return attachmentNames.get(boundTextures[activeUnit]); }
 
 	public BlazeTexture currentImage() {
@@ -251,6 +265,7 @@ public final class MetalTargets implements AutoCloseable {
 	public boolean depthWrite() { return depthWrite; }
 	public long sampledSampler(int unit) {
 		int id = boundTextures[unit];
+		if (id == 0 && defaultSampler != null) return defaultSampler.sampler();
 		BlazeTexture image = images.get(id);
 		if (image != null) return image.sampler();
 		Target target = attachmentNames.get(id);
@@ -346,6 +361,8 @@ public final class MetalTargets implements AutoCloseable {
 		for (var target : framebuffers.values().toArray(Target[]::new)) target.close();
 		for (var image : images.values()) image.close();
 		images.clear();
+		if (defaultSampler != null) defaultSampler.close();
+		defaultSampler = null;
 		uploads.close();
 		for (long sampler : attachmentSamplers) MetalCalls.mc_release(sampler);
 		Arrays.fill(attachmentSamplers, 0);

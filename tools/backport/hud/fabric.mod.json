@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "mcopt-metal-hud",
   "version": "0.1.0",
-  "name": "Metal Shaders HUD and editor state",
+  "name": "Metal Shaders HUD, editor and Create compatibility",
   "environment": "client",
   "license": "Apache-2.0",
   "mixins": ["mcopt-hud.mixins.json"],

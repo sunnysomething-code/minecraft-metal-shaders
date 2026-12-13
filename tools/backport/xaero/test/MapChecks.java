@@ -26,7 +26,7 @@ public final class MapChecks {
 				ClassNode node = new ClassNode();
 				new ClassReader(jar.readAllBytes()).accept(node, ClassReader.SKIP_DEBUG);
 				String name = node.name.replace('/', '.');
-				if (pending.remove(name)) plugin.postApply(name, node, "MapMixin", null);
+				if (pending.remove(name)) plugin.postApply(name, node, "mcopt.compat.maps.mixin.MapMixin", null);
 				for (var method : node.methods) for (var insn : method.instructions) {
 					if (insn instanceof MethodInsnNode call) {
 						if (call.owner.startsWith("org/lwjgl/opengl/"))

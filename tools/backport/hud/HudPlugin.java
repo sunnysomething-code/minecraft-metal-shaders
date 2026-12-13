@@ -20,6 +20,10 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	}
 
 	public void postApply(String name, ClassNode target, String mixin, IMixinInfo info) {
+		if (mixin.endsWith(".CreateBufferMixin")) {
+			mcopt.compat.hud.CreateBufferPath.selectMetalPath(target);
+			return;
+		}
 		for (var method : target.methods) {
 			// The composite wrapper has already merged into Minecraft at this priority.
 			if (target.name.equals("net/minecraft/class_310") && !method.name.contains("runTick_blitToScreen")) continue;
@@ -34,7 +38,11 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	}
 	public void preApply(String name, ClassNode target, String mixin, IMixinInfo info) {}
 	public String getRefMapperConfig() { return null; }
-	public boolean shouldApplyMixin(String name, String mixin) { return true; }
+	public boolean shouldApplyMixin(String name, String mixin) {
+		if (!mixin.endsWith(".CreateBufferMixin")) return true;
+		return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("createbetterfps")
+			.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("1.1.2")).orElse(false);
+	}
 	public void acceptTargets(Set<String> own, Set<String> other) {}
 	public List<String> getMixins() { return null; }
 }
