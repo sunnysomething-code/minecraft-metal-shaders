@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "mcopt.compat.maps.mixin",
+  "plugin": "mcopt.compat.maps.mixin.MapPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "client": ["MapMixin"]
+}

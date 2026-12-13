@@ -50,7 +50,31 @@ public final class MetalAttachments implements AutoCloseable {
 
 	public void endWorld() { worldColor = 0; }
 	public boolean world() { return worldColor != 0; }
-	public long drawColor() { return world() ? worldColor : color(); }
+	private BlazeTexture borrowed;
+	public long drawColor() { return world() ? worldColor : borrowed != null ? borrowed.handle() : color(); }
+
+	/** Radar icons draw into a separately owned atlas. Never retire the atlas with this framebuffer. */
+	public void attachImage(BlazeTexture image) {
+		if (world() || (image != null && (image.width() != width || image.height() != height || image.channels() < 3)))
+			throw new IllegalArgumentException("Mismatched external color attachment");
+		if (borrowed != image) MetalCalls.mc_blaze_forget_target(encoder, drawColor(), depth());
+		borrowed = image;
+	}
+
+	void generateMipmaps() {
+		if (world() || borrowed != null || colorFormat != RGBA8_UNORM)
+			throw new IllegalStateException("Expected an owned RGBA8 target");
+		int levels = 32 - Integer.numberOfLeadingZeros(Math.max(width, height));
+		if (color.getMipLevels() != levels) {
+			var next = MetalTexture.create(frames, "Mipmapped framebuffer", MetalFormat.RGBA8_UNORM,
+				width, height, 1, levels, SAMPLED_RENDER_TARGET, false);
+			MetalCalls.mc_blit_texture_to_texture(encoder, color(), next.handle(), 0, 0, 0, 0, 0, width, height);
+			MetalCalls.mc_blaze_forget_target(encoder, color(), depth());
+			color.close();
+			color = next;
+		}
+		MetalCalls.mc_blaze_generate_mipmaps(encoder, color());
+	}
 
 	public MetalAttachments(MetalSubmission frames, boolean useDepth) {
 		this(frames, RGBA8_UNORM, useDepth);
@@ -126,6 +150,7 @@ public final class MetalAttachments implements AutoCloseable {
 		endWorld();
 		endHand();
 		if (color == null) return;
+		if (borrowed != null) attachImage(null);
 		MetalCalls.mc_blaze_forget_target(encoder, color(), depth());
 		if (depth != null) depth.close();
 		color.close();

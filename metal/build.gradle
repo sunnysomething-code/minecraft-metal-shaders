@@ -275,3 +275,40 @@ if (providers.gradleProperty('axiomJar').present) {
 		archiveFileName.set('mcopt-metal-axiom-0.1.0.jar')
 	}
 }
+
+// Version-scoped redirects. No map mod or Minecraft symbols in the adapter ABI.
+def maps = rootProject.file('tools/backport/xaero')
+def compileMaps = tasks.register('compileMapAdapter', JavaCompile) {
+	dependsOn compileJava
+	source fileTree(maps) { include '*.java' }
+	classpath = sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath
+	destinationDirectory.set(layout.buildDirectory.dir('backport/xaero'))
+	options.release.set(17)
+	options.compilerArgs.add('-proc:none')
+}
+tasks.register('mapAdapter', Jar) {
+	dependsOn compileMaps
+	from compileMaps.flatMap { it.destinationDirectory }
+	from(maps) { include '*.json' }
+	from rootProject.file('LICENSE'), rootProject.file('NOTICE')
+	archiveFileName.set('mcopt-metal-maps-0.1.0.jar')
+}
+
+def compileMapChecks = tasks.register('compileMapChecks', JavaCompile) {
+	dependsOn compileMaps
+	source fileTree(new File(maps, 'test')) { include '*.java' }
+	classpath = files(compileMaps.flatMap { it.destinationDirectory }) + sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath
+	destinationDirectory.set(layout.buildDirectory.dir('backport/map-checks'))
+	options.release.set(17)
+	options.compilerArgs.add('-proc:none')
+}
+tasks.register('verifyMapAdapter', JavaExec) {
+	group = 'verification'
+	dependsOn compileMapChecks
+	classpath = files(compileMapChecks.flatMap { it.destinationDirectory }) + compileMapChecks.get().classpath
+	mainClass = 'mcopt.compat.maps.MapChecks'
+	enableAssertions = true
+	doFirst {
+		args = ['minimapJar', 'worldMapJar'].collect { rootProject.file(providers.gradleProperty(it).get()).absolutePath }
+	}
+}

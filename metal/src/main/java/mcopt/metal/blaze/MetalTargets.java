@@ -135,6 +135,20 @@ public final class MetalTargets implements AutoCloseable {
 		return image;
 	}
 
+	public void generateBoundMipmaps() {
+		var target = boundAttachment();
+		if (target == null) {
+			var image = currentImage();
+			if (image.levels() > 1) MetalCalls.mc_blaze_generate_mipmaps(encoder, image.handle());
+			return;
+		}
+		if (target.color != boundTextures[activeUnit]) throw new IllegalArgumentException("Cannot mipmap depth");
+		target.attachments.generateMipmaps();
+		textures.put(target.color, target.attachments.color());
+	}
+
+	public Target boundAttachment() { return attachmentNames.get(boundTextures[activeUnit]); }
+
 	public BlazeTexture currentImage() {
 		var image = images.get(boundTextures[activeUnit]);
 		if (image == null) throw new IllegalStateException("Texture operation needs a bound Blaze3D image");

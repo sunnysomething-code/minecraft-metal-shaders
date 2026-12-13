@@ -8,6 +8,9 @@ public final class BlazeRasterState {
 	public int logicOp = 0x1503; // GL_COPY
 	public int compare = ClipDepth.compare(0x201);
 	public float offsetFactor, offsetUnits;
+	private int srcRgbGl = 1, dstRgbGl;
+	public int blendSourceRgb() { return srcRgbGl; }
+	public int blendDestinationRgb() { return dstRgbGl; }
 	private int srcRgb = 1, dstRgb, srcAlpha = 1, dstAlpha, equation;
 
 	public record Color(int format, int mask, boolean blend, int srcRgb, int dstRgb, int equation, int srcAlpha, int dstAlpha, int logicOp) {}
@@ -17,6 +20,7 @@ public final class BlazeRasterState {
 		return new Color(format, mask, blend && !logic, srcRgb, dstRgb, equation, srcAlpha, dstAlpha, logic ? logicOp : 0);
 	}
 	public void blendFunc(int src, int dst, int srcA, int dstA) {
+		srcRgbGl = src; dstRgbGl = dst;
 		srcRgb = factor(src); dstRgb = factor(dst); srcAlpha = factor(srcA); dstAlpha = factor(dstA);
 	}
 	public void equation(int gl) {

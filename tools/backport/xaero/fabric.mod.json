@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "mcopt-metal-maps",
+  "version": "0.1.0",
+  "name": "Metal Shaders map integration",
+  "environment": "client",
+  "license": "Apache-2.0",
+  "mixins": [
+    "mcopt-maps.mixins.json"
+  ],
+  "depends": {
+    "mcopt-metal": "*",
+    "minecraft": "1.20.1",
+    "xaerominimap": "26.6.0",
+    "xaeroworldmap": "1.47.0"
+  }
+}
