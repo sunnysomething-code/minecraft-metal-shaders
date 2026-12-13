@@ -1,0 +1,39 @@
+# Metal Shaders for Fabric 1.20.1
+
+This is a client-side test build for Apple Silicon. Its native shader suite is built in. Keep the supplied licences and notices with the binaries. The renderer retains its original alpha development version in Fabric metadata. This bundle is for a separate profile while compatibility testing continues.
+
+## Install in a separate instance
+
+1. Create a new Minecraft 1.20.1 instance on macOS 15 or later. Select ARM64 Java 17 and Fabric Loader 0.19.5. Keep a separate game directory, saves and configuration.
+2. Extract the archive. From the extracted directory run `shasum -a 256 -c SHA256SUMS`. Install Fabric API 0.92.13+1.20.1 from its publisher. Copy the renderer from `renderer/` to the new instance's `mods/` directory.
+3. For distant terrain install Distant Horizons 3.4.0 for Fabric 1.20.1. The integration targets that version's Metal interfaces. Use the shader settings to select the DH preset. Balanced sets an effective 64-chunk LOD distance, independent of the larger distance displayed in the saved DH configuration.
+4. For the tested NoodleBox combination start from separate copies. Follow the per-mod compatibility manifest and the adapter table below. Supply the mods yourself. The archive omits third-party mod JARs and resource packs.
+5. Launch the new profile into a disposable single-player world. Check the client log for Metal initialization and the expected TAA and DH settings. After a teleport, let the first-person camera return and wait for section queues, distant terrain and exposure to settle. Reload resources with F3+T and check moving objects against their bases.
+6. Start with the Balanced preset. The resolution control selects the internal world scale. The output control determines the image handed to the display. For a fixed one-to-one test use Native for both and verify the framebuffer size. Restart after changing a setting marked for restart.
+
+## Renderer conflicts and optional adapters
+
+Omit Sodium and Iris from the Metal instance. Indium and Sodium Extra depend on Sodium. The Fabric API supplies Indigo. Sodium Extra's additional options have no full equivalent. ImmediatelyFast 1.5.5+1.20.4 aborts on an OpenGL call during startup. Leave it out. The isolated configuration also holds back the Essential bootstrapper for offline testing. That hold is separate from the rendering conflicts. External Iris packs require their own OpenGL profile.
+
+| Copy from adapters/ into mods/ | When to install |
+|---|---|
+| mcopt-metal-hud-0.1.0.jar | For the tested combined pack, including Create Better FPS 1.1.2, the HUD integrations and Axiom. Keeps Create's standard vertex path and buffer reset. |
+| mcopt-metal-axiom-0.1.0.jar | With Axiom 6.1.5 and the HUD adapter. Supplies the native ImGui draw path. |
+| mcopt-metal-maps-0.1.0.jar | With **both** Xaero's Minimap 26.6.0 and World Map 1.47.0. Supplies texture and map state handling and services shape queries during emergency saves. |
+
+Keep Create, Flywheel, Copycats, Grand Teleport and Dynamic FPS installed in the combined pack. Flywheel uses its standard rendering path. Automated tests temporarily suspend Dynamic FPS idle limits in memory and disable voice chat in the isolated profile. Neither setting is a player installation requirement. Use a fresh map cache. Existing compressed caches, multiplayer, online services and every individual mod screen have not been tested.
+
+## Optional local overlays
+
+Run the Python 3 scripts from the extracted folder against your own copies. Use new output paths. Neither generator rewrites its input. If a check reports an unexpected layout, keep the error and check the source version before proceeding.
+
+```sh
+python3 tools/prepare-low-fire.py "/path/to/Low Fire.zip" "zz-Low-Fire-JSON.zip"
+python3 tools/prepare-copycats.py "/path/to/copycats-3.0.10+mc.1.20.1-fabric.jar" "copycats-advancements.zip"
+```
+
+**Low Fire** — Put the generated ZIP in `resourcepacks/` above the original Low Fire pack. Keep the original enabled. This converts eight trailing author and licence comments into valid JSON metadata and preserves the original model fields. Reload resources.
+
+**Copycats** — Only for a disposable single-player world using Copycats 3.0.10 with the affected advancement data. Close the world first. Place the generated ZIP directly in `saves/<test-world>/datapacks/`. Reopen the world and check the log for loading errors. This optional data pack adjusts recipe discovery in that world. It preserves feature conditions and the recipe files. It is unnecessary for the renderer and cannot repair remote server data. To remove it, close the world and move that ZIP out of the data pack directory.
+
+Keep these generated files local. Original third-party permissions apply. To roll back the client, select the previous profile and leave this test directory separate.
