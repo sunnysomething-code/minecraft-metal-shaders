@@ -15,6 +15,9 @@
  */
 package mcopt.metal.mixin.shade;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.PoseStack;
 import mcopt.metal.shade.taa.ShadeTaa;
 import net.minecraft.client.Camera;
@@ -30,6 +33,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Capture the projection and partial tick passed to the world draw for temporal reprojection. */
 @Mixin(LevelRenderer.class)
 abstract class ShadeTaaCameraMixin {
+	// Vanilla rebinds the main target with bindWrite(false) after clearing the outline
+	// and other auxiliary buffers. Their window-sized viewport can survive a reload
+	// and displace entities when the TAA world target is smaller than the output.
+	@WrapOperation(method = "renderLevel", at = @At(value = "INVOKE",
+		target = "Lcom/mojang/blaze3d/pipeline/RenderTarget;bindWrite(Z)V"))
+	private void mcopt$restoreWorldViewport(RenderTarget target, boolean viewport, Operation<Void> original) {
+		original.call(target, viewport || target == ShadeTaa.activeWorldTarget());
+	}
+
 	@Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V", at = @At("HEAD"))
 	private void mcopt$temporalCamera(PoseStack pose, float partialTick, long time, boolean outline, Camera camera,
 		GameRenderer game, LightTexture light, Matrix4f projection, CallbackInfo ci) {
