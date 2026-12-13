@@ -93,6 +93,7 @@ public final class BlazeTexture implements AutoCloseable {
 			if (audit != null) audit.end();
 			return;
 		}
+		updates.flush(uploads);
 		long pipeline = writable ? own : 0;
 		if (stale == null) {
 			updates.copy(pipeline, encoder, texture, levels);
@@ -137,7 +138,7 @@ public final class BlazeTexture implements AutoCloseable {
 		int n = TexturePixels.channels(format);
 		if (animating) {
 			if (audit != null) audit.write(level, x, y, w, h, source + unpack.start(w, n), unpack.pitch(w, n), n);
-			updates.add(uploads, level, x, y, w, h, source + unpack.start(w, n), unpack.pitch(w, n), n);
+			updates.add(level, x, y, w, h, source + unpack.start(w, n), unpack.pitch(w, n), n);
 			return;
 		}
 		boolean swap = doubleBufferUploads && levels == 1 && x == 0 && y == 0 && w == width && h == height;

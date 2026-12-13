@@ -2241,7 +2241,10 @@ void mco_pre_commit(Enc *enc) {
 	enc->pre = nil;
 }
 
-// -Dmcopt.own.int.animCopy + atlasWrite: count rectangles (rects: 6 uints each) copied from src's mip into dst's mip in one dispatch, in the
+// Metal setBytes allows 4096 bytes per binding. anim_copy indexes six uints per grid slice.
+enum { AnimRectsPerDispatch = 4096 / (6 * sizeof(uint32_t)) };
+
+// -Dmcopt.own.int.animCopy + atlasWrite: count rectangles (rects: 6 uints each) copied from src's mip into dst's mip in the
 // frame's command buffer (whatever pass or blit is open ends first; the scratch passes before it are tracked hazards). 0 if the kernel
 // isn't there.
 int mco_anim_copy(Own *w, Enc *enc, id<MTLTexture> src, id<MTLTexture> dst, int mip, const uint32_t *rects, int count, int maxW, int maxH) {
@@ -2255,8 +2258,13 @@ int mco_anim_copy(Own *w, Enc *enc, id<MTLTexture> src, id<MTLTexture> dst, int 
 		[c setComputePipelineState:w->animCopy];
 		[c setTexture:s atIndex:0];
 		[c setTexture:d atIndex:1];
-		[c setBytes:rects length:(NSUInteger) count * 24 atIndex:0];
-		[c dispatchThreads:MTLSizeMake((NSUInteger) maxW, (NSUInteger) maxH, (NSUInteger) count) threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
+		while (count > 0) {
+			int n = MIN(count, AnimRectsPerDispatch);
+			[c setBytes:rects length:n * 6 * sizeof(*rects) atIndex:0];
+			[c dispatchThreads:MTLSizeMake((NSUInteger) maxW, (NSUInteger) maxH, (NSUInteger) n) threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
+			rects += n * 6;
+			count -= n;
+		}
 		[c endEncoding];
 	}
 	return 1;
@@ -2295,11 +2303,11 @@ int mco_anim_copy_mips(Own *w, Enc *enc, id<MTLTexture> src, id<MTLTexture> dst,
 		c.label = @"mcopt animation copy (one encoder)";
 		[c setComputePipelineState:w->animCopy];
 		[c setTexture:src atIndex:0];
-		uint32_t group[6 * 512];
+		uint32_t group[6 * AnimRectsPerDispatch];
 		int i = 0;
 		while (i < count) {
 			int mip = (int) rects[i * 7 + 6], n = 0, maxW = 0, maxH = 0;
-			while (i < count && (int) rects[i * 7 + 6] == mip && n < 512) {
+			while (i < count && (int) rects[i * 7 + 6] == mip && n < AnimRectsPerDispatch) {
 				for (int k = 0; k < 6; k++) group[n * 6 + k] = rects[i * 7 + k];
 				if ((int) rects[i * 7 + 4] > maxW) maxW = (int) rects[i * 7 + 4];
 				if ((int) rects[i * 7 + 5] > maxH) maxH = (int) rects[i * 7 + 5];
@@ -2308,7 +2316,7 @@ int mco_anim_copy_mips(Own *w, Enc *enc, id<MTLTexture> src, id<MTLTexture> dst,
 			}
 			id<MTLTexture> d = [[dst newTextureViewWithPixelFormat:dst.pixelFormat textureType:MTLTextureType2D levels:NSMakeRange(mip, 1) slices:NSMakeRange(0, 1)] autorelease];
 			[c setTexture:d atIndex:1];
-			[c setBytes:group length:(NSUInteger) n * 24 atIndex:0];
+			[c setBytes:group length:n * 6 * sizeof(*group) atIndex:0];
 			[c dispatchThreads:MTLSizeMake((NSUInteger) maxW, (NSUInteger) maxH, (NSUInteger) n) threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
 		}
 		[c endEncoding];

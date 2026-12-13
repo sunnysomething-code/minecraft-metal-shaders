@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package mcopt.metal.blaze;
 
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import mcopt.metal.bindings.MetalCalls;
@@ -23,13 +24,15 @@ final class AtlasUpdates implements AutoCloseable {
 	private final class Page {
 		final long texture;
 		final int width, height;
-		int x, y, bottom, count;
+		final ByteBuffer pixels;
+		int x, y, right, bottom, count;
 		IntBuffer records = BufferUtils.createIntBuffer(7 * 128);
 		IntBuffer grouped = BufferUtils.createIntBuffer(7 * 128);
 
 		Page(int w, int h) {
 			width = Math.max(512, w);
 			height = Math.max(256, h);
+			pixels = BufferUtils.createByteBuffer(Math.multiplyExact(Math.multiplyExact(width, height), 4));
 			texture = MetalCalls.mc_texture_new(context, 70, width, height, 1, 1, 1, 0);
 			if (texture == 0) throw new OutOfMemoryError("Metal animation scratch");
 			if (resident) MetalCalls.mc_texture_resident(context, texture, 1);
@@ -55,6 +58,7 @@ final class AtlasUpdates implements AutoCloseable {
 			records.put(x).put(y).put(dx).put(dy).put(w).put(h).put(mip);
 			count++;
 			x += w;
+			right = Math.max(right, x);
 			bottom = Math.max(bottom, y + h);
 		}
 
@@ -72,8 +76,9 @@ final class AtlasUpdates implements AutoCloseable {
 		}
 	}
 
-	void add(TextureUploads uploads, int mip, int dx, int dy, int w, int h, long pixels, long pitch, int channels) {
+	void add(int mip, int dx, int dy, int w, int h, long pixels, long pitch, int channels) {
 		if (w == 0 || h == 0) return;
+		if (pixels == 0) throw new IllegalArgumentException("Missing sprite pixels");
 		Page page = used == 0 ? null : pages.get(used - 1);
 		if (page == null || !page.fit(w, h)) {
 			if (used == pages.size()) pages.add(new Page(w, h));
@@ -86,8 +91,20 @@ final class AtlasUpdates implements AutoCloseable {
 			used++;
 		}
 		// Copy now. The ticker may overwrite or close its NativeImage before the batch ends.
-		uploads.upload(page.texture, 0, page.x, page.y, w, h, pixels, pitch, channels, 4, 4);
+		long dst = MemoryUtil.memAddress(page.pixels) + (page.y * (long)page.width + page.x) * 4;
+		for (int row = 0; row < h; row++)
+			TexturePixels.copy(pixels + pitch * row, dst + 4L * page.width * row, w, channels, channels, 4, 4);
 		page.record(mip, dx, dy, w, h);
+	}
+
+	// Encode one tracked upload per scratch page. Only the recorded rectangles reach
+	// the atlas. Alternating storage replays the previous GPU texture without uploading it again.
+	void flush(TextureUploads uploads) {
+		for (int i = 0; i < used; i++) {
+			Page page = pages.get(i);
+			uploads.upload(page.texture, 0, 0, 0, page.right, page.bottom,
+				MemoryUtil.memAddress(page.pixels), 4L * page.width, 4, 4, 4);
+		}
 	}
 
 	boolean empty() { return used == 0; }
@@ -100,7 +117,7 @@ final class AtlasUpdates implements AutoCloseable {
 		for (int i = 0; i < used; i++) {
 			Page page = pages.get(i);
 			page.records.clear();
-			page.x = page.y = page.bottom = page.count = 0;
+			page.x = page.y = page.right = page.bottom = page.count = 0;
 		}
 		used = 0;
 	}

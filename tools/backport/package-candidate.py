@@ -54,6 +54,7 @@ def main():
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     files = {"INSTALL.md": ROOT / "docs/FABRIC_1_20_1.md", "COMPATIBILITY.md": args.manifest,
+             "BENCHMARKS.md": ROOT / "docs/FABRIC_1_20_1_BENCHMARKS.md",
              "LICENSE": ROOT / "LICENSE", "NOTICE": ROOT / "NOTICE"}
     for path in (ROOT / "LICENSES").glob("*.txt"):
         files["LICENSES/" + path.name] = path

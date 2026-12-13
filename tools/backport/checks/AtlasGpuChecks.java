@@ -66,11 +66,45 @@ public final class AtlasGpuChecks {
 		}
 	}
 
+	private static void checkPages(MetalSubmission frames, long own) {
+		try (var targets = new MetalTargets(frames)) {
+			var image = targets.image(targets.newImage());
+			int width = 520, height = 256;
+			image.allocate(0x1908, width, height, 0);
+			var pixels = MemoryUtil.memCalloc(width * height * 4);
+			try {
+				long ptr = MemoryUtil.memAddress(pixels);
+				image.upload(0, 0, 0, width, height, 0x1908, 0x1401, ptr, targets.unpack);
+				image.animated(frames.encoder(), own != 0, true, true);
+				for (int i = 0; i < width * height; i++) pixels.putInt(4 * i, 0xff000000 | i);
+				image.beginAnimation();
+				targets.unpack.rowLength(width);
+				image.upload(0, 0, 0, 512, height, 0x1908, 0x1401, ptr, targets.unpack);
+				targets.unpack.skipPixels(512);
+				image.upload(0, 512, 0, 8, height, 0x1908, 0x1401, ptr, targets.unpack);
+				targets.unpack.skipPixels(0);
+				targets.unpack.rowLength(0);
+				MemoryUtil.memSet(ptr, 0, pixels.capacity());
+				image.endAnimation(frames.encoder(), own);
+				// Force replay onto the other atlas before reading either one back.
+				image.beginAnimation();
+				image.upload(0, 0, 0, 1, 1, 0x1908, 0x1401, ptr, targets.unpack);
+				image.endAnimation(frames.encoder(), own);
+				image.read(frames.encoder(), frames::drain, 0, ptr, 0x1908, 0x1401, targets.pack);
+				for (int i = 0; i < width * height; i++)
+					if (pixels.getInt(4 * i) != (i == 0 ? 0 : 0xff000000 | i))
+						throw new AssertionError("multi-page sprite mismatch at " + i);
+			} finally { MemoryUtil.memFree(pixels); }
+		}
+	}
+
 	public static void main(String[] args) throws Exception {
 		long context = MetalBackend.context();
 		long own = kernels(context);
 		try (var frames = new MetalSubmission(context, 2)) {
 			for (long backend : new long[]{0, own}) for (boolean swap : new boolean[]{false, true}) check(frames, backend, swap);
+			checkPages(frames, 0);
+			checkPages(frames, own);
 		}
 		System.out.println("Verified native terrain pipelines and atlas compute/blit readback, three mips, single and alternating storage");
 	}
