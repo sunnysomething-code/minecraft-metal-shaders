@@ -99,10 +99,7 @@ public final class MapCalls {
 		check(target);
 		var a = targets().boundAttachment();
 		if (a == null) targets().currentImage().parameter(key, value);
-		else if (key == 10240 || key == 10241) a.filter = (int)value;
-		else if (key == 10242 || key == 10243) {
-			if (value != 33071) invalid(1280);
-		} else if ((key != 33082 && key != 33083 && key != 33085 && key != 34049) || value != 0) invalid(1280);
+		else a.parameter(key, value);
 	}
 	public static void glGenerateMipmap(int target) {
 		check(target);
@@ -157,6 +154,25 @@ public final class MapCalls {
 		for (int y = 0; y < h; y++)
 			for (int i = start + y * stride, end = i + 4 * w; i < end; i += 4)
 				dst.putInt(i, rgba(src.getInt(i), type, read));
+	}
+	public static void glTexImage2D(int t, int l, int internal, int w, int h, int border, int fmt, int type, IntBuffer data) {
+		check(t);
+		var attachment = targets().boundAttachment();
+		if (attachment != null) {
+			// RadarIconCreator specifies null storage again after creating the matching RGBA8 target.
+			if (data != null || unpack != 0 || internal != RGBA8 || l != 0 || border != 0
+					|| w != attachment.attachments.width() || h != attachment.attachments.height())
+				throw new IllegalArgumentException("Unexpected map framebuffer redefinition");
+			return;
+		}
+		// The icon atlas is also a render destination. Ordinary map tiles remain shader-read only.
+		if (data == null && unpack == 0 && internal == RGBA8 && l == 0 && border == 0) {
+			targets().currentImage().allocate(RGBA8, w, h, 0, true);
+			return;
+		}
+		var buffer = data == null ? null : MemoryUtil.memByteBuffer(MemoryUtil.memAddress(data), Math.multiplyExact(data.remaining(), 4));
+		allocate(t, l, internal, w, h, border, fmt, type, 0, buffer);
+		java.lang.ref.Reference.reachabilityFence(data);
 	}
 	public static void glTexImage2D(int t, int l, int internal, int w, int h, int border, int fmt, int type, long offset) {
 		allocate(t, l, internal, w, h, border, fmt, type, offset, null);

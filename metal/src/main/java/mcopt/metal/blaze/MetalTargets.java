@@ -64,6 +64,19 @@ public final class MetalTargets implements AutoCloseable {
 		public final MetalAttachments attachments;
 		public final int framebuffer, color, depth;
 		public int filter = 0x2600;
+		private BlazeTexture samplerState;
+
+		/** Optional per-attachment sampler parameters for modded targets with mip chains. */
+		public void parameter(int name, float value) {
+			if (samplerState == null) {
+				samplerState = new BlazeTexture(frames, uploads);
+				samplerState.parameter(10241, filter);
+				samplerState.parameter(10240, filter);
+				samplerState.parameter(10242, 33071);
+				samplerState.parameter(10243, 33071);
+			}
+			samplerState.parameter(name, value);
+		}
 
 		private Target(boolean useDepth, int w, int h) {
 			framebuffer = name();
@@ -81,6 +94,7 @@ public final class MetalTargets implements AutoCloseable {
 		@Override
 		public void close() {
 			if (framebuffers.remove(framebuffer) == null) return;
+			if (samplerState != null) samplerState.close();
 			attachmentNames.remove(color);
 			attachmentNames.remove(depth);
 			textures.remove(color);
@@ -171,10 +185,11 @@ public final class MetalTargets implements AutoCloseable {
 
 	public void readPixels(MetalAttachments a, int x, int y, int w, int h, int format, int type, long dst, long available) {
 		if (w == 0 || h == 0) return;
-		if (type != 0x1401 || dst == 0 || x < 0 || y < 0 || w < 0 || h < 0 || x > a.width() - w || y > a.height() - h)
+		boolean floatDepth = format == 0x1902 && type == 0x1406;
+		if ((!floatDepth && type != 0x1401) || dst == 0 || x < 0 || y < 0 || w < 0 || h < 0 || x > a.width() - w || y > a.height() - h)
 			throw new IllegalArgumentException("Invalid framebuffer read");
 		boolean depth = format == 0x1902, bgr = format == 0x80E0;
-		int channels = depth ? 1 : bgr ? 3 : TexturePixels.channels(format);
+		int channels = floatDepth ? 4 : depth ? 1 : bgr ? 3 : TexturePixels.channels(format);
 		long start = pack.start(w, channels), stride = pack.pitch(w, channels);
 		if (Math.addExact(start, (h - 1L) * stride + (long)w * channels) > available)
 			throw new IllegalArgumentException("Insufficient pixel pack storage");
@@ -189,7 +204,10 @@ public final class MetalTargets implements AutoCloseable {
 			long row = MetalCalls.mc_buffer_contents(buffer);
 			for (int i = 0; i < h; i++, row += pitch) {
 				long out = dst + start + i * stride;
-				if (depth) {
+				if (floatDepth) {
+					for (int j = 0; j < w; j++)
+						MemoryUtil.memPutFloat(out + j * 4L, 1f - MemoryUtil.memGetFloat(row + j * 4L));
+				} else if (depth) {
 					for (int j = 0; j < w; j++)
 						MemoryUtil.memPutByte(out + j, (byte)Math.round(255 * (1f - MemoryUtil.memGetFloat(row + j * 4L))));
 				} else if (bgr) {
@@ -236,6 +254,7 @@ public final class MetalTargets implements AutoCloseable {
 		BlazeTexture image = images.get(id);
 		if (image != null) return image.sampler();
 		Target target = attachmentNames.get(id);
+		if (target != null && target.color == id && target.samplerState != null) return target.samplerState.sampler();
 		int linear = target != null && target.color == id && target.filter == 0x2601 ? 1 : 0;
 		if (attachmentSamplers[linear] == 0) {
 			attachmentSamplers[linear] = MetalCalls.mc_sampler_new(context, 0, 0, linear, linear, 0, 1, 0);
@@ -278,6 +297,14 @@ public final class MetalTargets implements AutoCloseable {
 		MetalCalls.mc_blaze_viewport(encoder, vx, vy, vw, vh);
 		if (scissor) mcopt.metal.Native.scissor(encoder, sx, sy, sw, sh);
 		else mcopt.metal.Native.scissor(encoder, 0, 0, a.width(), a.height());
+	}
+
+	public boolean scissorEnabled() { return scissor; }
+	public void readBox(boolean clip, int[] box) {
+		box[0] = clip ? sx : vx;
+		box[1] = clip ? sy : vy;
+		box[2] = clip ? sw : vw;
+		box[3] = clip ? sh : vh;
 	}
 
 	public void scissor(boolean on) { scissor = on; }

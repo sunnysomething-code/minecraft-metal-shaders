@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+package mcopt.compat.hud.mixin;
+
+import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
+import mcopt.compat.hud.HudState;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.*;
+import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
+import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
+
+public final class HudPlugin implements IMixinConfigPlugin {
+	private final Set<String> supported = new HashSet<>();
+
+	public void onLoad(String name) {
+		for (var method : HudState.class.getDeclaredMethods())
+			if (method.getName().startsWith("gl")) supported.add(method.getName() + Type.getMethodDescriptor(method));
+	}
+
+	public void postApply(String name, ClassNode target, String mixin, IMixinInfo info) {
+		for (var method : target.methods) {
+			// The composite wrapper has already merged into Minecraft at this priority.
+			if (target.name.equals("net/minecraft/class_310") && !method.name.contains("runTick_blitToScreen")) continue;
+			for (var insn : method.instructions) {
+				if (!(insn instanceof MethodInsnNode call) || call.getOpcode() != Opcodes.INVOKESTATIC
+						|| !call.owner.startsWith("org/lwjgl/opengl/GL")) continue;
+				if (!supported.contains(call.name + call.desc))
+					throw new IllegalStateException("Unexpected HUD operation in " + name + ": " + call.name + call.desc);
+				call.owner = Type.getInternalName(HudState.class);
+			}
+		}
+	}
+	public void preApply(String name, ClassNode target, String mixin, IMixinInfo info) {}
+	public String getRefMapperConfig() { return null; }
+	public boolean shouldApplyMixin(String name, String mixin) { return true; }
+	public void acceptTargets(Set<String> own, Set<String> other) {}
+	public List<String> getMixins() { return null; }
+}

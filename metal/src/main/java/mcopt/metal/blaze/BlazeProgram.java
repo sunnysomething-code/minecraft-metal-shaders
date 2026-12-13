@@ -206,7 +206,7 @@ public final class BlazeProgram implements AutoCloseable {
 			if (depths[key] == 0) throw new OutOfMemoryError("Metal depth state");
 		}
 		targets.beginDraw();
-		Native.pipeline(encoder, pipeline, depths[key], raster.cull ? 1 : 0, raster.wireframe ? 1 : 0,
+		Native.pipeline(encoder, pipeline, depths[key], raster.cull ? (raster.cullFront ? 2 : 1) : 0, raster.wireframe ? 1 : 0,
 			raster.polygonOffset ? -raster.offsetUnits : 0, raster.polygonOffset ? -raster.offsetFactor : 0, primitive);
 		for (Value v : values) {
 			int slot = v.field.slot();

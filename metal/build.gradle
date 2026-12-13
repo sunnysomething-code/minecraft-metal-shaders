@@ -312,3 +312,20 @@ tasks.register('verifyMapAdapter', JavaExec) {
 		args = ['minimapJar', 'worldMapJar'].collect { rootProject.file(providers.gradleProperty(it).get()).absolutePath }
 	}
 }
+
+def hud = rootProject.file('tools/backport/hud')
+def compileHud = tasks.register('compileHudAdapter', JavaCompile) {
+	dependsOn compileJava
+	source fileTree(hud) { include '*.java' }
+	classpath = sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath
+	destinationDirectory.set(layout.buildDirectory.dir('backport/hud'))
+	options.release.set(17)
+	options.compilerArgs.add('-proc:none')
+}
+tasks.register('hudAdapter', Jar) {
+	dependsOn compileHud
+	from compileHud.flatMap { it.destinationDirectory }
+	from(hud) { include '*.json' }
+	from rootProject.file('LICENSE'), rootProject.file('NOTICE')
+	archiveFileName.set('mcopt-metal-hud-0.1.0.jar')
+}

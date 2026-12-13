@@ -19,11 +19,15 @@ public final class BlazeTexture implements AutoCloseable {
 	BlazeTexture(MetalSubmission frames, TextureUploads uploads) { this.frames = frames; this.context = frames.context(); this.uploads = uploads; }
 
 	public void allocate(int format, int w, int h, int lastMip) {
+		allocate(format, w, h, lastMip, false);
+	}
+
+	public void allocate(int format, int w, int h, int lastMip, boolean renderTarget) {
 		if (w < 1 || h < 1 || w > 16384 || h > 16384 || lastMip < 0 || lastMip >= 32 - Integer.numberOfLeadingZeros(Math.max(w, h)))
 			throw new IllegalArgumentException("Invalid texture size or mip count");
 		int count = TexturePixels.channels(format);
 		int metalFormat = switch (count) { case 1 -> 10; case 2 -> 30; default -> 70; };
-		long next = newStorage(metalFormat, w, h, lastMip + 1);
+		long next = newStorage(metalFormat, w, h, lastMip + 1, renderTarget);
 		releaseUpdates();
 		writable = false;
 		MetalCalls.mc_release(texture);
@@ -36,8 +40,8 @@ public final class BlazeTexture implements AutoCloseable {
 		parameter(33083, lastMip);
 	}
 
-	private long newStorage(int format, int w, int h, int levels) {
-		long handle = MetalCalls.mc_texture_new(context, format, w, h, 1, levels, 1, 0);
+	private long newStorage(int format, int w, int h, int levels, boolean renderTarget) {
+		long handle = MetalCalls.mc_texture_new(context, format, w, h, 1, levels, renderTarget ? 5 : 1, 0);
 		if (handle == 0) throw new OutOfMemoryError("Metal texture allocation failed for " + w + " x " + h);
 		return handle;
 	}
@@ -137,7 +141,7 @@ public final class BlazeTexture implements AutoCloseable {
 			return;
 		}
 		boolean swap = doubleBufferUploads && levels == 1 && x == 0 && y == 0 && w == width && h == height;
-		if (swap && spare == 0) spare = newStorage(metalFormat, width, height, levels);
+		if (swap && spare == 0) spare = newStorage(metalFormat, width, height, levels, false);
 		uploads.upload(swap ? spare : texture, level, x, y, w, h, source + unpack.start(w, n), unpack.pitch(w, n), n, bytes, channels);
 		if (stale != null) {
 			// External resource-pack writes can overlap old animation rectangles.
@@ -179,8 +183,8 @@ public final class BlazeTexture implements AutoCloseable {
 			case 10243 -> { if (wrapT == v) return; wrapT = v; }
 			case 33085 -> { if (maxLevel == v) return; maxLevel = v; }
 			case 33083 -> { if (maxLod == value) return; maxLod = value; }
-			case 33082, 34049 -> {
-				if (value != 0) throw new IllegalArgumentException("Unsupported nonzero texture minimum LOD or bias");
+			case 33082, 33084, 34049 -> {
+				if (value != 0) throw new IllegalArgumentException("Unsupported nonzero texture base level, minimum LOD or bias");
 				return;
 			}
 			default -> throw new IllegalArgumentException("Unsupported texture parameter " + param);

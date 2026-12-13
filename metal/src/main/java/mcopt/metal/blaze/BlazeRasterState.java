@@ -3,6 +3,7 @@ package mcopt.metal.blaze;
 
 /** Render-thread state set by 1.20.1 RenderSystem and shader JSON blend modes. */
 public final class BlazeRasterState {
+	public boolean cullFront;
 	public boolean depthTest, blend, cull, wireframe, polygonOffset;
 	public boolean colorLogic;
 	public int logicOp = 0x1503; // GL_COPY

@@ -25,8 +25,10 @@ public final class MapPlugin implements IMixinConfigPlugin {
 		for (var method : target.methods) {
 			var code = method.instructions;
 			for (var insn : code.toArray()) {
-				if (!(insn instanceof MethodInsnNode call) || call.getOpcode() != Opcodes.INVOKESTATIC
-						|| !call.owner.startsWith("org/lwjgl/opengl/GL")) continue;
+				if (!(insn instanceof MethodInsnNode call) || call.getOpcode() != Opcodes.INVOKESTATIC) continue;
+				if (call.owner.equals("com/mojang/blaze3d/platform/GlStateManager") && call.name.equals("_texImage2D"))
+					call.name = "glTexImage2D";
+				else if (!call.owner.startsWith("org/lwjgl/opengl/GL")) continue;
 				// Apple unified memory exposes neither of these vendor-specific VRAM counters.
 				if (call.name.equals("getCapabilities") && call.getNext() instanceof FieldInsnNode field
 						&& field.owner.equals("org/lwjgl/opengl/GLCapabilities")
