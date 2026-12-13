@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "mcopt.compat.axiom",
+  "compatibilityLevel": "JAVA_17",
+  "client": ["AxiomGuiMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

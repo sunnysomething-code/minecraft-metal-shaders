@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "mcopt-metal-axiom",
+  "version": "0.1.0",
+  "name": "Metal Shaders Axiom integration",
+  "environment": "client",
+  "license": "Apache-2.0",
+  "mixins": ["mcopt-axiom.mixins.json"],
+  "depends": { "mcopt-metal": "*", "minecraft": "1.20.1", "axiom": "6.1.5" }
+}

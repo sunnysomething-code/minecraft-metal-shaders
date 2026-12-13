@@ -254,3 +254,24 @@ tasks.register('verifyBackportWorld', JavaExec) {
 	systemProperty 'mcopt.shade', 'true'
 	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
 }
+
+// Optional client adapter. Axiom supplies ImGui at runtime and is never redistributed.
+if (providers.gradleProperty('axiomJar').present) {
+	def adapter = rootProject.file('tools/backport/axiom')
+	def compileAxiom = tasks.register('compileAxiomAdapter', JavaCompile) {
+		dependsOn compileJava
+		source fileTree(adapter) { include '*.java' }
+		classpath = sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath +
+			files(rootProject.file(providers.gradleProperty('axiomJar').get()))
+		destinationDirectory.set(layout.buildDirectory.dir('backport/axiom'))
+		options.release.set(17)
+		options.compilerArgs.add('-proc:none')
+	}
+	tasks.register('axiomAdapter', Jar) {
+		dependsOn compileAxiom
+		from compileAxiom.flatMap { it.destinationDirectory }
+		from(adapter) { include '*.json' }
+		from rootProject.file('LICENSE'), rootProject.file('NOTICE')
+		archiveFileName.set('mcopt-metal-axiom-0.1.0.jar')
+	}
+}
