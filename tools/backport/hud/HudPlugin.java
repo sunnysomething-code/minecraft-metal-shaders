@@ -40,6 +40,9 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	public void preApply(String name, ClassNode target, String mixin, IMixinInfo info) {}
 	public String getRefMapperConfig() { return null; }
 	public boolean shouldApplyMixin(String name, String mixin) {
+		if (mixin.endsWith(".ArmorLayerMixin"))
+			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("armor_model_api")
+				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("1.0.0+1.20.1")).orElse(false);
 		if (mixin.endsWith(".CreateLightingMixin") && name.endsWith(".ShadeSeparatingSuperByteBuffer"))
 			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("ponder")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("1.0.91")).orElse(false);
