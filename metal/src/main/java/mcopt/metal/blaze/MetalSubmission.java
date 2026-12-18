@@ -111,7 +111,8 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 			try { if (completion != null) completion.run(); }
 			finally { MetalCalls.mc_release(command); }
 		}
-		if (status == 5) throw new IllegalStateException("Metal reported a GPU command buffer error");
+		if (status == 5) throw new IllegalStateException("Metal command buffer failed at submission "
+			+ completed + " (submitted " + submitted + ", pending " + count + ", retirements " + retirements.size() + ")");
 	}
 
 	/** Wait for an already committed submission. Zero timeout polls; a negative timeout waits until completion. */

@@ -2239,7 +2239,10 @@ void mc_blaze_encoder_free(Enc *enc) {
 }
 
 int mc_blaze_command_status(id<MTLCommandBuffer> command) {
-	if (command.status == MTLCommandBufferStatusError) NSLog(@"mcopt Metal command failed: %@", command.error);
+	if (command.status == MTLCommandBufferStatusError) {
+		NSLog(@"mcopt Metal command failed: %@ %@; GPU start %.6f end %.6f; details %@",
+			command.label, command.error, command.GPUStartTime, command.GPUEndTime, command.error.userInfo);
+	}
 	return (int)command.status;
 }
 
