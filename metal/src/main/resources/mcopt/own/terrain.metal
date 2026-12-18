@@ -1661,11 +1661,11 @@ static void putRich(thread VOut &o, float cyl, float cv) {
 	}
 }
 
-// -Dmcopt.own.mesh.exactPos (OWN_EXACT_POS, prepended by OwnTerrain): a position code >= 61440 indexes the exact coordinate in the
+// -Dmcopt.own.mesh.exactPos (OWN_EXACT_POS, prepended by OwnTerrain): a position code >= 36864 indexes the exact coordinate in the
 // table at the start of the arena (OwnPosTable); without it, codes decode as before
 #ifdef OWN_EXACT_POS
 static float ownPosCode(device const void *arena, uint c) {
-	return c >= 61440u ? ((device const float *) arena)[c - 61440u] : float(c) / 2048.0 - 8.0;
+	return c >= 36864u ? ((device const float *) arena)[c - 36864u] : float(c) / 2048.0 - 1.0;
 }
 #define OWN_POS3(arena, a, b, c) float3(ownPosCode(arena, uint(a)), ownPosCode(arena, uint(b)), ownPosCode(arena, uint(c)))
 #else

@@ -121,8 +121,8 @@ public final class OwnTieGroups {
 		return 6;
 	}
 
-	/** Grid position codes of local 0 and 16 (OwnPosTable: (v + 8) * 2048). */
-	static final int G0 = 8 * 2048, G16 = 24 * 2048;
+	/** Keep section boundary tests in the same grid as the active vertex decoder. */
+	static final int G0 = OwnPosTable.BIAS * 2048, G16 = G0 + 16 * 2048;
 	static final LongAdder MESHES = new LongAdder(), GROUPS = new LongAdder(), X_GROUPS = new LongAdder(), S_GROUPS = new LongAdder(), MEMBERS = new LongAdder(),
 		S_MEMBERS = new LongAdder(), BUILD_NS = new LongAdder(), QUADS = new LongAdder(), EDGES = new LongAdder(), EXACT = new LongAdder(), NEAR = new LongAdder(),
 		KEY_NS = new LongAdder(), EDGE_NS = new LongAdder(), GROUP_NS = new LongAdder(), RUNS_NS = new LongAdder(), EXACTX_NS = new LongAdder(), NEARX_NS = new LongAdder(),

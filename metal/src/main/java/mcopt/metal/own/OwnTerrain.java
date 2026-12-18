@@ -591,7 +591,7 @@ public final class OwnTerrain {
 						long va = dst + v * VERTEX_BYTES;
 						if (Q_POS) for (int k = 0; k < 3; k++) {
 							float c = MemoryUtil.memGetFloat(va + 4L * k);
-							if (qposTakes(c)) MemoryUtil.memPutFloat(va + 4L * k, fixed(c) / 2048f - 8f);
+							if (qposTakes(c)) MemoryUtil.memPutFloat(va + 4L * k, OwnPosTable.decode(fixed(c)));
 						}
 						if (Q_UV) for (int k = 0; k < 2; k++) {
 							float u = MemoryUtil.memGetFloat(va + 16 + 4L * k);

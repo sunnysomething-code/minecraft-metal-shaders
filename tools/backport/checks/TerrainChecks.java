@@ -124,7 +124,45 @@ public final class TerrainChecks {
 		check(bytes.getLong(0) == -1L && bytes.getLong(72) == -1L, "matrix write bounds");
 	}
 
+	private static void positions() throws Exception {
+		System.setProperty("mcopt.own.compact", "true");
+		System.setProperty("mcopt.own.mesh.exactPos", "true");
+		check(OwnPosTable.ON && OwnPosTable.BASE == 36864, "shader code boundary");
+		for (int i = 0; i < OwnPosTable.BASE; i++) {
+			float p = i / 2048f - 1f;
+			check(OwnPosTable.encode(p) == i && OwnPosTable.decode(i) == p, "direct grid");
+		}
+		var arena = MemoryUtil.memCalloc(OwnPosTable.UNITS * 64);
+		try {
+			long ptr = MemoryUtil.memAddress(arena);
+			int prefix = OwnPosTable.sync(ptr, 0);
+			int[] codes = new int[OwnPosTable.CAPACITY];
+			java.util.stream.IntStream.range(0, codes.length).parallel().forEach(i -> {
+				float p = (i * 2 + 1) / 65536f;
+				int code = OwnPosTable.encode(p);
+				check(code < 65536 && code >= OwnPosTable.BASE && OwnPosTable.decode(code) == p, "exact float");
+				check(code - OwnPosTable.BASE < OwnPosTable.size(), "published prefix");
+				codes[i] = code;
+			});
+			check(OwnPosTable.sync(ptr, prefix) == OwnPosTable.SIZE, "full arena");
+			for (int i = 0; i < 65536; i++) {
+				float p = i < 36864 ? i / 2048f - 1f : arena.getFloat((i - 36864) * 4);
+				check(OwnPosTable.encode(p) == i && OwnPosTable.decode(i) == p, "arena decode " + i);
+			}
+			for (float p : new float[]{-7.91f, -1.2f, -0.00016f, 8.0037f, 16.99999f, 21.91f}) {
+				float fallback = OwnPosTable.decode(OwnPosTable.encode(p));
+				check(Math.abs(fallback - p) <= (p < -1 || p >= 17 ? 1f / 256 : 1f / 4096), "bounded rounding");
+			}
+			MemoryUtil.memSet(ptr, 0, arena.capacity());
+			OwnPosTable.sync(ptr, 0);
+			for (int i = 0; i < codes.length; i++)
+				check(arena.getFloat(4 * (codes[i] - OwnPosTable.BASE)) == (i * 2 + 1) / 65536f, "renewed arena");
+			System.out.println("Verified all 65536 position codes, concurrent insertion, overflow and arena renewal");
+		} finally { MemoryUtil.memFree(arena); }
+	}
+
 	public static void main(String[] args) throws Exception {
+		positions();
 		for (int sky = 0; sky <= 15; sky++) for (int block = 0; block <= 15; block++) {
 			int packed = LightTexture.pack(block, sky);
 			check(TerrainVertexLayout.blockUv(packed) == block * 16, "UV2 block light");

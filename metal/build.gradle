@@ -115,7 +115,7 @@ def core = tasks.register('compileBackportCore', JavaCompile) {
 			'mcopt/metal/mixin/FramerateLimiterMixin.java', 'mcopt/metal/mixin/LightmapDoubleMixin.java', 'mcopt/metal/mixin/PalettedContainerAccess.java', 'mcopt/metal/mixin/blaze/**',
 			'mcopt/metal/alloc/PalettePacking.java', 'mcopt/metal/mixin/alloc/PalettePackingMixin.java',
 			'mcopt/metal/own/TerrainDispatcher.java', 'mcopt/metal/own/TerrainVertexLayout.java', 'mcopt/metal/own/TerrainQuadBuilder.java',
-			'mcopt/metal/own/OwnVisGraph.java', 'mcopt/metal/own/OwnBlockRenderer.java', 'mcopt/metal/own/OwnPalette.java', 'mcopt/metal/own/OwnRegion*.java', 'mcopt/metal/mixin/ownmesh/OwnMeshRegion*.java',
+			'mcopt/metal/own/OwnVisGraph.java', 'mcopt/metal/own/OwnBlockRenderer.java', 'mcopt/metal/own/OwnPalette.java', 'mcopt/metal/own/OwnPosTable.java', 'mcopt/metal/own/OwnRegion*.java', 'mcopt/metal/mixin/ownmesh/OwnMeshRegion*.java',
 			'mcopt/metal/mixin/ownmesh/OwnMeshSectionCopyMixin.java', 'mcopt/metal/mixin/ownmesh/OwnMeshLighterCacheMixin.java',
 			'mcopt/metal/mixin/shade/ShadeWindowAccessor.java'
 	}
