@@ -20,6 +20,7 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	}
 
 	public void postApply(String name, ClassNode target, String mixin, IMixinInfo info) {
+		if (mixin.endsWith(".CreateLightingMixin")) return;
 		if (mixin.endsWith(".CreateBufferMixin")) {
 			mcopt.compat.hud.CreateBufferPath.selectMetalPath(target);
 			return;
@@ -39,7 +40,15 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	public void preApply(String name, ClassNode target, String mixin, IMixinInfo info) {}
 	public String getRefMapperConfig() { return null; }
 	public boolean shouldApplyMixin(String name, String mixin) {
+		if (mixin.endsWith(".CreateLightingMixin") && name.endsWith(".ShadeSeparatingSuperByteBuffer"))
+			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("ponder")
+				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("1.0.91")).orElse(false);
+		if (mixin.endsWith(".CreateLightingMixin")) return supportedCreateBetterFps();
 		if (!mixin.endsWith(".CreateBufferMixin")) return true;
+		return supportedCreateBetterFps();
+	}
+
+	private static boolean supportedCreateBetterFps() {
 		return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("createbetterfps")
 			.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("1.1.2")).orElse(false);
 	}

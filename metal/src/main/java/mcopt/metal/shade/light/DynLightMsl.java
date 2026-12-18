@@ -17,6 +17,7 @@ package mcopt.metal.shade.light;
 
 import java.util.Locale;
 import mcopt.metal.shade.ShadeMsl;
+import mcopt.metal.shade.WorldVertex;
 
 /**
  * The dynamic lights' MSL (free of game types: ShadeMsl uses it while mixins bootstrap):
@@ -80,6 +81,9 @@ public final class DynLightMsl {
 		int close = closeParen(msl, sig + VERTEX_ENTRY.length() - 1);
 		if (close < 0) return msl;
 		String normal = msl.substring(0, sig).matches("(?s).*\\bfloat3 Normal \\[\\[attribute\\(\\d+\\)\\]\\];.*") ? "in.Normal" : "float3(0.0)";
+		boolean legacy = WorldVertex.legacy(msl);
+		String position = legacy ? WorldVertex.position(msl) : "in.Position";
+		if (legacy) normal = WorldVertex.normal(normal);
 		StringBuilder body = new StringBuilder();
 		int from = close, at;
 		while ((at = msl.indexOf(call, from)) >= 0) {
@@ -89,14 +93,15 @@ public final class DynLightMsl {
 			if (!call.equals(CALL) && !msl.substring(at, end).contains(uv)) return msl;
 			if (!uv.matches("[A-Za-z_][A-Za-z0-9_.]*")) return msl; // a plain variable (SPIRV-Cross's param_N), evaluated twice
 			body.append(msl, from, at);
-			body.append("shadeDynLightmap(").append(msl, at, end + 1).append(", ").append(uv).append(msl.contains("constant float3& ChunkOffset [[buffer(")
-				? ", in.Position + ChunkOffset, " : ", in.Position, ").append(normal)
+			body.append("shadeDynLightmap(").append(msl, at, end + 1).append(", ").append(uv)
+				.append(", ").append(position).append(", ").append(normal)
 				.append(", Sampler2, Sampler2Smplr, mcoptDynLights, mcoptDynVis)");
 			from = end + 1;
 		}
 		body.append(msl, from, msl.length());
-		return module() + "\n" + msl.substring(0, close) + ", constant ShadeDynLights& mcoptDynLights [[buffer(24)]], texture3d<half> mcoptDynVis [[texture(23)]]"
+		String patched = module() + "\n" + msl.substring(0, close) + ", constant ShadeDynLights& mcoptDynLights [[buffer(24)]], texture3d<half> mcoptDynVis [[texture(23)]]"
 			+ body;
+		return legacy ? WorldVertex.bind(patched) : patched;
 	}
 
 	private static int closeParen(String s, int open) {

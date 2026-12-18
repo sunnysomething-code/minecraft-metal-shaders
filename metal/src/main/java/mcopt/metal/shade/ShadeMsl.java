@@ -318,7 +318,7 @@ public final class ShadeMsl {
 		public String vertex(String pipelineName, String msl, boolean registry, int[] colorFormats) {
 			ShadeEntity.beginVariant(); // M3: this variant's fragment follows its own vertex stage (MetalPipeline.variant)
 			if (handTarget(colorFormats)) { // M3: the lit first-person hand (ShadeEntity.HAND)
-				String lit = registry ? null : ShadeEntity.vertex(pipelineName, msl);
+				String lit = registry ? null : ShadeEntity.vertex(pipelineName, msl, true);
 				return lit != null ? lit : msl;
 			}
 			if (!hdrTarget(colorFormats)) return msl;
@@ -329,7 +329,7 @@ public final class ShadeMsl {
 			// (DynLightMsl, per vertex: the game's colour keeps them where ShadeEntity does not shade, outside the overworld and
 			// in the pipelines it leaves alone: glint, text, leash...), then ShadeEntity's per-pixel lighting (overworld)
 			String dyn = mcopt.metal.shade.light.DynLightMsl.patchVertex(pipelineName, msl);
-			String lit = ShadeEntity.vertex(pipelineName, dyn); // M3: entities, items, moving blocks, particles lit by shade
+			String lit = ShadeEntity.vertex(pipelineName, dyn, false); // M3: entities, items, moving blocks, particles lit by shade
 			return lit != null ? lit : dyn;
 		}
 

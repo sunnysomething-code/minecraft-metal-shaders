@@ -44,6 +44,16 @@ public final class ShadeEntity {
 	/** mcopt.shade.entities (default true; needs the HDR target). */
 	public static final boolean ON = ShadeConfig.HDR && ShadeConfig.flag("mcopt.shade.entities", true);
 
+	/** Mirrors shadeEntityShade's choice between per-pixel and vanilla lighting for this pass. */
+	public static boolean lightsWorldObjects() {
+		if (!ON || !ShadePost.inWorld() || !ShadePost.active()) return false;
+		var frame = ShadeBindings.currentSlot();
+		if (frame == null) return false;
+		int bits = (int) frame.getFloat(ShadeFrame.SUN_PATH + 8);
+		return (bits & 16) == 0 && (frame.getInt(ShadeFrame.FLAGS) == ShadeFrame.DIM_OVERWORLD
+			|| (bits & mcopt.metal.shade.dims.ShadeDims.FLAG_DIMS_LIT) != 0);
+	}
+
 	/**
 	 * mcopt.shade.handLight (default true): the first-person hand and held items lit the same way (ShadePost redirects the
 	 * "Item in hand" pass through variants tagged {@link #HAND_FORMAT}: RGBA8 like the main target, shaded in HDR and
@@ -103,9 +113,9 @@ public final class ShadeEntity {
 	}
 
 	/** The HDR variant's vertex stage for pipelineName, patched, or null to keep msl as it is. */
-	static @Nullable String vertex(String pipelineName, String msl) {
+	static @Nullable String vertex(String pipelineName, String msl, boolean hand) {
 		if (!ON) return null;
-		String v = vertexPatch(pipelineName, msl);
+		String v = vertexPatch(pipelineName, msl, hand);
 		VERTEX_LIT.get()[0] = v != null;
 		return v;
 	}
@@ -116,13 +126,16 @@ public final class ShadeEntity {
 	}
 
 	static @Nullable String vertexPatch(String pipelineName, String msl) {
+		return vertexPatch(pipelineName, msl, false);
+	}
+
+	private static @Nullable String vertexPatch(String pipelineName, String msl, boolean hand) {
 		if (!PIPELINES.containsKey(pipelineName)) return null;
 		String in = struct(msl, "main0_in"), out = struct(msl, "main0_out");
 		Matcher m = PROJECT.matcher(msl);
 		// Shaderc inlines the 1.20.1 matrix multiply into temporaries. Derive camera-relative
 		// coordinates from the actual inputs, independent of SPIR-V temporary numbering.
-		boolean legacy = msl.contains("constant float4x4& ProjMat [[buffer(")
-			&& msl.contains("constant float4x4& ModelViewMat [[buffer(") && msl.contains("in.Position");
+		boolean legacy = WorldVertex.legacy(msl);
 		if (in == null || out == null || !(legacy || m.find()) || !msl.contains(FLIP) || !msl.contains(VERTEX_ENTRY) || !out.contains("float4 gl_Position [[position]];")) {
 			log(pipelineName, "vertex shape");
 			return null;
@@ -131,9 +144,13 @@ public final class ShadeEntity {
 			log(pipelineName, "no Color / UV2 attribute");
 			return null;
 		}
-		String pos = legacy ? (msl.contains("constant float3& ChunkOffset [[buffer(")
-			? "in.Position + ChunkOffset" : "in.Position") : m.group(1);
+		String pos = legacy ? "in.Position" : m.group(1);
 		String nrm = in.contains(" Normal [[attribute(") ? "in.Normal" : "float3(0.0)";
+		if (legacy && !hand) {
+			msl = WorldVertex.bind(msl);
+			pos = WorldVertex.position(msl);
+			nrm = WorldVertex.normal(nrm);
+		}
 		String patched = msl.replaceFirst(Pattern.quote("    float4 gl_Position [[position]];"), Matcher.quoteReplacement(OUT_MEMBERS + "    float4 gl_Position [[position]];"));
 		patched = patched.replace(FLIP, "out.mcoptPos = " + pos + ";\n    out.mcoptNrm = " + nrm + ";\n    out.mcoptColor = in.Color;\n"
 			+ "    out.mcoptLight = float2(in.UV2) * (1.0 / 240.0);\n    " + FLIP);

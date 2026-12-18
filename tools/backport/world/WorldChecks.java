@@ -42,6 +42,16 @@ public final class WorldChecks {
 			public float[] worldClear(float r, float g, float b) { return look.ldrToHdr(r, g, b); }
 			public String vertex(String name, String msl, boolean custom, int[] formats) {
 				String vs = adapter.vertex(name, msl, custom, formats);
+				if (vs.contains("out.mcoptPos =")) {
+					boolean hand = formats[0] == ShadeEntity.HAND_FORMAT;
+					CoreChecks.check(vs.contains("* mcoptView).xyz") != hand, "lighting position space " + name);
+					if (!hand) {
+						CoreChecks.check(vs.indexOf("mcoptView [[buffer(16)]]") == vs.lastIndexOf("mcoptView [[buffer(16)]]"),
+							"shared camera binding " + name);
+						if (vs.contains(" Normal [[attribute("))
+							CoreChecks.check(vs.contains("float4(in.Normal, 0.0)) * mcoptView"), "lighting normal " + name);
+					}
+				}
 				if (name.endsWith("/weather")) CoreChecks.check(custom && vs.contains("= shadeRainSlant("), "precipitation wind");
 				if (vs.contains("mcoptDynLights")) dynamic++;
 				return vs;

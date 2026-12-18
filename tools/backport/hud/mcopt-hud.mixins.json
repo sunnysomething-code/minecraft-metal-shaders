@@ -3,5 +3,5 @@
   "package": "mcopt.compat.hud.mixin",
   "plugin": "mcopt.compat.hud.mixin.HudPlugin",
   "compatibilityLevel": "JAVA_17",
-  "client": ["HudMixin", "CreateBufferMixin"]
+  "client": ["HudMixin", "CreateBufferMixin", "CreateLightingMixin"]
 }
