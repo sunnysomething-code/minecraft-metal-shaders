@@ -1,0 +1,31 @@
+# Fabric 1.20.1 rendering evidence
+
+**Internal candidate.** This record separates behavior observed in settled images or device tests from code that has only been ported. Runs are local single-player tests on an Apple M6. Capture numbers identify private test records. No world data is bundled.
+
+## Reference and scope
+
+The reference is GaelQuinta/minecraft-metal-shaders v2.0.1-alpha, commit `471a0eb0a39d0a0667df297e8c32388ac4ae83bd`. The option declarations and value conversion in ShadeOptions and ShadeOption match that tree. The settings screen and render hooks have changed for 1.20.1. A source comparison of mcopt shader resources found changes to compact terrain decoding, the DH integration and horizon blending. Compilation checks alone cannot establish image equivalence.
+
+Run 68 enumerated 168 options on 12 pages. A control appearing on screen counts as UI coverage only. Runs 15–20 exercised changes and persistence across restarts. The harness waits for the end of Grand Teleport, the expected camera pose, visible section drainage, stable LOD draws and a temporal settling window before comparing frames. A camera move invalidates a comparison.
+
+| Area | Evidence | Remaining verification |
+|---|---|---|
+| Presets and looks | Quality, Ultra, Performance and Balanced selected. Storybook, Natural and Epic changed the same view in 68-12 to 14. | Compare each override after a preset change and a fresh launch. |
+| Directional and local light | Corrected world-space normals and duplicate Create shading. Runs 78–81 cover gears, shafts, motor, bearing, moving log, Copycats, snow golem, held torch and sword. | Check more animated entity models and corner light samples in a dense build. |
+| Occlusion and indirect light | Baked vertex occlusion and the original bounce and ambient terms remain. Observed contact darkening and lit interiors. | Isolate bounce, cave lighting and AO against the same geometry. No separate path-traced GI claim. |
+| Shadows | Moving and static shadows visible on the platform and through windows. | Compare PCSS, resolution, distance, tinted glass, cloud and entity shadow options separately. |
+| Water, reflections and translucency | Coastal views from two elevations, underwater kelp and light shafts, ice variants, glass and rain. Near water and LOD water both draw. | Compare reflection strength, SSR, swell, caustics and sorting in motion. The ocean transition remains visible. |
+| Atmosphere and weather | Clouds, dawn, sunset, stars, rain and snow observed in runs 68 and 79. Nether fog and lava, End sky and return to daylight in 81. | Check time-lapse continuity, lightning and individual cloud controls. |
+| HDR and post-processing | Both scene formats exercised. Run 82 varied bloom and EV in a settled scene. Mean central luma was 119 at −1 EV and 166 at +1 EV. | Verify display EDR output separately from SDR readback and compare exposure modes. |
+| Materials | The supplied packs contained no matching maps. A temporary LabPBR fixture in 82 loaded one normal and one specular map. The PBR, emission and normal controls changed the corresponding test patterns. | Isolate specular highlights and check actual pack materials and entity emissive textures. |
+| Temporal reconstruction | Native and reduced world targets, adaptive scaling and full-size UI exercised. Run 81 progressed from 854×480 to 1920×1080 with a 1536×864 world. | Quantify disocclusion, ghosting and motion blur. The reference compares scales to MetalFX in help text. No MTLFX implementation was found in its Metal module. |
+| DH 3.4.0 | Native indexed opaque and translucent draws, fade callbacks, fog and water observed. Runs 68 and 79 compare 32 Performance and 64 Balanced. Run 81 crosses dimensions. | A faint high-altitude grid edge and the near water boundary remain. Check sustained generation, distant shadows, additional radii and seam motion. Newer DH releases have no established advantage in these tests and are unverified. |
+| Performance controls | The companion benchmark report records different internal sizes and effective DH distances, with validation off during timing. | Repeat on final binaries after visual fixes. Automated tests have not established thermal equilibrium. |
+
+## Compatibility and release holds
+
+* The 132-entry installation inventory distinguishes unchanged files, adapters, version updates, replacements and holds. Loading a mod does not certify every rendering branch.
+* Create uses Flywheel's standard rendering path. Its instanced OpenGL backend has no native implementation here. Test the same moving machine at several instance counts before considering a new backend.
+* The isolated profile exercised Axiom's composite, selection and editing paths, fresh Xaero map caches and Chipped glass with Athena. Check third-party editor extensions, migrated map caches, pack-specific connected textures, JEI integration and entity models independently.
+* The previous native abort reached LWJGL's fatal handler. The triggering operation remains unidentified. Direct GL calls remain in optional paths including Catnip stencil UI, CPM image capture, MaLiLib shader programs and texture export or mip generation. Review the actual call paths before treating any as the cause.
+* No multiplayer verification. No recommendation to replace an existing profile. Keep the earlier installation intact.

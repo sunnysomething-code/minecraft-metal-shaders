@@ -2,6 +2,8 @@
 
 This is a client-side test build for Apple Silicon. Its native shader suite is built in. Keep the supplied licences and notices with the binaries. The renderer retains its original alpha development version in Fabric metadata. This bundle is for a separate profile while compatibility testing continues.
 
+Read `PARITY.md` for release holds and `COMPATIBILITY.md` for the mod inventory. `REVISION.txt` identifies the packaging checkpoint. Use `SHA256SUMS` to identify the binaries, since the development filenames can recur across builds. Previous performance results in `BENCHMARKS.md` describe specific test runs.
+
 ## Install in a separate instance
 
 1. Create a new Minecraft 1.20.1 instance on macOS 15 or later. Select ARM64 Java 17 and Fabric Loader 0.19.5. Keep a separate game directory, saves and configuration.
@@ -17,11 +19,15 @@ Omit Sodium and Iris from the Metal instance. Indium and Sodium Extra depend on 
 
 | Copy from adapters/ into mods/ | When to install |
 |---|---|
-| mcopt-metal-hud-0.1.0.jar | For the tested combined pack, including Create Better FPS 1.1.2, the HUD integrations and Axiom. Keeps Create's standard vertex path and buffer reset. |
+| mcopt-metal-hud-0.1.0.jar | For the combined pack, including Create Better FPS 1.1.2, Ponder 1.0.91, Armor Model API 1.0.0+1.20.1, HUD integrations and Axiom. Keeps Create's standard vertex path and buffer reset. |
 | mcopt-metal-axiom-0.1.0.jar | With Axiom 6.1.5 and the HUD adapter. Supplies the native ImGui draw path. |
 | mcopt-metal-maps-0.1.0.jar | With **both** Xaero's Minimap 26.6.0 and World Map 1.47.0. Supplies texture and map state handling and services shape queries during emergency saves. |
 
 Keep Create, Flywheel, Copycats, Grand Teleport and Dynamic FPS installed in the combined pack. Flywheel uses its standard rendering path. Automated tests temporarily suspend Dynamic FPS idle limits in memory and disable voice chat in the isolated profile. Neither setting is a player installation requirement. Use a fresh map cache. Existing compressed caches, multiplayer, online services and every individual mod screen have not been tested.
+
+## Diagnosing a native exit
+
+For a controlled local reproduction only, add `-Dmcopt.metal.traceGL=true` to the Java arguments. Check the launch log for the resolution trace message. When a new LWJGL OpenGL native resolves, the client writes its Java stack to `logs/mcopt-gl-<pid>.log` or standard error if the file cannot be opened. The file may never be created. Calls already bound or made through generic JNI pointers can escape detection. Keep the matching client log and macOS diagnostic report private. Remove the flag for normal play and timing. Leave Metal validation off for timing.
 
 ## Optional local overlays
 

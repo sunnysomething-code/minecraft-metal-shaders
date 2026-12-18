@@ -53,7 +53,13 @@ def main():
     parser.add_argument("--manifest", type=Path, required=True, help="Reviewed compatibility Markdown")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
+    # Record the packaging checkpoint. Equality with the actually launched binaries
+    # is checked separately below. Never infer binary provenance from HEAD alone.
+    dirty = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT)
+    check(not dirty, "Commit tracked source and documentation changes before packaging")
+    revision = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT)
     files = {"INSTALL.md": ROOT / "docs/FABRIC_1_20_1.md", "COMPATIBILITY.md": args.manifest,
+             "PARITY.md": ROOT / "docs/FABRIC_1_20_1_PARITY.md",
              "BENCHMARKS.md": ROOT / "docs/FABRIC_1_20_1_BENCHMARKS.md",
              "LICENSE": ROOT / "LICENSE", "NOTICE": ROOT / "NOTICE"}
     for path in (ROOT / "LICENSES").glob("*.txt"):
@@ -75,6 +81,7 @@ def main():
               f"JAR differs from isolated production copy {binary.name}")
         files[("adapters/" if folder else "renderer/") + binary.name] = binary
     payload = {name: path.read_bytes() for name, path in sorted(files.items())}
+    payload["REVISION.txt"] = revision
     check(b"/Users/" not in payload["COMPATIBILITY.md"], "Remove private paths before packaging")
     payload["SHA256SUMS"] = "".join(f"{sha256(data).hexdigest()}  {name}\n"
                                      for name, data in payload.items()).encode()
