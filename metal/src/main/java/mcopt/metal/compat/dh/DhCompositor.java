@@ -184,6 +184,10 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		try (var stack = MemoryStack.stackPush()) {
 			var block = stack.calloc(96);
 			fadeUniforms(block, event, RenderUtil.getFarClipPlaneDistanceInBlocks());
+			// The far clip includes projection headroom beyond the square of rendered
+			// sections. Use the active radius (including DH's temporary API override).
+			float radius = 16f * Config.Client.Advanced.Graphics.Quality.lodChunkRenderDistanceRadius.get();
+			block.putFloat(8, radius * 0.85f).putFloat(12, radius);
 			Native.bytes(enc, 0, MemoryUtil.memAddress(block.flip()), 96);
 			Native.texture(enc, 1, main.get().color(), sampler);
 			Native.texture(enc, 2, terrain.color(), sampler);

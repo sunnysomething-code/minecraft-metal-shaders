@@ -13,6 +13,7 @@
 struct DhFadeU {       // DH's far fade "fragUniformBlock"
 	float startFade;       // blocks from the camera where the LODs start to fade out
 	float endFade;         // and where they are gone
+	float2 coverage;       // DH 3.4 horizontal boundary, in the padding before the matrix
 	float4x4 invMvmProj;   // DH's clip -> camera-relative view
 	uint depthZeroToOne;   // 1: the depth range is [0, 1] (else [-1, 1])
 };
@@ -32,11 +33,19 @@ fragment float4 main0(DhFadeIn in [[stage_in]], constant DhFadeU &u [[buffer(MCO
 	float z = dhDepth.sample(dhDepthSmplr, in.texCoord).x;
 	float4 ndc = u.depthZeroToOne != 0u ? float4(in.texCoord * 2.0 - 1.0, z, 1.0) : float4(float3(in.texCoord, z) * 2.0 - 1.0, 1.0);
 	float4 e = u.invMvmProj * ndc;
-	float dist = length(e.xyz / e.w);
+	float3 relative = e.xyz / e.w;
+	float dist = length(relative);
 	// how much of the LOD stays: 1 out to the fade's start, 0 past its end, a smooth step between (either order of the two)
 	float span = u.startFade - u.endFade;
 	float t = abs(span) > 1e-3 ? saturate((dist - u.endFade) / span) : (dist < u.startFade ? 1.0 : 0.0);
 	float keep = t * t * (3.0 - 2.0 * t);
+	// The clip plane can be well outside DH's last drawable section. Preserve the
+	// existing depth fade and soften only the outer strip of the horizontal grid.
+	// Height must not shorten the horizon and the square's corners still carry LODs.
+	if (u.coverage.y > u.coverage.x) {
+		float edge = max(abs(relative.x), abs(relative.z));
+		keep *= 1.0 - smoothstep(u.coverage.x, u.coverage.y, edge);
+	}
 	// (DH's alpha is not coverage: its LOD water blends into its image with the usual factors, which leave alpha below 1 over
 	// an opaque bottom; like DH's own composite, any LOD there counts in full: the far ocean washed out into the sky otherwise)
 	if (sl.waterShadow.y > 0.5) return float4(c.rgb, c.a > 0.0 ? keep : 0.0);
