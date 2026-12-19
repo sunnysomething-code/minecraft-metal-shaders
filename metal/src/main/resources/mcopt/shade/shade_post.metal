@@ -116,7 +116,7 @@ fragment half4 shade_bloom_up(ShadeFsOut in [[stage_in]], texture2d<half> level 
 // a (godrays v3): x > 0 the volumetric light's air mode (vl.metal: the shadows take the haze's sunlit glow out of the air, so its
 // light is negative on surfaces too): the floor of a surface's light it may leave (share; the sky keeps 0.55), y (FT2.7) its edge
 // fix bits (audit idx 47: 1 read at the haze edge's keys, 2 the fallbacks' negative part uncapped), zw 0
-struct ShadeFinalParams { float4 p; float4 q; float4 v; float4 r; float4 x; float4 a; };
+struct ShadeFinalParams { float4 p; float4 q; float4 v; float4 r; float4 x; float4 a; float4 dh; };
 
 // Contrast-limited sharpen of the resolved TAAU history (original; was the TAAU module's output pass, folded in here: one
 // full-resolution pass less): an unsharp mask from the 4-neighbour cross, weaker where the local contrast is already high,
@@ -434,7 +434,7 @@ static __attribute__((noinline)) void shadeHazeEdgeSlow(float2 uv, float2 dsize,
 // constants: the same image, without the code those settings never run (and the edge fix's per-texel keys it kept live).
 template <bool DIMS, bool LEAN = false>
 static float3 shadeFinalScene(ShadeFsOut in, texture2d<half> scene, texture2d<half> bloom, depth2d<float> depth, texture2d<half> bloom0,
-                              texture2d<half> vlT, texture2d<half> vlD, texture2d<half> taaDepth, constant ShadeFinalParams &P, constant ShadeFrame &f,
+                              texture2d<half> vlT, texture2d<half> vlD, texture2d<half> taaDepth, texture2d<half> lodColor, constant ShadeFinalParams &P, constant ShadeFrame &f,
                               constant ShadeLook &L, constant ShadeGpu &g, constant ShadeResources &sr, thread float &lum,
                               texture2d<half> skyLut, sampler lutS) {
 	uint2 px = uint2(in.position.xy);
@@ -612,6 +612,20 @@ static float3 shadeFinalScene(ShadeFsOut in, texture2d<half> scene, texture2d<ha
 #endif
 	// M3: the End's sky where vanilla drew none (the dragon fight), then the Nether's layered glowing haze / the End's violet
 	// haze (shade_dims.metal), in open air
+	// DH fades its LOD colour over ordinary terrain without replacing the depth.
+	// Apply height haze only to the remaining near share. The far pass stores
+	// actual coverage in alpha, including holes and the outer distance fade.
+	if (hazeOn && P.dh.y > 0.0 && d > 0.0) {
+		float dist = length(wp);
+		if (dist > P.dh.x) {
+			constexpr sampler point(coord::normalized, filter::nearest, address::clamp_to_edge);
+			float coverage = float(lodColor.sample(point, uv).a);
+			float lod = coverage * (P.dh.x < 0.0 ? 1.0 : smoothstep(P.dh.x, P.dh.y, dist));
+			c = mix(c, float3(c0), lod);
+			T = mix(T, float3(1.0), lod);
+			sunGlow *= 1.0 - lod;
+		}
+	}
 	// r.w is a bit field: 1 = Distant Horizons drew into this frame (its LODs sit where depth is empty), 2 = M2.2's VL unjitter
 	bool dhDrew = (int(P.r.w) & 1) != 0;
 	// M3.3 (mcopt.shade.dhClear): with DH in the frame, the sky still goes where nothing drew: the pixel holds the frame's clear
@@ -748,22 +762,22 @@ static inline float3 shadeFinalEncode(float3 y, float4 position, constant ShadeF
 
 #define SHADE_FINAL_ARGS ShadeFsOut in [[stage_in]], texture2d<half> scene [[texture(0)]], texture2d<half> bloom [[texture(1)]], \
 	depth2d<float> depth [[texture(2)]], texture2d<half> bloom0 [[texture(3)]], texture2d<half> vlT [[texture(4)]], \
-	texture2d<half> vlD [[texture(5)]], texture2d<half> taaDepth [[texture(6)]], constant ShadeFinalParams &P [[buffer(0)]], constant ShadeFrame &f [[buffer(16)]], \
+	texture2d<half> vlD [[texture(5)]], texture2d<half> taaDepth [[texture(6)]], texture2d<half> lodColor [[texture(7)]], constant ShadeFinalParams &P [[buffer(0)]], constant ShadeFrame &f [[buffer(16)]], \
 	constant ShadeLook &L [[buffer(17)]], constant ShadeGpu &g [[buffer(18)]], constant ShadeResources &sr [[buffer(19)]], \
 	texture2d<half> skyLut [[texture(17)]], sampler lutS [[sampler(13)]]
 
 template <bool DIMS, bool LEAN = false>
 static inline float4 shadeFinalSdr(ShadeFsOut in, texture2d<half> scene, texture2d<half> bloom, depth2d<float> depth, texture2d<half> bloom0,
-                                   texture2d<half> vlT, texture2d<half> vlD, texture2d<half> taaDepth, constant ShadeFinalParams &P, constant ShadeFrame &f,
+                                   texture2d<half> vlT, texture2d<half> vlD, texture2d<half> taaDepth, texture2d<half> lodColor, constant ShadeFinalParams &P, constant ShadeFrame &f,
                                    constant ShadeLook &L, constant ShadeGpu &g, constant ShadeResources &sr, texture2d<half> skyLut, sampler lutS) {
 	float lum;
-	float3 c = shadeFinalScene<DIMS, LEAN>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, lum, skyLut, lutS);
+	float3 c = shadeFinalScene<DIMS, LEAN>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, lum, skyLut, lutS);
 	return float4(shadeFinalEncode<LEAN>(shadeDisplay(c, L), in.position, P, L, lum), 1.0);
 }
 
-fragment float4 shade_final(SHADE_FINAL_ARGS) { return shadeFinalSdr<false>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, skyLut, lutS); }
-fragment float4 shade_final_dims(SHADE_FINAL_ARGS) { return shadeFinalSdr<true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, skyLut, lutS); }
-fragment float4 shade_final_lean(SHADE_FINAL_ARGS) { return shadeFinalSdr<false, true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, skyLut, lutS); }
+fragment float4 shade_final(SHADE_FINAL_ARGS) { return shadeFinalSdr<false>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, skyLut, lutS); }
+fragment float4 shade_final_dims(SHADE_FINAL_ARGS) { return shadeFinalSdr<true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, skyLut, lutS); }
+fragment float4 shade_final_lean(SHADE_FINAL_ARGS) { return shadeFinalSdr<false, true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, skyLut, lutS); }
 
 // M3 XDR (E23; mcxdr.m composes at present): main gets the same SDR image with alpha 0 (what later draws -- hand, GUI --
 // cover gets alpha > 0), the second target the highlights' brightness above it, in linear Rec.709 (>= 0): the SDR curve
@@ -773,11 +787,11 @@ struct ShadeFinalXdrOut { float4 sdr [[color(0)]]; half4 excess [[color(1)]]; };
 
 template <bool DIMS, bool LEAN = false>
 static inline ShadeFinalXdrOut shadeFinalXdr(ShadeFsOut in, texture2d<half> scene, texture2d<half> bloom, depth2d<float> depth,
-                                             texture2d<half> bloom0, texture2d<half> vlT, texture2d<half> vlD, texture2d<half> taaDepth, constant ShadeFinalParams &P,
+                                             texture2d<half> bloom0, texture2d<half> vlT, texture2d<half> vlD, texture2d<half> taaDepth, texture2d<half> lodColor, constant ShadeFinalParams &P,
                                              constant ShadeFrame &f, constant ShadeLook &L, constant ShadeGpu &g, constant ShadeResources &sr,
                                              texture2d<half> skyLut, sampler lutS) {
 	float lum;
-	float3 c = shadeFinalScene<DIMS, LEAN>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, lum, skyLut, lutS);
+	float3 c = shadeFinalScene<DIMS, LEAN>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, lum, skyLut, lutS);
 	float3 y = shadeDisplay(c, L);
 	// (FT2.8, audit idx 39) only above the knee with a peak over SDR white: elsewhere h, boost and the excess are 0
 	float lc = shadeLuma(c), h = 0.0, boost = 0.0;
@@ -809,11 +823,11 @@ static inline float3 shadeFullHdr(float3 scene, constant ShadeLook &L, constant 
 
 template <bool DIMS, bool LEAN = false>
 static inline ShadeFinalXdrOut shadeFinalHdr(ShadeFsOut in, texture2d<half> scene, texture2d<half> bloom, depth2d<float> depth,
-                                             texture2d<half> bloom0, texture2d<half> vlT, texture2d<half> vlD, texture2d<half> taaDepth,
+                                             texture2d<half> bloom0, texture2d<half> vlT, texture2d<half> vlD, texture2d<half> taaDepth, texture2d<half> lodColor,
                                              constant ShadeFinalParams &P, constant ShadeFrame &f, constant ShadeLook &L,
                                              constant ShadeGpu &g, constant ShadeResources &sr, texture2d<half> skyLut, sampler lutS) {
 	float lum;
-	float3 c = shadeFinalScene<DIMS, LEAN>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, lum, skyLut, lutS);
+	float3 c = shadeFinalScene<DIMS, LEAN>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, lum, skyLut, lutS);
 	ShadeFinalXdrOut o;
 	// Compatibility image, with alpha reserved for subsequent hand/HUD coverage.
 	o.sdr = float4(shadeFinalEncode<LEAN>(shadeDisplay(c, L), in.position, P, L, lum), 0.0);
@@ -822,13 +836,13 @@ static inline ShadeFinalXdrOut shadeFinalHdr(ShadeFsOut in, texture2d<half> scen
 	return o;
 }
 
-fragment ShadeFinalXdrOut shade_final_hdr(SHADE_FINAL_ARGS) { return shadeFinalHdr<false>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, skyLut, lutS); }
-fragment ShadeFinalXdrOut shade_final_hdr_dims(SHADE_FINAL_ARGS) { return shadeFinalHdr<true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, skyLut, lutS); }
-fragment ShadeFinalXdrOut shade_final_hdr_lean(SHADE_FINAL_ARGS) { return shadeFinalHdr<false, true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, skyLut, lutS); }
+fragment ShadeFinalXdrOut shade_final_hdr(SHADE_FINAL_ARGS) { return shadeFinalHdr<false>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, skyLut, lutS); }
+fragment ShadeFinalXdrOut shade_final_hdr_dims(SHADE_FINAL_ARGS) { return shadeFinalHdr<true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, skyLut, lutS); }
+fragment ShadeFinalXdrOut shade_final_hdr_lean(SHADE_FINAL_ARGS) { return shadeFinalHdr<false, true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, skyLut, lutS); }
 
-fragment ShadeFinalXdrOut shade_final_xdr(SHADE_FINAL_ARGS) { return shadeFinalXdr<false>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, skyLut, lutS); }
-fragment ShadeFinalXdrOut shade_final_xdr_dims(SHADE_FINAL_ARGS) { return shadeFinalXdr<true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, skyLut, lutS); }
-fragment ShadeFinalXdrOut shade_final_xdr_lean(SHADE_FINAL_ARGS) { return shadeFinalXdr<false, true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, P, f, L, g, sr, skyLut, lutS); }
+fragment ShadeFinalXdrOut shade_final_xdr(SHADE_FINAL_ARGS) { return shadeFinalXdr<false>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, skyLut, lutS); }
+fragment ShadeFinalXdrOut shade_final_xdr_dims(SHADE_FINAL_ARGS) { return shadeFinalXdr<true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, skyLut, lutS); }
+fragment ShadeFinalXdrOut shade_final_xdr_lean(SHADE_FINAL_ARGS) { return shadeFinalXdr<false, true>(in, scene, bloom, depth, bloom0, vlT, vlD, taaDepth, lodColor, P, f, L, g, sr, skyLut, lutS); }
 
 // ---- bridge for mods that draw display-referred colours over the HDR world (Distant Horizons) ---------------------------
 fragment float4 shade_bridge_encode(ShadeFsOut in [[stage_in]], texture2d<half> scene [[texture(0)]], constant ShadeLook &L [[buffer(17)]]) {

@@ -49,6 +49,11 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 	private final Supplier<MetalAttachments> main;
 	private final Supplier<Output> output;
 	private final Runnable shadeGlobals;
+	/** The final shader needs to distinguish near surfaces from fogged LODs drawn over their depth. */
+	@FunctionalInterface public interface Composite {
+		void record(long lodColor, float start, float end);
+	}
+	private final Composite composite;
 	private final String prelude;
 	private final Map<Pipeline, Long> pipelines = new HashMap<>();
 	private final MetalAttachments terrain, fade;
@@ -58,7 +63,8 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 	private Object level;
 
 	/** Main is the display-referred scene, while output is the active world target selected for the final DH copy. */
-	public DhCompositor(MetalSubmission frames, Supplier<MetalAttachments> main, Supplier<Output> output, String prelude, Runnable shadeGlobals) {
+	public DhCompositor(MetalSubmission frames, Supplier<MetalAttachments> main, Supplier<Output> output, String prelude, Runnable shadeGlobals, Composite composite) {
+		this.composite = composite;
 		this.frames = frames; this.main = main; this.output = output; this.prelude = prelude; this.shadeGlobals = shadeGlobals;
 		post = new DhPost(this, frames);
 		terrain = new MetalAttachments(frames, true);
@@ -213,6 +219,7 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		Native.texture(frames.encoder(), 0, result(), sampler);
 		Native.draw(frames.encoder(), 3, 1, 0, 0);
 		copiedAt = frames.recordingIndex();
+		composite.record(0, 0, 0);
 	}
 
 	/** Fabric invokes this after entities and/or translucent terrain, according to the DH fade mode.
@@ -227,18 +234,21 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 			float near = RenderUtil.getNearClipPlaneInBlocks() + 16f;
 			var block = stack.calloc(96);
 			fadeUniforms(block, event, 0f);
-			block.putFloat(0, near * 1.5f).putFloat(4, near * 1.9f);
+			float start = near * 1.5f, end = near * 1.9f;
+			block.putFloat(0, start).putFloat(4, end);
 			block.putFloat(8, event.clientLevelWrapper.getMaxHeight());
-			block.putInt(12, Config.Client.Advanced.Debugging.lodOnlyMode.get() ? 1 : 0);
+			boolean lodOnly = Config.Client.Advanced.Debugging.lodOnlyMode.get();
+			block.putInt(12, lodOnly ? 1 : 0);
 			Native.bytes(enc, 0, MemoryUtil.memAddress(block.flip()), 96);
 			Native.texture(enc, 0, result(), sampler);
 			Native.texture(enc, 1, terrain.depth(), sampler);
 			Native.texture(enc, 2, scene.depth(), sampler);
 			Native.draw(enc, 3, 1, 0, 0);
+			composite.record(result(), lodOnly ? -1f : start, end);
 			if (loggedFades < 2) {
 				loggedFades++;
 				System.out.println("[mcopt] DH Metal terrain fade " + terrain.width() + "x" + terrain.height()
-					+ " frame " + copiedAt + " at " + near * 1.5f + ".." + near * 1.9f + " blocks");
+					+ " frame " + copiedAt + " at " + start + ".." + end + " blocks");
 			}
 		}
 	}

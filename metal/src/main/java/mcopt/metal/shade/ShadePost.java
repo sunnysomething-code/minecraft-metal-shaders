@@ -91,7 +91,7 @@ public final class ShadePost {
 
 	private static final List<Ordered> BEFORE_TONEMAP = new ArrayList<>();
 	private static volatile Ordered[] beforeSnapshot = new Ordered[0];
-	private static final long[] TMP1 = new long[1], TMP2 = new long[2], TMP7 = new long[7];
+	private static final long[] TMP1 = new long[1], TMP2 = new long[2], TMP8 = new long[8];
 	private static final Matrix4f MOTION_PREV_VP = new Matrix4f();
 	private static final Vector4f MOTION_W = new Vector4f(), MOTION_OLD = new Vector4f();
 
@@ -137,6 +137,18 @@ public final class ShadePost {
 	/** World passes are being redirected (between LevelRenderer.render HEAD and the tone map). */
 	private static boolean world;
 	private static boolean bridgeOpen, bridgeUsed;
+	// Borrow the existing LOD result only through this world's final pass. No extra render target.
+	private static long dhCoverage;
+	private static float dhFadeStart, dhFadeEnd;
+
+	/** The 1.20.1 native renderer bypasses the newer RenderPass redirect. */
+	public static void dhComposite(long lodColor, float start, float end) {
+		if (!world) return;
+		bridgeUsed = true;
+		dhCoverage = mcopt.metal.shade.dh.ShadeDh.directFrame() ? lodColor : 0;
+		dhFadeStart = start;
+		dhFadeEnd = end;
+	}
 	/** This HDR target pair has had a frame finished into it since its allocation (prevScene is readable next frame). */
 	private static boolean prevWritten;
 	private static @Nullable MetalTexture mainColor;
@@ -144,7 +156,7 @@ public final class ShadePost {
 	private static long enc;
 	/** Textures waiting for the frames that may still use them to finish: {handle, frame to release at}. */
 	private static final List<long[]> retired = new ArrayList<>();
-	private static final ByteBuffer params = ByteBuffer.allocateDirect(96).order(ByteOrder.LITTLE_ENDIAN);
+	private static final ByteBuffer params = ByteBuffer.allocateDirect(112).order(ByteOrder.LITTLE_ENDIAN);
 	private static boolean loggedDh;
 	/** This frame's live render size (the TAAU sub-rect of the HDR targets; = width x height without TAAU) and world depth. */
 	private static int liveWidth, liveHeight;
@@ -293,6 +305,7 @@ public final class ShadePost {
 		world = true;
 		bridgeOpen = false;
 		bridgeUsed = false;
+		dhCoverage = 0;
 		mcopt.metal.shade.dims.DimsDebug.beginFrame(); // M3.3 dev: mcopt.shade.passLog (off unless set)
 		vlLight = vlDist = 0;
 		liveWidth = w;
@@ -765,6 +778,7 @@ public final class ShadePost {
 		params.putFloat(vl ? vlAirFloor : 0f).putFloat(edgeFix)
 			.putFloat(airClamp ? airNegCap : (airNegCap > 1f ? -airNegCap : 0f))
 			.putFloat(fullHdr ? mcopt.metal.shade.dims.ShadeXdr.sceneBrightness() : 0f);
+		params.putFloat(dhFadeStart).putFloat(dhCoverage != 0 ? dhFadeEnd : 0f).putLong(0);
 		params.flip();
 		// (v12-opt + 2.0.1c + 2.0.1h) the lean final pass compiles with useTaaDepth=true and airNegCap=1 as constants
 		boolean lean = useTaaDepth && !dimsPass && !skyHazeActive && f.debug == 0f && upMode == 1f && (int) edgeFix == 0 && airNegCap <= 1f && Live.b("mcopt.shade.finalLean", true);
@@ -790,13 +804,14 @@ public final class ShadePost {
 			}
 			finalTarget = outScaled;
 		}
-		TMP7[0] = scene;
-		TMP7[1] = n > 1 ? bloomAccum[1] : scene;
-		TMP7[2] = depth;
-		TMP7[3] = n > 1 ? bloomLevels[0] : scene;
-		TMP7[4] = vl ? vlLight : scene;
-		TMP7[5] = vl ? vlDist : scene;
-		TMP7[6] = taaDepthTex != 0 ? taaDepthTex : scene;
+		TMP8[0] = scene;
+		TMP8[1] = n > 1 ? bloomAccum[1] : scene;
+		TMP8[2] = depth;
+		TMP8[3] = n > 1 ? bloomLevels[0] : scene;
+		TMP8[4] = vl ? vlLight : scene;
+		TMP8[5] = vl ? vlDist : scene;
+		TMP8[6] = taaDepthTex != 0 ? taaDepthTex : scene;
+		TMP8[7] = dhCoverage != 0 ? dhCoverage : scene;
 		if (xdr) {
 			int ow = targetW, oh = targetH;
 			int format = fullHdr ? ShadeRender.RGBA16F : ShadeRender.RG11B10F;
@@ -810,10 +825,10 @@ public final class ShadePost {
 			if (encoder != null && MetalBridge.tracing(encoder)) System.out.println("mcopt-metal trace: shade pass 'mcopt shade: final (XDR)'");
 			long finalPso = fullHdr ? (dimsPass && psoFinalHdrDims != 0 ? psoFinalHdrDims : lean ? psoFinalHdrLean : psoFinalHdr)
 				: (dimsPass && psoFinalXdrDims != 0 ? psoFinalXdrDims : lean ? psoFinalXdrLean : psoFinalXdr);
-			mcopt.metal.shade.dims.ShadeXdr.finalPass(enc, finalPso, finalTarget, xdrExcess, TMP7, params,
+			mcopt.metal.shade.dims.ShadeXdr.finalPass(enc, finalPso, finalTarget, xdrExcess, TMP8, params,
 				fullHdr ? "mcopt shade: final (full HDR)" : "mcopt shade: final (XDR)");
 		} else {
-			pass(dimsPass && psoFinalDims != 0 ? psoFinalDims : lean && psoFinalLean != 0 ? psoFinalLean : psoFinal, finalTarget, ShadeRender.DONT_CARE, TMP7,
+			pass(dimsPass && psoFinalDims != 0 ? psoFinalDims : lean && psoFinalLean != 0 ? psoFinalLean : psoFinal, finalTarget, ShadeRender.DONT_CARE, TMP8,
 				params, "mcopt shade: final");
 		}
 		if (upscale) {

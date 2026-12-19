@@ -10,6 +10,7 @@ import mcopt.metal.compat.dh.*;
 import mcopt.metal.mixin.blaze.LightTextureAccess;
 import mcopt.metal.shade.ShadeBindings;
 import mcopt.metal.shade.ShadeMsl;
+import mcopt.metal.shade.ShadePost;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
@@ -55,7 +56,7 @@ public final class MetalDhDefinition extends AbstractDhApiRenderDefinition imple
 	private DhCompositor compositor() {
 		if (compositor == null) {
 			compositor = new DhCompositor(MetalBackend.submission(), MetalDhDefinition::main,
-				() -> DhCompositor.Output.of(main()), ShadeMsl.prelude(), MetalDhDefinition::bind);
+				() -> DhCompositor.Output.of(main()), ShadeMsl.prelude(), MetalDhDefinition::bind, ShadePost::dhComposite);
 		}
 		return compositor;
 	}
