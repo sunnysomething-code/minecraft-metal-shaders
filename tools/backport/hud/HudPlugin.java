@@ -28,9 +28,15 @@ public final class HudPlugin implements IMixinConfigPlugin {
 		for (var method : target.methods) {
 			// The composite wrapper has already merged into Minecraft at this priority.
 			if (target.name.equals("net/minecraft/class_310") && !method.name.contains("runTick_blitToScreen")) continue;
+			// Moonlight wraps DynamicTexture.upload. Only replace its final GL mip generation.
+			// Keep the original map flag, texture allocation, level count and pixel transfer.
+			boolean map = target.name.equals("net/minecraft/class_1043");
+			if (map && !method.name.contains("forceMipMap")) continue;
 			for (var insn : method.instructions) {
 				if (!(insn instanceof MethodInsnNode call) || call.getOpcode() != Opcodes.INVOKESTATIC
 						|| !call.owner.startsWith("org/lwjgl/opengl/GL")) continue;
+				if (map && !(call.owner.equals("org/lwjgl/opengl/GL30")
+						&& call.name.equals("glGenerateMipmap") && call.desc.equals("(I)V"))) continue;
 				if (!supported.contains(call.name + call.desc))
 					throw new IllegalStateException("Unexpected HUD operation in " + name + ": " + call.name + call.desc);
 				call.owner = Type.getInternalName(HudState.class);
@@ -40,6 +46,9 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	public void preApply(String name, ClassNode target, String mixin, IMixinInfo info) {}
 	public String getRefMapperConfig() { return null; }
 	public boolean shouldApplyMixin(String name, String mixin) {
+		if (name.equals("net.minecraft.class_1043"))
+			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("moonlight")
+				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("1.20-2.16.39")).orElse(false);
 		if (mixin.endsWith(".ArmorLayerMixin"))
 			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("armor_model_api")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("1.0.0+1.20.1")).orElse(false);

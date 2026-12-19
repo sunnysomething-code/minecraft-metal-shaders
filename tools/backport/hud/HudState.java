@@ -9,6 +9,11 @@ import org.lwjgl.system.MemoryUtil;
 public final class HudState {
 	private static MetalTargets state() { return MetalBackend.targets(); }
 
+	public static void glGenerateMipmap(int target) {
+		if (target != 0x0DE1) throw new IllegalArgumentException("Expected a 2D map texture, got " + target);
+		state().generateBoundMipmaps();
+	}
+
 	public static int glGetInteger(int key) {
 		return switch (key) {
 			case 36006 -> state().drawFramebuffer();

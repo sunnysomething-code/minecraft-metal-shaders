@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 @Pseudo
 @Mixin(priority = 100, remap = false, targets = {
 	"net.minecraft.class_310",
+	"net.minecraft.class_1043",
 	"com.moulberry.axiom.core_rendering.AxiomRenderer",
 	"com.moulberry.axiom.utils.BoundFramebufferBackup",
 	"com.moulberry.axiom.utils.FramebufferUtils",
