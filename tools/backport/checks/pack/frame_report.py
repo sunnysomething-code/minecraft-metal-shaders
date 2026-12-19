@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Cross-check completed combined-pack timings with raw frame intervals and device samples."""
+import argparse
+import csv
+import json
+from math import ceil
+from pathlib import Path
+import re
+from statistics import mean
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def report(log):
+    data = log.read_text(errors="replace")
+    require("Probe timing, validation off" in data and "Metal API Validation Enabled" not in data,
+            "Expected a timing launch with Metal API validation off")
+    require("Metal command failed" not in data, "Metal command failure")
+    starts, ends, timings, cpus = [], [], [], []
+    phase = "idle"
+    for line in data.splitlines():
+        if "PROBE command bench " in line:
+            require(phase == "idle", "Overlapping timing requests")
+            phase = "warmup"
+        elif "PROBE INVALID" in line:
+            # A DH upload can cancel the ten-second warmup before any frame
+            # intervals are recorded. Never discard an already started sample.
+            require(phase == "warmup" and "PROBE INVALID timing DH upload burst" in line,
+                    "Invalid timing session")
+            print(log.name, "excluded warmup interrupted by DH uploads")
+            phase = "idle"
+        elif "PROBE sample " in line:
+            fields = dict(re.findall(r"(\w+)=(\[[^\]]+\]|\S+)", line))
+            if "PROBE sample start " in line:
+                require(phase == "warmup", "Unexpected sample start")
+                starts.append(fields)
+                phase = "active"
+            else:
+                require(phase == "active" and "PROBE sample end " in line, "Unexpected sample end")
+                ends.append(fields)
+                phase = "idle"
+        elif "PROBE TIMING " in line:
+            timings.append(dict(re.findall(r"(\w+)=([.\d]+)", line)))
+        elif "PROBE process CPU " in line:
+            cpus.append(float(line.split("CPU ")[1].split("%")[0]))
+    require(phase == "idle", "Incomplete timing request")
+    files = sorted(log.parent.glob(log.stem + "-*-frames.ns"),
+                   key=lambda p: int(p.name.split("-")[-2]))
+    require(len(files) == len(starts) == len(ends) == len(timings) == len(cpus) > 0, "Incomplete windows")
+    with log.with_name(log.stem + "-activity.csv").open(newline="") as f:
+        activity = list(csv.DictReader(f))
+    for path, start, end, logged, cpu in zip(files, starts, ends, timings, cpus):
+        for key in ("pid", "framebuffer", "worldSize"):
+            require(start[key] == end[key], "Window changed " + key)
+        dt = json.loads(path.read_text())
+        n = len(dt)
+        require(n == int(logged["frames"]) and n > 0 and min(dt) > 0, "Wrong frame interval file")
+        # The probe timestamps samples inside the reporting call, just after its
+        # frame clock read. Allow one millisecond of reporting skew.
+        elapsed = int(end["ns"]) - int(start["ns"])
+        require(abs(sum(dt) - elapsed) <= 1_000_000, "Frame clock mismatch")
+        ordered = sorted(dt)
+        values = dict(fps=1e9 / mean(dt), median=1e9 / ordered[n // 2],
+                      slowest1pct=1e9 / mean(ordered[-ceil(n / 100):]))
+        for key, value in values.items():
+            require(abs(float(logged[key]) - value) <= .0051, "Summary mismatch for " + key)
+        tails = [ordered[i] / 1e6 for i in (n // 2, 95*n//100, 99*n//100, n - 1)]
+        rows = [r for r in activity if r["pid"] == start["pid"]
+                and int(start["wall"]) <= int(r["wall_ns"]) / 1e6 <= int(end["wall"])]
+        require(len(rows) >= .9 * sum(dt) / 1e9, "Insufficient device samples")
+        rss = [int(r["rss_KiB"]) / 1024 for r in rows]
+        gpu = mean(float(r["Device Utilization %"]) for r in rows)
+        quarters = [round(1e9 / mean(dt[i*n//4:(i+1)*n//4])) for i in range(4)]
+        print(path.name, start["framebuffer"], start["worldSize"], n, "frames",
+              *(f"{k}={v:.2f}" for k, v in values.items()))
+        print("p50/p95/p99/max ms", *(f"{t:.3f}" for t in tails))
+        print(f'CPU {cpu:.1f}% GPU {gpu:.1f}% RSS {mean(rss):.0f}/{max(rss):.0f} MiB',
+              f'Metal {start["gpuMiB"]}/{end["gpuMiB"]} MiB thermal peak {end["thermalPeak"]}',
+              "quarters", quarters, "over 1/60 s", sum(t > 1e9 / 60 for t in dt))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("logs", type=Path, nargs="+")
+    for log in parser.parse_args().logs:
+        report(log)

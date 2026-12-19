@@ -406,3 +406,11 @@ The direct-call audit also found Moonlight's framebuffer export and the Custom P
 On M6 the GPU harness checked the draw colour in both formats, the destination guard and rejection of a short buffer. The affected native GPU checks, production remap and target validation passed. In the full isolated client the real Moonlight writer exported a 16×8 PNG. All 128 pixels matched. The helper exercised a 3×2 RGB subrectangle at a nonzero buffer position and inspected the transformed CPM class. Repeated after rejoin along with the map mip and armor tests. The whole CPM editor workflow remains open. Reviewed the final 87-8 and 87-9 composites with Axiom selection and the paint brush over Create, plus the moving gear series. No Metal validation error or new GL trace. Normal exit.
 
 Run 88 checked the new final shader binding without DH in the isolated base profile, with Metal validation enabled. Inspected the 1920×1080 auto, native and post-reload coastal views. No stale DH coverage, failed assertion or Metal command error observed. Normal exit.
+
+### Runs 89–90, December 20 — Full pack timing and map
+
+Run 89 used the remapped 1a833c0 build at 1920×1080 with 12 ordinary and 64 DH chunks. Inspected Xaero fullscreen frames 89-4 and 89-5 after camera and luminance checks. The map shows terrain, coastlines, markers and controls. Fullscreen map readiness checks the actual UI because DH rendering pauses while the map covers the world.
+
+Balanced averaged 170.97 FPS (95.85 1% low), Native 145.71 (86.77). Run 90 temporarily staged the pre-haze renderer and HUD from run 83. A DH upload cancelled the first warm-up. The subsequent 60 seconds had no LOD uploads and averaged 173.02 (91.73). This leaves most of the gap against run 70 unexplained. See the benchmark report and frame_report.py. Both processes exited normally. Restored the current four production JARs and compared the renderer and HUD to their build outputs. The manifest tool verified 124 unchanged mod JARs and 12 resource packs.
+
+The Catnip bytecode audit found direct GL_STENCIL_TEST toggles plus stencil clear, replace and equal operations. DelegatedStencilElement has callers in Create configuration screens, Ponder icons and Railways. This is a concrete compatibility gap. No evidence ties it to the historical LWJGL abort yet. Personal testing remains on hold.

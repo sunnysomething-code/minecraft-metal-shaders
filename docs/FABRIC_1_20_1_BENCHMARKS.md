@@ -63,3 +63,28 @@ Run 70 used renderer SHA-256 313adb9a4d0406789470b73f6c9abfeb8b00472740a337f3753
 | 70b | Native, 40 s | 157.60 / 159.54 / 97.61 | 6.268 / 9.155 / 9.641 / 18.293 | 102.9% / 100% | 4372 / 4677 | 1355 / 1359 | 158, 158, 157, 158 |
 
 Compared with 62a and 62b, mean FPS increased by 6.4% and 6.1%. The 1% lows rose by 22.0% and 10.0%. Two and one frames respectively exceeded 16.67 ms. Sampled peak thermal state stayed nominal. RSS was higher in the repeats. The new CPU snapshots occupy 512 KiB per standard scratch page, with larger pages for oversized sprites. JVM memory varies with allocation and collection. These paired windows do not establish causality for the entire difference.
+
+### 20 December 2026 compatibility build
+
+Renderer revision `1a833c0`, SHA-256 `59ba0c6262501c4149a05e0961fe0bc8985113d0bbe537de9f27348018b37662`. Run 89 used the combined isolated profile at 1920×1080 with Balanced, Epic, 12 ordinary chunks and 64 DH chunks. It used the same benchmark camera, time, 6 GiB Java heap limit, 10-second warm-up and pack selection as run 70. Grand Teleport took 8.50 seconds. Geometry passed its readiness check 6.05 seconds after landing. The pack reload took another 22.22 seconds through the geometry gate. Timing excluded these intervals. Metal validation and the GL observer were off.
+
+| Run | Internal size | Seconds | Mean / median / 1% low FPS | Frame ms, p50 / p95 / p99 / max | CPU / device GPU | RSS MiB mean / peak | Metal MiB start / end | FPS by quarter |
+|---|---|---:|---|---|---|---|---|---|
+| 89a | 1536×864 | 60 | 170.97 / 174.44 / 95.85 | 5.733 / 8.624 / 9.613 / 19.351 | 103.4% / 99.9% | 2938 / 3151 | 1350 / 1350 | 172, 169, 171, 171 |
+| 89b | 1920×1080 | 40 | 145.71 / 148.35 / 86.77 | 6.741 / 9.765 / 10.713 / 23.364 | 94.0% / 97.4% | 1893 / 1966 | 1388 / 1388 | 145, 146, 146, 146 |
+
+Each window had two frames over 16.67 ms. The thermal state stayed nominal during sampling. Both runs began with 195 DH draws and 4,443,792 vertices. The first had no DH uploads and the second had 64, with a net change of four vertices. The device was busy throughout. Utilisation alone cannot separate game and desktop workloads.
+
+Compared with run 70, mean FPS fell 8.4% at 80% scale and 7.5% at Native. The OS changed from macOS 27.2.1 to 27.3 and the LOD vertex count increased by 0.86%. System compression and swap were in use. Falling resident memory in run 89 does not demonstrate a reduction in allocations. These short windows cannot establish thermal equilibrium or exclude slow leaks.
+
+### Same-session control
+
+Run 90 used the archived run 83 renderer (`e9b7e256ea67e72fc67a02415d3a7b43fa3aee14cf4a9e85ac67dfd4a16b8b72`) and matching HUD adapter with the same camera, OS and Balanced configuration as 89a. A DH upload burst cancelled the first warm-up eight seconds in, before sampling began. The fresh 60-second window recorded 10,381 frames, 195 draws, 4,443,772 visible DH vertices and no DH uploads.
+
+| Run | Internal size | Mean / median / 1% low FPS | Frame ms, p50 / p95 / p99 / max | CPU / device GPU | RSS MiB mean / peak | Metal MiB start / end | FPS by quarter |
+|---|---|---|---|---|---|---|---|
+| 90 | 1536×864 | 173.02 / 177.63 / 91.73 | 5.630 / 8.779 / 9.692 / 41.985 | 102.0% / 100% | 3293 / 3679 | 1286 / 1286 | 173, 174, 173, 172 |
+
+Thermal state remained nominal. Four frames exceeded 16.67 ms. Run 89a averaged 1.2% below this control with a higher 1% low. Neither that small difference nor the single long frame in the control establishes a causal effect. Most of the difference from run 70 also occurs with the earlier renderer. This pair does not isolate the OS, desktop load, memory pressure or individual shader costs.
+
+Use `python3 tools/backport/checks/pack/frame_report.py PATH/89.log PATH/90.log` in the source checkout with the local frame interval files and per-process activity CSVs beside their logs. The report checks frame counts, clocks, FPS calculations and device sample coverage. It reports a cancelled DH warm-up separately and rejects invalidated samples.
