@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 package probe;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.nio.FloatBuffer;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.function.Consumer;
+import javax.imageio.ImageIO;
+import org.lwjgl.BufferUtils;
 import mcopt.metal.MetalBackend;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -65,6 +72,43 @@ public final class PackRenderChecks {
 			}
 		} finally {
 			toggle.invoke(null, original);
+		}
+	}
+
+	/** Exercise the actual Moonlight PNG writer and the CPM framebuffer read contract. */
+	public static void export(Path directory) throws Exception {
+		Class.forName("com.tom.cpm.client.Panel3dImpl");
+		var hud = Class.forName("mcopt.compat.hud.HudState");
+		var reader = hud.getMethod("glReadPixels", int.class, int.class, int.class,
+			int.class, int.class, int.class, FloatBuffer.class);
+		var type = Class.forName("net.mehvahdjukaar.moonlight.api.client.texture_renderer.FrameBufferBackedDynamicTexture");
+		var newImage = type.getConstructor(ResourceLocation.class, int.class, int.class, Consumer.class);
+		var targets = MetalBackend.targets();
+		int oldRead = targets.readFramebuffer(), oldDraw = targets.drawFramebuffer();
+		try (var image = (AutoCloseable)newImage.newInstance(new ResourceLocation("probe", "export"), 16, 8, null)) {
+			var target = (RenderTarget)type.getMethod("getFrameBuffer").invoke(image);
+			target.setClearColor(1, 0.5f, 0, 1);
+			target.clear(false);
+			var save = type.getMethod("saveTextureToFile", Path.class, String.class);
+			var paths = (List<?>)save.invoke(image, directory, "test");
+			var png = ImageIO.read(((Path)paths.get(0)).toFile());
+			if (png.getWidth() != 16 || png.getHeight() != 8) throw new AssertionError("Export size");
+			for (int y = 0; y < 8; y++)
+				for (int x = 0; x < 16; x++) {
+					int c = png.getRGB(x, y);
+					if (c != 0xffff8000 && c != 0xffff7f00) throw new AssertionError("ARGB " + Integer.toHexString(c));
+				}
+			targets.bind(0x8CA8, target.frameBufferId);
+			var rgb = BufferUtils.createFloatBuffer(20);
+			rgb.position(1).limit(19);
+			reader.invoke(null, 1, 2, 3, 2, 6407, 5126, rgb);
+			if (rgb.position() != 1 || rgb.get(0) != 0) throw new AssertionError("Buffer position");
+			for (int i = 1; i < 19; i += 3)
+				if (rgb.get(i) != 1 || Math.abs(rgb.get(i + 1) - 0.5f) > .003f || rgb.get(i + 2) != 0)
+					throw new AssertionError("RGB subregion");
+		} finally {
+			targets.bind(0x8CA8, oldRead);
+			targets.bind(0x8CA9, oldDraw);
 		}
 	}
 }

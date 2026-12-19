@@ -3,6 +3,9 @@ package mcopt.compat.hud;
 
 import mcopt.metal.MetalBackend;
 import mcopt.metal.blaze.MetalTargets;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
 import org.lwjgl.system.MemoryUtil;
 
 /** Share existing Metal state with the production HUD and editor overlays. */
@@ -12,6 +15,37 @@ public final class HudState {
 	public static void glGenerateMipmap(int target) {
 		if (target != 0x0DE1) throw new IllegalArgumentException("Expected a 2D map texture, got " + target);
 		state().generateBoundMipmaps();
+	}
+
+	/** Moonlight saves the level-zero framebuffer texture as Java ARGB integers. */
+	public static void glPixelStorei(int key, int value) { state().pixelStore(key, value); }
+
+	public static int glGetTexLevelParameteri(int target, int level, int key) {
+		if (target != 3553 || level != 0) throw new IllegalArgumentException("Expected 2D texture level zero");
+		var image = state().boundColorAttachment();
+		return switch (key) {
+			case 4096 -> image.width();
+			case 4097 -> image.height();
+			default -> throw new IllegalArgumentException("Unexpected texture query " + key);
+		};
+	}
+
+	public static void glGetTexImage(int target, int level, int format, int type, IntBuffer dst) {
+		if (target != 3553 || level != 0 || format != 32993 || type != 33639
+				|| !dst.isDirect() || dst.isReadOnly() || dst.order() != ByteOrder.nativeOrder())
+			throw new IllegalArgumentException("Expected a writable native ARGB buffer");
+		var image = state().boundColorAttachment();
+		state().readPixels(image, 0, 0, image.width(), image.height(), format, type,
+			MemoryUtil.memAddress(dst), 4L * dst.remaining());
+	}
+
+	/** Custom Player Models captures a bottom-origin subrectangle before scaling the preview. */
+	public static void glReadPixels(int x, int y, int w, int h, int format, int type, FloatBuffer dst) {
+		if (format != 6407 || type != 5126 || !dst.isDirect() || dst.isReadOnly() || dst.order() != ByteOrder.nativeOrder())
+			throw new IllegalArgumentException("Expected a writable native RGB float buffer");
+		var targets = state();
+		targets.readPixels(targets.readTarget(), x, y, w, h, format, type,
+			MemoryUtil.memAddress(dst), 4L * dst.remaining(), true);
 	}
 
 	public static int glGetInteger(int key) {

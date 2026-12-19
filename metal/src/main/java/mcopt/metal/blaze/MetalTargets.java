@@ -176,6 +176,12 @@ public final class MetalTargets implements AutoCloseable {
 	}
 
 	public Target boundAttachment() { return attachmentNames.get(boundTextures[activeUnit]); }
+	public MetalAttachments boundColorAttachment() {
+		var target = boundAttachment();
+		if (target == null || target.color != boundTextures[activeUnit])
+			throw new IllegalStateException("Expected a bound framebuffer color texture");
+		return target.attachments;
+	}
 
 	public BlazeTexture currentImage() {
 		var image = images.get(boundTextures[activeUnit]);
@@ -198,14 +204,21 @@ public final class MetalTargets implements AutoCloseable {
 	}
 
 	public void readPixels(MetalAttachments a, int x, int y, int w, int h, int format, int type, long dst, long available) {
+		readPixels(a, x, y, w, h, format, type, dst, available, false);
+	}
+
+	/** GL framebuffer captures count rows from the bottom. Texture downloads keep storage order. */
+	public void readPixels(MetalAttachments a, int x, int y, int w, int h, int format, int type, long dst, long available, boolean bottomUp) {
 		if (w == 0 || h == 0) return;
 		boolean floatDepth = format == 0x1902 && type == 0x1406;
-		if ((!floatDepth && type != 0x1401) || dst == 0 || x < 0 || y < 0 || w < 0 || h < 0 || x > a.width() - w || y > a.height() - h)
+		boolean floatRgb = format == 0x1907 && type == 0x1406;
+		boolean packedBgra = format == 0x80E1 && type == 0x8367;
+		if ((!floatDepth && !floatRgb && !packedBgra && type != 0x1401) || dst == 0 || x < 0 || y < 0 || w < 0 || h < 0 || x > a.width() - w || y > a.height() - h)
 			throw new IllegalArgumentException("Invalid framebuffer read");
 		boolean depth = format == 0x1902, bgr = format == 0x80E0;
-		int channels = floatDepth ? 4 : depth ? 1 : bgr ? 3 : TexturePixels.channels(format);
-		long start = pack.start(w, channels), stride = pack.pitch(w, channels);
-		if (Math.addExact(start, (h - 1L) * stride + (long)w * channels) > available)
+		int bytes = floatRgb ? 12 : floatDepth || packedBgra ? 4 : depth ? 1 : bgr ? 3 : TexturePixels.channels(format);
+		long start = pack.start(w, bytes), stride = pack.pitch(w, bytes);
+		if (Math.addExact(Math.addExact(start, Math.multiplyExact(h - 1L, stride)), (long)w * bytes) > available)
 			throw new IllegalArgumentException("Insufficient pixel pack storage");
 		long source = depth ? a.depth() : a.color();
 		if (source == 0) throw new IllegalStateException("Missing framebuffer attachment");
@@ -213,21 +226,31 @@ public final class MetalTargets implements AutoCloseable {
 		long buffer = MetalCalls.mcl_shared_tracked_buffer(context, (long)pitch * h);
 		if (buffer == 0) throw new OutOfMemoryError("Metal framebuffer readback");
 		try {
-			MetalCalls.mc_blit_texture_to_buffer(encoder, source, 0, x, y, w, h, buffer, 0, pitch);
+			MetalCalls.mc_blit_texture_to_buffer(encoder, source, 0, x, bottomUp ? a.height() - y - h : y, w, h, buffer, 0, pitch);
 			frames.drain();
 			long row = MetalCalls.mc_buffer_contents(buffer);
 			for (int i = 0; i < h; i++, row += pitch) {
-				long out = dst + start + i * stride;
+				long out = dst + start + (bottomUp ? h - 1 - i : i) * stride;
 				if (floatDepth) {
 					for (int j = 0; j < w; j++)
 						MemoryUtil.memPutFloat(out + j * 4L, 1f - MemoryUtil.memGetFloat(row + j * 4L));
 				} else if (depth) {
 					for (int j = 0; j < w; j++)
 						MemoryUtil.memPutByte(out + j, (byte)Math.round(255 * (1f - MemoryUtil.memGetFloat(row + j * 4L))));
+				} else if (floatRgb) {
+					// CPM reads normalized RGB floats.
+					for (int j = 0; j < w; j++) for (int k = 0; k < 3; k++)
+						MemoryUtil.memPutFloat(out + j * 12L + k * 4L, (MemoryUtil.memGetByte(row + j * 4L + k) & 255) / 255f);
+				} else if (packedBgra) {
+					// BGRA + UNSIGNED_INT_8_8_8_8_REV gives a Java ARGB integer.
+					for (int j = 0; j < w; j++) {
+						int c = MemoryUtil.memGetInt(row + j * 4L);
+						MemoryUtil.memPutInt(out + j * 4L, (c & 0xff00ff00) | ((c & 255) << 16) | ((c >>> 16) & 255));
+					}
 				} else if (bgr) {
 					for (int j = 0; j < w; j++) for (int k = 0; k < 3; k++)
 						MemoryUtil.memPutByte(out + j * 3L + k, MemoryUtil.memGetByte(row + j * 4L + 2 - k));
-				} else TexturePixels.copy(row, out, w, 4, 4, channels, channels);
+				} else TexturePixels.copy(row, out, w, 4, 4, bytes, bytes);
 			}
 		} finally { MetalCalls.mcl_release(buffer); }
 	}

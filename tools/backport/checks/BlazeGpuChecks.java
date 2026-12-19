@@ -93,7 +93,25 @@ final class BlazeGpuChecks {
 			var depth = stack.mallocFloat(1);
 			targets.readPixels(target.attachments, 4, 4, 1, 1, 0x1902, 0x1406, MemoryUtil.memAddress(depth), 4);
 			CoreChecks.close(depth.get(0), 0.25f);
+			var rgb = stack.mallocFloat(7);
+			rgb.put(6, 42f);
+			targets.readPixels(target.attachments, 4, 3, 1, 2, 0x1907, 0x1406, MemoryUtil.memAddress(rgb), 24, true);
+			for (int i = 0; i < 6; i += 3) {
+				CoreChecks.close(rgb.get(i), 1f);
+				CoreChecks.close(rgb.get(i + 1), 127f / 255f);
+				CoreChecks.close(rgb.get(i + 2), 0f);
+			}
+			CoreChecks.close(rgb.get(6), 42f);
+			try {
+				targets.readPixels(target.attachments, 4, 3, 1, 2, 0x1907, 0x1406, MemoryUtil.memAddress(rgb), 23, true);
+				throw new AssertionError("Accepted undersized RGB output");
+			} catch (IllegalArgumentException expected) {
+				CoreChecks.check(expected.getMessage().contains("pack storage"), "RGB bounds check");
+			}
 			targets.bindTexture(target.color);
+			var argb = stack.mallocInt(1);
+			targets.readPixels(targets.boundColorAttachment(), 4, 4, 1, 1, 0x80E1, 0x8367, MemoryUtil.memAddress(argb), 4);
+			CoreChecks.check(argb.get(0) == 0xffff7f00, "packed framebuffer export ARGB");
 			target.parameter(10241, 9984);
 			target.parameter(33083, 3);
 			targets.generateBoundMipmaps();

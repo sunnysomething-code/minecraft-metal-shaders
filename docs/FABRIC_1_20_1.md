@@ -19,7 +19,7 @@ Omit Sodium and Iris from the Metal instance. Indium and Sodium Extra depend on 
 
 | Copy from adapters/ into mods/ | When to install |
 |---|---|
-| mcopt-metal-hud-0.1.0.jar | For the combined pack, including Create Better FPS 1.1.2, Ponder 1.0.91, Armor Model API 1.0.0+1.20.1, Moonlight 1.20-2.16.39, HUD integrations and Axiom. Keeps Create's standard vertex path and buffer reset. |
+| mcopt-metal-hud-0.1.0.jar | For the combined pack, including Create Better FPS 1.1.2, Ponder 1.0.91, Armor Model API 1.0.0+1.20.1, Moonlight 1.20-2.16.39, Custom Player Models 0.6.27a, HUD integrations and Axiom. Keeps Create's standard vertex path and buffer reset. |
 | mcopt-metal-axiom-0.1.0.jar | With Axiom 6.1.5 and the HUD adapter. Supplies the native ImGui draw path. |
 | mcopt-metal-maps-0.1.0.jar | With **both** Xaero's Minimap 26.6.0 and World Map 1.47.0. Supplies texture and map state handling and services shape queries during emergency saves. |
 

@@ -46,7 +46,10 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	public void preApply(String name, ClassNode target, String mixin, IMixinInfo info) {}
 	public String getRefMapperConfig() { return null; }
 	public boolean shouldApplyMixin(String name, String mixin) {
-		if (name.equals("net.minecraft.class_1043"))
+		if (name.equals("com.tom.cpm.client.Panel3dImpl"))
+			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("cpm")
+				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("0.6.27a")).orElse(false);
+		if (name.equals("net.minecraft.class_1043") || name.endsWith(".FrameBufferBackedDynamicTexture"))
 			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("moonlight")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("1.20-2.16.39")).orElse(false);
 		if (mixin.endsWith(".ArmorLayerMixin"))
