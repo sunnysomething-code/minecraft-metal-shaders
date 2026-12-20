@@ -11,7 +11,7 @@ Run 68 enumerated 168 options on 12 pages. A control appearing on screen counts 
 | Area | Evidence | Remaining verification |
 |---|---|---|
 | Presets and looks | Quality, Ultra, Performance and Balanced selected. Storybook, Natural and Epic changed the same view in 68-12 to 14. | Compare each override after a preset change and a fresh launch. |
-| Directional and local light | Corrected world-space normals and duplicate Create shading. Runs 78–81 cover gears, shafts, motor, bearing, moving log, Copycats, snow golem, held torch and sword. | Check more animated entity models and corner light samples in a dense build. |
+| Directional and local light | Corrected world-space normals and duplicate Create shading. Runs 78–81 cover gears, shafts, motor, bearing, moving log, Copycats, snow golem, held torch and sword. | Runs 97–98 verified genuine dark corners at an adjacent log and 27,288 packed-light samples after fixing stale Create Better FPS light. Check dense contraptions and other animated models. |
 | Occlusion and indirect light | Baked vertex occlusion and the original bounce and ambient terms remain. Observed contact darkening and lit interiors. | Isolate bounce, cave lighting and AO against the same geometry. No separate path-traced GI claim. |
 | Shadows | Moving and static shadows visible on the platform and through windows. | Compare PCSS, resolution, distance, tinted glass, cloud and entity shadow options separately. |
 | Water, reflections and translucency | Coastal views from two elevations, underwater kelp and light shafts, ice variants, glass and rain. Near water and LOD water both draw. | Run 86 isolated reflection strength and SSR. Check swell, caustics and sorting in motion. |
@@ -21,6 +21,17 @@ Run 68 enumerated 168 options on 12 pages. A control appearing on screen counts 
 | Temporal reconstruction | Native and reduced world targets, adaptive scaling and full-size UI exercised. Run 81 progressed from 854×480 to 1920×1080 with a 1536×864 world. | Quantify disocclusion, ghosting and motion blur. The reference compares scales to MetalFX in help text. No MTLFX implementation was found in its Metal module. |
 | DH 3.4.0 | Native indexed opaque and translucent draws, fade callbacks, fog and water observed. Runs 68 and 79 compare 32 Performance and 64 Balanced. Run 81 crosses dimensions. | Run 86 reduced the median near ocean step by over 85% at both radii. The distant high-altitude grid edge remains visible, especially at 32 chunks. Check sustained generation, distant shadows, additional radii and seam motion. Newer DH releases have no established advantage in these tests and are unverified. |
 | Performance controls | The companion benchmark report records different internal sizes and effective DH distances, with validation off during timing. | Runs 89–90 compare the haze fix with a same-session control. Repeat on final binaries and check sustained thermal behavior. |
+
+## Implementation status against the reference
+
+| Classification | Scope |
+|---|---|
+| Implemented and verified in the stated checks | Menu enumeration, selected preset persistence, normal-space correction, separate SSR and reflection strength changes, and the exposure response measured above. |
+| Implemented and partially verified | All broader visual categories above. Most still lack matched comparisons for every control. |
+| Incomplete | High-altitude LOD boundary blending and the long-distance coverage tests. |
+| Missing | No additional missing upstream effect has been established by this audit. Untested settings remain open. |
+| Hardware-dependent | Display EDR and sustained performance under thermal pressure. |
+| Version-specific | The 1.20.1 settings screen, compact vertex decoder, LOD hooks and compatibility adapters differ from the reference. Do not infer a MetalFX requirement from tooltip text alone. |
 
 ## Compatibility and release holds
 
