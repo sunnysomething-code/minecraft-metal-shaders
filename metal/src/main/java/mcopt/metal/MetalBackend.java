@@ -60,6 +60,11 @@ public final class MetalBackend {
 	public static BlazePrograms programs() { return programs; }
 	public static BlazeVertices vertices() { return vertices; }
 	public static boolean active() { return surface != null; }
+
+	/** Fail on the Java side while the original caller and method signature are still available. */
+	public static void requireGlContext(String operation) {
+		if (active()) throw new UnsupportedOperationException("OpenGL dispatch on a Metal window: " + operation);
+	}
 	public static void drain() { surface.drain(); }
 	public static mcopt.metal.blaze.MetalSubmission submission() { return surface.submission(); }
 	public static long encoder() { return surface.encoder(); }

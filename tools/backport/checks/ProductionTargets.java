@@ -98,8 +98,47 @@ public final class ProductionTargets {
 		}
 	}
 
+	private static void dispatch(JarFile mod, JarFile game, JarFile dh) throws Exception {
+		// Run the actual packaged plugin on a fresh copy of each target. In particular
+		// the APPLE variant bypasses GLxx entirely and dispatches via JNI.callPV/callV.
+		var url = new java.io.File(mod.getName()).toURI().toURL();
+		try (var loader = new java.net.URLClassLoader(new java.net.URL[]{url}, ProductionTargets.class.getClassLoader())) {
+			var config = json(mod, "mcopt-metal.mixins.json");
+			var plugin = (org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin)
+				loader.loadClass(config.get("plugin").getAsString()).getConstructor().newInstance();
+			int direct = 0, indirect = 0;
+			for (String name : List.of("blaze.FramebufferStateMixin", "blaze.BooleanDispatchMixin", "blaze.DhDispatchMixin")) {
+				String full = config.get("package").getAsString() + "." + name;
+				var mixin = read(mod, full.replace('.', '/'));
+				var annotation = annotations(mixin.visibleAnnotations, mixin.invisibleAnnotations).stream()
+					.filter(a -> a.desc.endsWith("/Mixin;")).findFirst().orElseThrow();
+				var names = new ArrayList<String>();
+				for (var type : list(value(annotation, "value"))) names.add(((Type)type).getInternalName());
+				for (var type : list(value(annotation, "targets"))) names.add(type.toString().replace('.', '/'));
+				for (String owner : names) {
+					var node = read(owner.startsWith("com/seibel/") ? dh : game, owner);
+					context = owner;
+					plugin.postApply(owner.replace('/', '.'), node, full, null);
+					for (var method : node.methods) for (var insn : method.instructions) {
+						if (!(insn instanceof MethodInsnNode call) || call.getOpcode() != Opcodes.INVOKESTATIC) continue;
+						if (call.owner.startsWith("org/lwjgl/opengl/") && call.name.matches("n?gl[A-Z].*")) direct++;
+						else if (call.owner.equals("org/lwjgl/system/JNI")) indirect++;
+						else continue;
+						check(insn.getPrevious() instanceof MethodInsnNode guard && guard.owner.equals("mcopt/metal/MetalBackend")
+							&& guard.name.equals("requireGlContext") && guard.desc.equals("(Ljava/lang/String;)V")
+							&& guard.getPrevious() instanceof LdcInsnNode message && message.cst.toString().endsWith(call.name + call.desc),
+							method.name + " missing dispatch check for " + call.name);
+					}
+				}
+			}
+			check(direct > 0 && indirect == 3, "expected GL dispatch and all three DH 3.4 APPLE VAO calls");
+			System.out.println("Verified guarded calls in raw production targets: " + direct + " GL, " + indirect + " indirect JNI");
+		}
+	}
+
 	public static void main(String[] args) throws Exception {
 		try (JarFile mod = new JarFile(args[0]); JarFile mc = new JarFile(args[1]); JarFile dh = new JarFile(args[2])) {
+			dispatch(mod, mc, dh);
 			var metadata = json(mod, "fabric.mod.json");
 			for (var file : metadata.getAsJsonArray("mixins")) {
 				var config = json(mod, file.getAsString());
