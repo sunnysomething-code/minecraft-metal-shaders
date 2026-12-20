@@ -16,6 +16,13 @@ public final class HudState {
 	public static void testMask() { state().drawTarget().testMask(); }
 	public static void endMask() { state().drawTarget().endMask(); }
 
+	/** owo copies the main target before binding it as the blur shader's input. */
+	public static void glBindFramebuffer(int target, int id) { state().bind(target, id); }
+	public static void glBlitFramebuffer(int sx, int sy, int sr, int st, int dx, int dy, int dr, int dt,
+			int mask, int filter) {
+		state().blitFramebuffer(sx, sy, sr, st, dx, dy, dr, dt, mask, filter);
+	}
+
 	public static void glGenerateMipmap(int target) {
 		if (target != 0x0DE1) throw new IllegalArgumentException("Expected a 2D map texture, got " + target);
 		state().generateBoundMipmaps();

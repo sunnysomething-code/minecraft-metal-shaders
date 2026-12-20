@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 	"com.moulberry.axiom.utils.BoundFramebufferBackup",
 	"com.moulberry.axiom.utils.FramebufferUtils",
 	"squeek.appleskin.client.HUDOverlayHandler",
+	"io.wispforest.owo.shader.BlurProgram",
 	"io.wispforest.owo.ui.base.BaseOwoHandledScreen$SlotComponent",
 	"io.wispforest.owo.ui.util.ScissorStack",
 	"dev.tr7zw.trender.gui.client.Scissors",

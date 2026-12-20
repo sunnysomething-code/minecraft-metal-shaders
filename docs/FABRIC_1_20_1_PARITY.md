@@ -25,6 +25,7 @@ Run 68 enumerated 168 options on 12 pages. A control appearing on screen counts 
 ## Compatibility and release holds
 
 * The 132-entry installation inventory distinguishes unchanged files, adapters, version updates, replacements and holds. Loading a mod does not certify every rendering branch.
+* Run 93 covered the Steam and Rails configuration screen, six actual Railways and Ponder icons, the owo 0.11.2+1.20 blur shader and three Ponder tutorials (mechanical bearing, belts and train assembly). Train operation in a world still needs testing.
 * Create uses Flywheel's standard rendering path. Its instanced OpenGL backend has no native implementation here. Test the same moving machine at several instance counts before considering a new backend.
 * The isolated profile exercised Axiom's composite, selection and editing paths, fresh Xaero map caches and Chipped glass with Athena. Run 89 captures 4 and 5 show terrain, coastlines, markers and controls on the settled fullscreen Xaero map. Check third-party editor extensions, migrated map caches, pack-specific connected textures, JEI integration and entity models independently.
 * The previous native abort reached LWJGL's fatal handler. The triggering operation remains unidentified. A separate local abort in Catnip’s framebuffer copy was reproduced and corrected. Run 92 verified the Ponder 1.0.91 configuration mask and the return to normal rendering after a reload. MaLiLib shader program calls still require review.
