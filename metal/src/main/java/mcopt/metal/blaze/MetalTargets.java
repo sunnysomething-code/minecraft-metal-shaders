@@ -313,6 +313,31 @@ public final class MetalTargets implements AutoCloseable {
 	public MetalAttachments drawTarget() { return write != null ? write.attachments : defaultBuffer(); }
 	public MetalAttachments readTarget() { return read != null ? read.attachments : defaultBuffer(); }
 
+	/** Catnip copies the window into a second framebuffer and then draws its UI there.
+	 * At 1:1 scale nearest and linear filtering both sample exact texel centres. */
+	public void blitFramebuffer(int x0, int y0, int x1, int y1, int u0, int v0, int u1, int v1, int mask, int filter) {
+		var src = readTarget();
+		var dst = drawTarget();
+		if (mask == 0x100 && filter == 0x2600 && !scissor && x0 == 0 && y0 == 0 && u0 == 0 && v0 == 0
+				&& x1 == src.width() && y1 == src.height() && u1 == dst.width() && v1 == dst.height()) {
+			dst.copyDepthFrom(src);
+			return;
+		}
+		if (mask != 0x4000 || (filter != 0x2600 && filter != 0x2601) || src.colorFormat() != dst.colorFormat()
+				|| x0 < 0 || y0 < 0 || u0 < 0 || v0 < 0 || x1 > src.drawWidth() || y1 > src.drawHeight()
+				|| u1 > dst.drawWidth() || v1 > dst.drawHeight() || x1 < x0 || y1 < y0
+				|| x1 - x0 != u1 - u0 || y1 - y0 != v1 - v0 || src.drawColor() == dst.drawColor())
+			throw new UnsupportedOperationException("Metal framebuffer blit " + readFramebuffer() + " -> " + drawFramebuffer()
+				+ ", mask=" + mask + ", filter=" + filter + ", " + (x1-x0) + "x" + (y1-y0) + " -> " + (u1-u0) + "x" + (v1-v0));
+		int left = scissor ? Math.max(u0, sx) : u0;
+		int bottom = scissor ? Math.max(v0, sy) : v0;
+		int right = scissor ? (int)Math.min(u1, (long)sx + sw) : u1;
+		int top = scissor ? (int)Math.min(v1, (long)sy + sh) : v1;
+		if (left >= right || bottom >= top) return;
+		MetalCalls.mc_blit_texture_to_texture(encoder, src.drawColor(), dst.drawColor(), 0,
+			left, dst.drawHeight() - top, x0 + left - u0, src.drawHeight() - (y0 + top - v0), right - left, top - bottom);
+	}
+
 	public void viewport(int x, int y, int w, int h) {
 		if (w < 0 || h < 0) throw new IllegalArgumentException("Negative viewport");
 		vx = x; vy = y; vw = w; vh = h;

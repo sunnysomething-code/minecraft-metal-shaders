@@ -24,6 +24,7 @@ typedef struct {
 	id<MTLRenderCommandEncoder> render;
 	id<MTLTexture> colors[MAX_COLORS];  // attachments of `render`, compared by identity only
 	id<MTLTexture> depth;
+	id<MTLTexture> stencil;  // optional Blaze UI mask, valid while render is open
 	int colorCount;
 	int width, height;  // of `render`'s viewport
 	// Attachments whose contents died while `render` was open (the game cleared them): bit i = color i, bit 8 = depth.

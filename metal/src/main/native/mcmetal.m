@@ -408,8 +408,16 @@ id<MTLLibrary> mc_library_new(Ctx *ctx, const char *source, char *err, int errCa
  *   [.] depthPixelFormat (0 = none)
  *   [.] topologyClass (MTLPrimitiveTopologyClass)
  */
+id<MTLRenderPipelineState> mc_blaze_pipeline_new(Ctx *ctx, id<MTLLibrary> vlib, const char *vname, id<MTLLibrary> flib, const char *fname,
+	const int *desc, char *err, int errCap, int stencil);
+
 id<MTLRenderPipelineState> mc_pipeline_new(Ctx *ctx, id<MTLLibrary> vlib, const char *vname, id<MTLLibrary> flib, const char *fname,
 	const int *desc, char *err, int errCap) {
+	return mc_blaze_pipeline_new(ctx, vlib, vname, flib, fname, desc, err, errCap, 0);
+}
+
+id<MTLRenderPipelineState> mc_blaze_pipeline_new(Ctx *ctx, id<MTLLibrary> vlib, const char *vname, id<MTLLibrary> flib, const char *fname,
+	const int *desc, char *err, int errCap, int stencil) {
 	@autoreleasepool {
 		MTLRenderPipelineDescriptor *pd = [[MTLRenderPipelineDescriptor new] autorelease];
 		pd.vertexFunction = [[vlib newFunctionWithName:[NSString stringWithUTF8String:vname]] autorelease];
@@ -451,6 +459,7 @@ id<MTLRenderPipelineState> mc_pipeline_new(Ctx *ctx, id<MTLLibrary> vlib, const 
 			cd.alphaBlendOperation = (MTLBlendOperation) desc[i + 8];
 		}
 		pd.depthAttachmentPixelFormat = (MTLPixelFormat) desc[i++];
+		if (stencil) pd.stencilAttachmentPixelFormat = MTLPixelFormatStencil8;
 		pd.inputPrimitiveTopology = (MTLPrimitiveTopologyClass) desc[i++];
 		NSError *e = nil;
 		id<MTLRenderPipelineState> pso = [ctx->device newRenderPipelineStateWithDescriptor:pd error:&e];
@@ -459,11 +468,26 @@ id<MTLRenderPipelineState> mc_pipeline_new(Ctx *ctx, id<MTLLibrary> vlib, const 
 	}
 }
 
+id<MTLDepthStencilState> mc_blaze_depth_state_new(Ctx *ctx, int compare, int write, int stencil);
+
 id<MTLDepthStencilState> mc_depth_state_new(Ctx *ctx, int compare, int write) {
+	return mc_blaze_depth_state_new(ctx, compare, write, 0);
+}
+
+id<MTLDepthStencilState> mc_blaze_depth_state_new(Ctx *ctx, int compare, int write, int stencil) {
 	@autoreleasepool {
 		MTLDepthStencilDescriptor *d = [[MTLDepthStencilDescriptor new] autorelease];
 		d.depthCompareFunction = (MTLCompareFunction) compare;
 		d.depthWriteEnabled = write != 0;
+		if (stencil) {
+			// Catnip clears to 0, stamps 1 on stencil failure, then tests equality.
+			MTLStencilDescriptor *face = [[MTLStencilDescriptor new] autorelease];
+			face.stencilCompareFunction = stencil == 1 ? MTLCompareFunctionNever : MTLCompareFunctionEqual;
+			face.stencilFailureOperation = stencil == 1 ? MTLStencilOperationReplace : MTLStencilOperationKeep;
+			face.readMask = 0xff;
+			face.writeMask = stencil == 1 ? 0xff : 0;
+			d.frontFaceStencil = d.backFaceStencil = face;
+		}
 		if (write) d.label = @"w";  // (mc_r_pipeline marks the open encoder's depth written: mc_tl_restart)
 		return [ctx->device newDepthStencilStateWithDescriptor:d];
 	}
@@ -840,6 +864,7 @@ static void endRender(Enc *enc) {
 	if (gcOn) gcAfterEnd(enc->render);  // -Dmcopt.metal.gpuCount: the indirect draws' arguments, copied back
 	[enc->render release];
 	enc->render = nil;
+	enc->stencil = nil;
 	enc->dead = 0;
 }
 
@@ -1326,7 +1351,7 @@ static void openRender(Enc *enc, MTLRenderPassDescriptor *rp) {
 // 4 a colour multisampled or not 2D, 5 no depth, 6 depth not Depth32Float, 7 depth memoryless or multisampled, 8 a pending discard.
 // (The backend binds no resolve or stencil attachments.)
 int mc_tl_restart_ok(Enc *enc) {
-	if (!enc->render) return 1;
+	if (!enc->render || enc->stencil) return 1;
 	int colours = 0;
 	for (int i = 0; i < enc->colorCount; i++) {
 		id<MTLTexture> t = enc->colors[i];
@@ -1419,10 +1444,18 @@ static MTLRenderPassDescriptor *keptPass(Enc *enc, int count, id<MTLTexture> con
  * Returns 0 when it opened a new encoder, 1 when the pass continues the open one (same attachments, nothing to clear),
  * 2 when it continues it after clearing depth in place.
  */
+int mc_blaze_render_begin(Enc *enc, int count, id<MTLTexture> const *colors, const float *clears,
+	id<MTLTexture> depth, int clearDepth, float depthValue, int width, int height, id<MTLTexture> stencil, int clearStencil);
+
 int mc_render_begin(Enc *enc, int count, id<MTLTexture> const *colors, const float *clears,
 	id<MTLTexture> depth, int clearDepth, float depthValue, int width, int height) {
+	return mc_blaze_render_begin(enc, count, colors, clears, depth, clearDepth, depthValue, width, height, nil, 0);
+}
+
+int mc_blaze_render_begin(Enc *enc, int count, id<MTLTexture> const *colors, const float *clears,
+	id<MTLTexture> depth, int clearDepth, float depthValue, int width, int height, id<MTLTexture> stencil, int clearStencil) {
 	endBlit(enc);
-	if (sameTargets(enc, count, colors, clears, depth, width, height)) {
+	if (!clearStencil && enc->stencil == stencil && sameTargets(enc, count, colors, clears, depth, width, height)) {
 		if (!clearDepth) return 1;
 		foldDepthClear(enc, depthValue, width, height);
 		return 2;
@@ -1432,7 +1465,7 @@ int mc_render_begin(Enc *enc, int count, id<MTLTexture> const *colors, const flo
 	memcpy(enc->colors, colors, sizeof(id) * count);
 	enc->depth = depth;
 	@autoreleasepool {
-		MTLRenderPassDescriptor *rp = cpuPass ? keptPass(enc, count, colors, depth) : [MTLRenderPassDescriptor renderPassDescriptor];  // opt-in
+		MTLRenderPassDescriptor *rp = cpuPass && !stencil ? keptPass(enc, count, colors, depth) : [MTLRenderPassDescriptor renderPassDescriptor];  // opt-in
 		for (int i = 0; i < count; i++) {
 			if (!colors[i]) continue;
 			MTLRenderPassColorAttachmentDescriptor *c = rp.colorAttachments[i];
@@ -1450,6 +1483,12 @@ int mc_render_begin(Enc *enc, int count, id<MTLTexture> const *colors, const flo
 			rp.depthAttachment.clearDepth = depthValue;
 			rp.depthAttachment.storeAction = MTLStoreActionUnknown;
 		}
+		if (stencil) {
+			rp.stencilAttachment.texture = stencil;
+			rp.stencilAttachment.clearStencil = 0;
+			rp.stencilAttachment.loadAction = clearStencil ? MTLLoadActionClear : MTLLoadActionLoad;
+			rp.stencilAttachment.storeAction = MTLStoreActionStore;
+		}
 		if (count == 0 && !depth) {
 			rp.renderTargetWidth = width;
 			rp.renderTargetHeight = height;
@@ -1460,7 +1499,9 @@ int mc_render_begin(Enc *enc, int count, id<MTLTexture> const *colors, const flo
 		enc->width = width;
 		enc->height = height;
 		openRender(enc, rp);
-		if (cpuPass && enc->samples) enc->cpuPassSampled = 1;
+		enc->stencil = stencil;
+		if (stencil) [enc->render setStencilReferenceValue:1];
+		else if (cpuPass && enc->samples) enc->cpuPassSampled = 1;
 	}
 	return 0;
 }

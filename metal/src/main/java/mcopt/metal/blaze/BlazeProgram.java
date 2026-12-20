@@ -11,13 +11,14 @@ import java.util.Map;
 import mcopt.metal.MetalBuffer;
 import mcopt.metal.MetalResourceOwner;
 import mcopt.metal.Native;
+import mcopt.metal.bindings.MetalCalls;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import static org.lwjgl.util.spvc.Spvc.*;
 
 /** Linked Metal libraries, uniform values and render pipeline variants of one 1.20.1 program object. */
 public final class BlazeProgram implements AutoCloseable {
-	private record Pipeline(BlazeVertexLayout format, int topology, BlazeRasterState.Color color, boolean depth, int shaderFormat, BlazeSky sky, boolean precipitation) {}
+	private record Pipeline(BlazeVertexLayout format, int topology, BlazeRasterState.Color color, boolean depth, boolean stencil, int shaderFormat, BlazeSky sky, boolean precipitation) {}
 	private record Location(Value value, int element) {}
 	private static final class Value {
 		final BlazeShaderLayout.Uniform field;
@@ -38,7 +39,7 @@ public final class BlazeProgram implements AutoCloseable {
 	private final ArrayList<Location> locations = new ArrayList<>();
 	private final ArrayList<Value> values = new ArrayList<>();
 	private final Map<Pipeline, Long> pipelines = new HashMap<>();
-	private final long[] depths = new long[16];
+	private final long[] depths = new long[48];
 	private long vertex, fragment;
 	private Value baseTexture;
 
@@ -183,9 +184,13 @@ public final class BlazeProgram implements AutoCloseable {
 			long fs = stages == null ? fragment : stages.fragment;
 			if (c.logicOp() != 0 && c.logicOp() != 0x1503)
 				fs = logicFragments.computeIfAbsent(c.logicOp(), op -> library(BlazeLogic.apply(layout.fragment, op)));
-			long result = Native.pipelineNew(owner.context(), stages == null ? vertex : stages.vertex,
-				MemoryUtil.memAddress(stack.UTF8(layout.vertex.entry())), fs,
-				MemoryUtil.memAddress(stack.UTF8(layout.fragment.entry())), MemoryUtil.memAddress(d), MemoryUtil.memAddress(error), error.remaining());
+			long vs = stages == null ? vertex : stages.vertex;
+			long vn = MemoryUtil.memAddress(stack.UTF8(layout.vertex.entry()));
+			long fn = MemoryUtil.memAddress(stack.UTF8(layout.fragment.entry()));
+			long desc = MemoryUtil.memAddress(d), err = MemoryUtil.memAddress(error);
+			long result = p.stencil
+				? MetalCalls.mc_blaze_pipeline_new(owner.context(), vs, vn, fs, fn, desc, err, error.remaining(), 1)
+				: Native.pipelineNew(owner.context(), vs, vn, fs, fn, desc, err, error.remaining());
 			if (result == 0) throw new IllegalArgumentException("Cannot link Metal render pipeline: " + MemoryUtil.memUTF8(MemoryUtil.memAddress(error)));
 			return result;
 		}
@@ -196,13 +201,16 @@ public final class BlazeProgram implements AutoCloseable {
 		var target = targets.drawTarget();
 		var raster = targets.raster;
 		boolean depth = target.depth() != 0;
-		var p = new Pipeline(format, primitive == 0 ? 1 : primitive < 3 ? 2 : 3, raster.color(target.colorFormat(), targets.colorMask()), depth, target.shaderFormat(), targets.sky, target.world() && targets.precipitation);
+		var mask = target.mask();
+		var p = new Pipeline(format, primitive == 0 ? 1 : primitive < 3 ? 2 : 3, raster.color(target.colorFormat(), targets.colorMask()), depth, mask != MetalAttachments.Mask.OFF, target.shaderFormat(), targets.sky, target.world() && targets.precipitation);
 		long pipeline = pipelines.computeIfAbsent(p, this::pipeline);
 		int compare = raster.depthTest && depth ? raster.compare : 7;
 		int write = raster.depthTest && depth && targets.depthWrite() ? 1 : 0;
-		int key = compare * 2 + write;
+		int key = mask.ordinal() * 16 + compare * 2 + write;
 		if (depths[key] == 0) {
-			depths[key] = Native.depthStateNew(owner.context(), compare, write);
+			depths[key] = mask == MetalAttachments.Mask.OFF
+				? Native.depthStateNew(owner.context(), compare, write)
+				: MetalCalls.mc_blaze_depth_state_new(owner.context(), compare, write, mask.ordinal());
 			if (depths[key] == 0) throw new OutOfMemoryError("Metal depth state");
 		}
 		targets.beginDraw();

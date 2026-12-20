@@ -15,7 +15,29 @@ public final class MetalAttachments implements AutoCloseable {
 	private final long encoder;
 	private final boolean useDepth;
 	private final int colorFormat;
-	private MetalTexture color, depth;
+	private MetalTexture color, depth, stencil;
+	private boolean clearStencil;
+	enum Mask { OFF, WRITE, TEST }
+	private Mask mask = Mask.OFF;
+	Mask mask() { return mask; }
+
+	/** Catnip uses an independent 8-bit stencil plane for each masked UI element. */
+	public void beginMask() {
+		if (mask != Mask.OFF || world() || handFormat != 0 || color == null)
+			throw new IllegalStateException("Invalid UI mask transition");
+		if (stencil == null)
+			stencil = MetalTexture.create(frames, "Blaze3D UI stencil", MetalFormat.S8_UINT,
+				width, height, 1, 1, MetalTexture.USAGE_RENDER_ATTACHMENT, false);
+		clearStencil = true;
+		mask = Mask.WRITE;
+	}
+
+	public void testMask() {
+		if (mask != Mask.WRITE) throw new IllegalStateException("Missing UI mask");
+		mask = Mask.TEST;
+	}
+
+	public void endMask() { mask = Mask.OFF; clearStencil = false; }
 	private int width, height;
 	// Borrowed from ShadePost. Leave color() and the sampler name attached to the LDR output.
 	private long worldColor;
@@ -127,6 +149,12 @@ public final class MetalAttachments implements AutoCloseable {
 		try (var stack = MemoryStack.stackPush()) {
 			long colors = MemoryUtil.memAddress(stack.longs(drawColor()));
 			long clears = MemoryUtil.memAddress(stack.floats(clearColor ? 1f : 0f, r, g, b, a));
+			if (mask != Mask.OFF) {
+				MetalCalls.mc_blaze_render_begin(encoder, 1, colors, clears, depth(), clearDepth && useDepth ? 1 : 0,
+					(float)ClipDepth.clearValue(glDepth), drawWidth(), drawHeight(), stencil.handle(), clearStencil ? 1 : 0);
+				clearStencil = false;
+				return;
+			}
 			int continued = mcopt.metal.Native.renderBegin(encoder, 1, colors, clears, depth(), clearDepth && useDepth ? 1 : 0,
 				(float)ClipDepth.clearValue(glDepth), drawWidth(), drawHeight());
 			if (handNeedsBindings || (continued == 0 && (world() || handFormat != 0))) {
@@ -152,6 +180,8 @@ public final class MetalAttachments implements AutoCloseable {
 		if (color == null) return;
 		if (borrowed != null) attachImage(null);
 		MetalCalls.mc_blaze_forget_target(encoder, color(), depth());
+		endMask();
+		if (stencil != null) { stencil.close(); stencil = null; }
 		if (depth != null) depth.close();
 		color.close();
 	}

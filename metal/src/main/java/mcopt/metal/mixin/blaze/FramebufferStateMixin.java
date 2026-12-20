@@ -16,6 +16,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(GlStateManager.class)
 abstract class FramebufferStateMixin {
+	@Inject(method = "_glBlitFrameBuffer(IIIIIIIIII)V", at = @At("HEAD"), cancellable = true)
+	private static void mcopt$blit(int sx, int sy, int sr, int st, int dx, int dy, int dr, int dt,
+			int mask, int filter, CallbackInfo ci) {
+		if (!MetalBackend.active()) return;
+		MetalBackend.targets().blitFramebuffer(sx, sy, sr, st, dx, dy, dr, dt, mask, filter);
+		ci.cancel();
+	}
+
 	@Redirect(method = "_glBindFramebuffer(II)V", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL30;glBindFramebuffer(II)V", remap = false))
 	private static void mcopt$framebuffer(int target, int id) {
 		if (MetalBackend.active()) MetalBackend.targets().bind(target, id);

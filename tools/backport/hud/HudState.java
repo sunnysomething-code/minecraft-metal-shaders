@@ -12,6 +12,10 @@ import org.lwjgl.system.MemoryUtil;
 public final class HudState {
 	private static MetalTargets state() { return MetalBackend.targets(); }
 
+	public static void beginMask() { state().drawTarget().beginMask(); }
+	public static void testMask() { state().drawTarget().testMask(); }
+	public static void endMask() { state().drawTarget().endMask(); }
+
 	public static void glGenerateMipmap(int target) {
 		if (target != 0x0DE1) throw new IllegalArgumentException("Expected a 2D map texture, got " + target);
 		state().generateBoundMipmaps();

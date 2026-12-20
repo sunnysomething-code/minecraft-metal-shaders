@@ -80,6 +80,29 @@ final class BlazeGpuChecks {
 			vertices.bindBuffer(34963, ibo); vertices.data(34963, 12, null);
 			vertices.map(34963, 35001).asShortBuffer().put(new short[]{0,1,2,2,3,0});
 			vertices.unmap(34963);
+			if (additional == null) {
+				var row = stack.mallocInt(8);
+				for (int x : new int[]{0, 5, -1}) {
+					targets.clear(0x4100);
+					target.attachments.beginMask();
+					if (x >= 0) {
+						targets.scissor(true);
+						targets.scissorBox(x, 0, 3, 8);
+						vertices.draw(program, targets, 4, 6, 5123, 0);
+						targets.scissor(false);
+						// Force a pass break between stamping and testing.
+						targets.readPixels(target.attachments, 0, 4, 8, 1, 0x80E1, 0x8367, MemoryUtil.memAddress(row), 32);
+						for (int k = 0; k < 8; k++) CoreChecks.check(row.get(k) == 0, "stencil stamp changed colour");
+					}
+					target.attachments.testMask();
+					vertices.draw(program, targets, 4, 6, 5123, 0);
+					target.attachments.endMask();
+					targets.readPixels(target.attachments, 0, 4, 8, 1, 0x80E1, 0x8367, MemoryUtil.memAddress(row), 32);
+					for (int k = 0; k < 8; k++)
+						CoreChecks.check(row.get(k) == (x >= 0 && k >= x && k < x + 3 ? 0xffff7f00 : 0), "UI stencil mismatch " + x + "/" + k);
+				}
+				System.out.println("Passed Metal UI stencil write, reload, test, clear and empty mask.");
+			}
 			vertices.draw(program, targets, 4, 6, 5123, 0);
 			if (additional != null) additional.check(vertices, program, target);
 			vertices.deleteArray(vao); vertices.deleteBuffer(vbo); vertices.deleteBuffer(ibo);
@@ -90,6 +113,32 @@ final class BlazeGpuChecks {
 			long address = MetalCalls.mc_buffer_contents(readback);
 			CoreChecks.check(MemoryUtil.memGetInt(address) == 0xff007fff, "textured Metal indexed draw RGBA");
 			CoreChecks.close(MemoryUtil.memGetFloat(address + 256), 0.75f);
+			try (var copy = targets.create(true, 8, 8)) {
+				targets.bind(0x8CA8, target.framebuffer);
+				targets.bind(0x8CA9, copy.framebuffer);
+				targets.clear(0x4100);
+				targets.scissorBox(2, 1, 3, 2);
+				targets.scissor(true);
+				targets.blitFramebuffer(0,0,8,8,0,0,8,8,0x4000,0x2601);
+				targets.scissor(false);
+				var pixels = stack.mallocInt(64);
+				targets.readPixels(copy.attachments, 0,0,8,8,0x80E1,0x8367,MemoryUtil.memAddress(pixels),256,true);
+				for (int y = 0; y < 8; ++y) for (int x = 0; x < 8; ++x)
+					CoreChecks.check(pixels.get(y*8+x) == (x >= 2 && x < 5 && y >= 1 && y < 3 ? 0xffff7f00 : 0),
+						"scissored framebuffer blit at " + x + "," + y);
+				targets.blitFramebuffer(0,0,8,8,0,0,8,8,0x4000,0x2601);
+				CoreChecks.check(targets.readTarget() == target.attachments && targets.drawTarget() == copy.attachments,
+					"blit changed framebuffer binding");
+				targets.readPixels(copy.attachments, 0,0,8,8,0x80E1,0x8367,MemoryUtil.memAddress(pixels),256,true);
+				for (int i = 0; i < 64; ++i) CoreChecks.check(pixels.get(i) == 0xffff7f00, "Catnip colour copy");
+				try {
+					targets.blitFramebuffer(0,0,8,8,0,0,4,4,0x4000,0x2601);
+					throw new AssertionError("Unsupported blit reached GPU");
+				} catch (UnsupportedOperationException expected) {
+					CoreChecks.check(expected.getMessage().contains("8x8 -> 4x4"), "blit diagnostic");
+				}
+				targets.bind(0x8D40, target.framebuffer);
+			}
 			var depth = stack.mallocFloat(1);
 			targets.readPixels(target.attachments, 4, 4, 1, 1, 0x1902, 0x1406, MemoryUtil.memAddress(depth), 4);
 			CoreChecks.close(depth.get(0), 0.25f);
