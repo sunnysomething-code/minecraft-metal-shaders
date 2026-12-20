@@ -460,3 +460,7 @@ Inspected 96-5 and 98-5 through 7. Median luma in the rotating log patch in 98-4
 Reproduce from the repository with the isolated records directory as $d. Run `python3 tools/backport/checks/pack/check_light.py create "$d/97.log"`, repeat with `pack "$d/98.log"`, then Java 17 in headless mode with `tools/backport/checks/visual/ContraptionLightChecks.java "$d"/98-{4,5,6,7}-inspect.png`. The three light probes and LightSamples are test-only helper sources. Use only the Catnip and Default probes in the profile without Better FPS.
 
 Static inspection of Exposure Fabric 1.9.24 confirmed that ExposureJeiPlugin calls addSequencedDevelopingRecipes when Create is loaded, but ExposureJeiPluginImpl and CreateFilmDeveloping contain only constructors. Keep the failure visible until the recipe implementation is available. The JEI failure is independent of the Metal light fix.
+
+### Internal packaging check after bd10abb
+
+Added a release checklist, GL inventory and changelog to the private assembly. Regenerated COMPATIBILITY-release.md using the existing isolated copies. Verified 124 unmodified inventory JARs and 12 resource packs. Next package twice, verify every extracted file, stage the extracted binaries only into the disposable pack and run the production client. No release or personal test sign-off.

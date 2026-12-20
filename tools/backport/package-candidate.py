@@ -59,6 +59,9 @@ def main():
     check(not dirty, "Commit tracked source and documentation changes before packaging")
     revision = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT)
     files = {"INSTALL.md": ROOT / "docs/FABRIC_1_20_1.md", "COMPATIBILITY.md": args.manifest,
+             "READINESS.md": ROOT / "docs/FABRIC_1_20_1_READINESS.md",
+             "CHANGELOG.md": ROOT / "docs/FABRIC_1_20_1_CHANGELOG.md",
+             "GL_AUDIT.md": ROOT / "docs/FABRIC_1_20_1_GL_AUDIT.md",
              "PARITY.md": ROOT / "docs/FABRIC_1_20_1_PARITY.md",
              "BENCHMARKS.md": ROOT / "docs/FABRIC_1_20_1_BENCHMARKS.md",
              "LICENSE": ROOT / "LICENSE", "NOTICE": ROOT / "NOTICE"}

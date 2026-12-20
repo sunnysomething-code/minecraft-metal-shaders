@@ -1,0 +1,21 @@
+# Fabric 1.20.1 release checklist
+
+**Personal testing is blocked.** The private assembly is for isolated validation. Verified means that the specific check described here passed. It does not certify untested modes. Run numbers refer to local M6 test records.
+
+| Requirement | Status | Evidence or next condition |
+|---|---|---|
+| Java 17 production build and remap | Verified | The b4d9795 build passed 857 production checks across 121 targets, including 266 raw GL and 3 indirect DH dispatch checks. |
+| Native library and archive integrity | Verified | ARM64, 327 matching JNI exports and 46 access rules. The installed native payload matches the checked library. |
+| Shader compilation | Verified | All 45 reference and DH variants compiled and linked in the earlier sweep. The changed final pass was recompiled and linked. |
+| Visual parity and settings | Partially verified | See the parity matrix. Test individual controls, moving translucent geometry, specular materials and EDR. |
+| High-altitude ocean extent | Failed | The nearer haze step is much smaller. A visible distant edge remains, especially with 32 DH chunks. |
+| Native DH 3.4.0 integration | Partially verified | Both LOD layers and dimension changes passed selected scenes. Exercise long-distance generation, town-scale geometry and unload cycles. |
+| Create, Copycats and Railways | Partially verified | Rotating fixture, reload, masked configuration and tutorial scenes passed. Test moving trains, belts and dense contraptions in a world. |
+| Combined client | Partially verified | See the per-mod inventory. Loading a mod does not establish full functionality. Test CPM editing, migrated Xaero caches, armor, resource-specific models and editor extensions. |
+| Exposure recipe integration | Failed | Exposure 1.9.24 calls a missing Fabric method during JEI registration. Both the Fabric implementation and Create developing helper contain only constructors. Check a compatible upstream correction before changing gameplay. |
+| Native abort investigation | Partially verified | Run 91's Catnip failure is fixed. Run 94 intercepted unsupported dispatch before and after rejoin. The caller in the separate multiplayer report remains unknown. |
+| Memory and resource retirement | Partially verified | Short lifecycle and GPU checks passed. Investigate memory pressure, allocation trends and the ModernFix finalizer warning during extended activity. |
+| Two hours of active stability testing | Unverified | Exclude idle time. Include generation, transitions, changing settings, reloading, resizing, fullscreen, machinery, rejoin and shutdown. |
+| Performance | Partially verified | See benchmark report. Runs 89–90 predate the stencil changes. Profile frame spikes and shader costs before optimizing. |
+| Reproducible distribution | Partially verified | Require two identical ZIPs, independent extraction, checksum verification, isolated byte comparison and a clean launch using extracted artifacts before sign-off. |
+| Multiplayer interoperability | Blocked | Requires separate permission. Local rejoin and tutorial checks do not test server content. |
