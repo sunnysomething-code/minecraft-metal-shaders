@@ -38,6 +38,7 @@ public final class BlazeShaderChecks {
 	}
 
 	static void verify(MetalResourceOwner metal) throws IOException {
+		mcopt.metal.blaze.StageCacheChecks.verify();
 		var source = BlazeShaderChecks.class.getResource("/assets/minecraft/shaders/core/position.json");
 		var connection = (JarURLConnection)java.util.Objects.requireNonNull(source, "mapped game assets").openConnection();
 		connection.setUseCaches(false);

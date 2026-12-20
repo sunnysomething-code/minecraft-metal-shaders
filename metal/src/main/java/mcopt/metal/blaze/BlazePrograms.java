@@ -31,6 +31,7 @@ public final class BlazePrograms implements AutoCloseable {
 
 		void close() { if (executable != null) { executable.close(); executable = null; } }
 	}
+	private final BlazeStageCache stages = new BlazeStageCache(256, 8 << 20);
 	private final Map<Integer, Shader> shaders = new HashMap<>();
 	private final Map<Integer, Program> programs = new HashMap<>();
 	private final MetalResourceOwner owner;
@@ -44,7 +45,7 @@ public final class BlazePrograms implements AutoCloseable {
 	public void compile(int id) {
 		var s = shader(id);
 		try {
-			s.stage = SpirvStage.compile(s.type, "Blaze3D-" + id, s.source);
+			s.stage = stages.compile(s.type, "Blaze3D-" + id, s.source);
 			s.log = "";
 		} catch (IllegalArgumentException error) {
 			s.stage = null;
@@ -122,6 +123,6 @@ public final class BlazePrograms implements AutoCloseable {
 
 	@Override public void close() {
 		for (var p : programs.values()) p.close();
-		programs.clear(); shaders.clear(); active = 0;
+		programs.clear(); shaders.clear(); stages.clear(); active = 0;
 	}
 }

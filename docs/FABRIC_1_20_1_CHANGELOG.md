@@ -8,3 +8,4 @@ This development series targets Minecraft 1.20.1, Fabric Loader 0.19.5, ARM64 Ja
 * Preserved radiant armor blending, Moonlight map mipmaps and image export. Added RGB float framebuffer transfers for Custom Player Models.
 * Added a Metal stencil plane for the Catnip mask sequence in Ponder 1.0.91 and fixed the framebuffer copy that aborted when entering Create configuration. Added the corresponding owo-lib 0.11.2+1.20 blur input copy.
 * Added scoped diagnostics for residual OpenGL calls in Blaze3D and DH 3.4.0. Unsupported paths can still fail. See the release checklist and parity report.
+* Reuse successful shaderc stages for identical preprocessed shader source within the same renderer. Program linking, attribute bindings and resource ownership remain independent.

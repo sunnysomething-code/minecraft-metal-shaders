@@ -14,6 +14,13 @@ import org.lwjgl.system.MemoryUtil;
 
 final class BlazeGpuChecks {
 	private static int stage(BlazePrograms programs, int type, String source) {
+		// Simulate a reload where the old shader names are deleted before the
+		// replacement program links and draws using the same shader bodies.
+		int old = programs.createShader(type);
+		programs.source(old, List.of("#version 150\n" + source));
+		programs.compile(old);
+		CoreChecks.check(programs.shaderParameter(old, 0x8B81) == 1, programs.shaderLog(old, 4096));
+		programs.deleteShader(old);
 		int id = programs.createShader(type);
 		programs.source(id, List.of("#version 150\n", source));
 		programs.compile(id);
