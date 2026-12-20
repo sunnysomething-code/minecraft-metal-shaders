@@ -9,7 +9,7 @@ Run 96 scanned the isolated production directory with GlInventory.java using Jav
 | Axiom | 159 | ImGui uses Metal draw lists. Framebuffer and composite calls have adapters. Check annotation tools and extensions independently. |
 | Xaero Minimap and World Map | 92 and 83 | Both require the maps adapter. Prioritize import, export and deleted resources when exercising additional workflows. |
 | Metal renderer | 22 | Window setup and conditional vanilla branches in the texture and framebuffer mixins. |
-| MaLiLib | 19 | ShaderProgram compile, link, validation and teardown routines. Determine actual consumers before implementing a program bridge. |
+| MaLiLib | 19 | ShaderProgram compile, link, validation and teardown routines. The run 103 literal type scan found only the class itself in 618 archives. No external caller established. Computed names and post-transform calls remain possible. |
 | owo | 7 | Scissor and state adapter plus the run 93 BlurProgram copy. |
 | Moonlight | 6 | Framebuffer pixel download and dynamic map mipmaps. |
 | Skin Layers and Entity Culling | 4 each | Bundled TRender scissor and UI code. |
