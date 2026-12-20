@@ -46,9 +46,16 @@ fragment float4 main0(DhFadeIn in [[stage_in]], constant DhFadeU &u [[buffer(MCO
 		float edge = max(abs(relative.x), abs(relative.z));
 		keep *= 1.0 - smoothstep(u.coverage.x, u.coverage.y, edge);
 	}
-	// (DH's alpha is not coverage: its LOD water blends into its image with the usual factors, which leave alpha below 1 over
-	// an opaque bottom; like DH's own composite, any LOD there counts in full: the far ocean washed out into the sky otherwise)
-	if (sl.waterShadow.y > 0.5) return float4(c.rgb, c.a > 0.0 ? keep : 0.0);
+	// DH 3.4 on Metal clears to transparent black. DhTerrainPipelines uses
+	// SrcAlpha/OneMinusSrcAlpha for RGB and One/OneMinusSrcAlpha for alpha.
+	// Water over the seabed therefore keeps alpha 1. Where the bottom ends
+	// first, recover straight colour before the HDR conversion and apply
+	// the accumulated opacity once, as part of the geographic fade.
+	if (c.a < 1.0) {
+		c.rgb = saturate(c.rgb / c.a); // empty pixels returned above
+		keep *= c.a;
+	}
+	if (sl.waterShadow.y > 0.5) return float4(c.rgb, keep);
 	float4 m = mc.sample(mcSmplr, in.texCoord);
-	return float4(mix(m.rgb, c.a > 0.0 ? c.rgb : m.rgb, keep), 1.0);
+	return float4(mix(m.rgb, c.rgb, keep), 1.0);
 }

@@ -8,7 +8,7 @@
 | Native library and archive integrity | Verified | ARM64, 327 matching JNI exports and 46 access rules. The installed native payload matches the checked library. |
 | Shader compilation | Verified | All 45 reference and DH variants compiled and linked in the earlier sweep. The changed final pass was recompiled and linked. |
 | Visual parity and settings | Partially verified | See the parity matrix. Test individual controls, moving translucent geometry, specular materials and EDR. |
-| High-altitude ocean extent | Failed | The nearer haze step is much smaller. A visible distant edge remains, especially with 32 DH chunks. |
+| High-altitude ocean extent | Failed | The nearer haze step is much smaller and 102 cleared the dark rim in both matched views. A visible distant edge remains, especially with 32 DH chunks. |
 | Native DH 3.4.0 integration | Partially verified | Both LOD layers and dimension changes passed selected scenes. Exercise long-distance generation, town-scale geometry and unload cycles. |
 | Create, Copycats and Railways | Partially verified | Rotating fixture, reload, masked configuration and tutorial scenes passed. Run 100 verified in-world belt motion in the Create profile. Test it with the full pack, moving trains and dense contraptions. |
 | Combined client | Partially verified | See the per-mod inventory. Loading a mod does not establish full functionality. Test CPM editing, migrated Xaero caches, armor, resource-specific models and editor extensions. |
