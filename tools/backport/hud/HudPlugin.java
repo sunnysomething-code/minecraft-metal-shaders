@@ -20,6 +20,12 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	}
 
 	public void postApply(String name, ClassNode target, String mixin, IMixinInfo info) {
+		if (name.equals("net.minecraft.class_757")) {
+			mcopt.compat.hud.ReloadOwnership.registerOnce(target);
+			return;
+		}
+		if (name.equals("io.wispforest.owo.shader.BlurProgram"))
+			mcopt.compat.hud.ReloadOwnership.replaceBlurInput(target);
 		if (mixin.endsWith(".CatnipStencilMixin")) {
 			mcopt.compat.hud.CatnipStencil.apply(target);
 			return;
@@ -50,6 +56,9 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	public void preApply(String name, ClassNode target, String mixin, IMixinInfo info) {}
 	public String getRefMapperConfig() { return null; }
 	public boolean shouldApplyMixin(String name, String mixin) {
+		if (name.equals("net.minecraft.class_757"))
+			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("fabric-rendering-v1")
+				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("3.0.10+54550fb677")).orElse(false);
 		if (mixin.endsWith(".ModelReaderMixin"))
 			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("porting_lib_models")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("2.3.13+1.20.1")).orElse(false);

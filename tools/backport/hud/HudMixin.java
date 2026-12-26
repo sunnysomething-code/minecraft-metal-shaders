@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 @Pseudo
 @Mixin(priority = 100, remap = false, targets = {
 	"net.minecraft.class_310",
+	"net.minecraft.class_757",
 	"net.minecraft.class_1043",
 	"net.mehvahdjukaar.moonlight.api.client.texture_renderer.FrameBufferBackedDynamicTexture",
 	"com.tom.cpm.client.Panel3dImpl",
