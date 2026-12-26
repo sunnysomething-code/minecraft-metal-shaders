@@ -15,6 +15,7 @@
  */
 package mcopt.metal.shade.light;
 
+import mcopt.metal.shade.LevelIdentity;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
@@ -68,7 +69,7 @@ public final class ColorLights {
 	private static ByteBuffer headerBuf, idsBuf;
 	private static boolean failed, fallback;
 	private static int slot, frame;
-	private static ClientLevel lastLevel;
+	private static final LevelIdentity lastLevel = new LevelIdentity();
 	private static int fx0 = Integer.MIN_VALUE, fy0, fz0, cx0 = Integer.MIN_VALUE, cy0, cz0;
 	private static long levelFrame;
 	private static boolean fineSettled, coarseSettled;
@@ -441,9 +442,8 @@ public final class ColorLights {
 			DynLightNative.clHeader(state, header);
 			return;
 		}
-		if (level != lastLevel) {
+		if (lastLevel.changed(level)) {
 			// another level: every slot unread (the window's next placement finds them all changed); cells emptied
-			lastLevel = level;
 			Arrays.fill(fineKey, NONE);
 			Arrays.fill(coarseKey, NONE);
 			Arrays.fill(fineDirty, 0);

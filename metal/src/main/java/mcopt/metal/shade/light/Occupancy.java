@@ -17,6 +17,7 @@ package mcopt.metal.shade.light;
 
 import java.nio.IntBuffer;
 import java.util.function.Predicate;
+import mcopt.metal.shade.LevelIdentity;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -67,7 +68,7 @@ final class Occupancy {
 	private final boolean[] palOcc = new boolean[4096];
 	private int ox = Integer.MIN_VALUE, oy, oz; // the window's min section
 	private int refresh;
-	private ClientLevel level;
+	private final LevelIdentity level = new LevelIdentity();
 	/** Bumped whenever any bit changes (DynLights copies the bits to the GPU when it moved). */
 	int generation;
 	/** Per section slot: the generation of its last change (a light's slab is recomputed only when a section it reaches changed). */
@@ -104,8 +105,7 @@ final class Occupancy {
 			this.dirtyCount = SLOTS;
 			java.util.Arrays.fill(this.retry, 0);
 		}
-		if (lvl != this.level) {
-			this.level = lvl;
+		if (this.level.changed(lvl)) {
 			java.util.Arrays.fill(this.held, NONE);
 			this.ox = Integer.MIN_VALUE;
 		}

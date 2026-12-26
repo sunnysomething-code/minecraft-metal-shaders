@@ -15,6 +15,7 @@
  */
 package mcopt.metal.shade.vl;
 
+import mcopt.metal.shade.LevelIdentity;
 import mcopt.metal.Clamp;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -79,7 +80,7 @@ public final class ShadeVl {
 	private static boolean lastUnderwater;
 	/** The VL targets' size, and the live part of them last frame covered (where the history holds light). */
 	private static int allocW, allocH, prevLiveW, prevLiveH;
-	private static Object lastLevel;
+	private static final LevelIdentity lastLevel = new LevelIdentity();
 	private static float humidity = -1f;
 	private static boolean resetCanopy = true;
 	/** ShadePost before-tonemap order (AO 50, clouds 80, VL 100). */
@@ -187,7 +188,8 @@ public final class ShadeVl {
 		float dt = lastNanos == 0 ? 0f : Math.min((now - lastNanos) / 1e9f, 1f);
 		lastNanos = now;
 		// (and when the camera enters or leaves water: the two histories hold different light)
-		boolean reset = !hasPrevious || lastLevel != level || !VlConfig.TEMPORAL || f.underwater != lastUnderwater;
+		boolean levelChanged = lastLevel.changed(level);
+		boolean reset = !hasPrevious || levelChanged || !VlConfig.TEMPORAL || f.underwater != lastUnderwater;
 		lastUnderwater = f.underwater;
 		double dx = f.cameraX - prevX, dy = f.cameraY - prevY, dz = f.cameraZ - prevZ;
 		if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 8) reset = true;
@@ -198,8 +200,7 @@ public final class ShadeVl {
 		prevY = f.cameraY;
 		prevZ = f.cameraZ;
 		hasPrevious = true;
-		if (lastLevel != level) resetCanopy = true;
-		lastLevel = level;
+		if (levelChanged) resetCanopy = true;
 
 		// targets sized from the allocation (they never reallocate when the render scale moves); the march and temporal passes
 		// cover only the live part, VlConfig.SCALE of the live render (so VL gets cheaper with the dynamic resolution)

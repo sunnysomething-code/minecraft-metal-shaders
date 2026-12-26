@@ -15,6 +15,7 @@
  */
 package mcopt.metal.shade.water;
 
+import mcopt.metal.shade.LevelIdentity;
 import java.util.function.Predicate;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.block.state.BlockState;
@@ -47,7 +48,7 @@ public final class WaterFlowScan {
 	private static int cursor;
 	private static boolean seenThisPass;
 	private static long lastSeen = Long.MIN_VALUE / 2;
-	private static ClientLevel lastLevel;
+	private static final LevelIdentity lastLevel = new LevelIdentity();
 
 	private WaterFlowScan() {
 	}
@@ -56,11 +57,10 @@ public final class WaterFlowScan {
 	static void update(ClientLevel level, double x, double y, double z) {
 		if (level == null || level.dimension() != net.minecraft.world.level.Level.OVERWORLD
 			|| mcopt.metal.shade.Live.f("mcopt.shade.water.falls", 1f, 0f, 2f) <= 0f) {
-			lastLevel = null;
+			lastLevel.clear();
 			return;
 		}
-		if (level != lastLevel) { // a new world or dimension: start over, nothing seen yet
-			lastLevel = level;
+		if (lastLevel.changed(level)) { // a new world or dimension: start over, nothing seen yet
 			cursor = 0;
 			seenThisPass = false;
 			lastSeen = Long.MIN_VALUE / 2;
@@ -105,6 +105,6 @@ public final class WaterFlowScan {
 
 	/** Moving water near the camera (seen in the last pass, or less than HOLD_NANOS ago). */
 	public static boolean near() {
-		return lastLevel != null && System.nanoTime() - lastSeen < HOLD_NANOS;
+		return lastLevel.present() && System.nanoTime() - lastSeen < HOLD_NANOS;
 	}
 }

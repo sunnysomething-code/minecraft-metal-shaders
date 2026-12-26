@@ -15,6 +15,7 @@
  */
 package mcopt.metal.shade.water;
 
+import mcopt.metal.shade.LevelIdentity;
 import mcopt.metal.Clamp;
 
 import java.nio.ByteBuffer;
@@ -65,7 +66,7 @@ public final class WaterOpenScan {
 	private static int lastCx = Integer.MIN_VALUE, lastCz;
 	private static float lastLake = Float.NaN, lastFetch = Float.NaN;
 	private static boolean complete, active, dirty;
-	private static ClientLevel lastLevel;
+	private static final LevelIdentity lastLevel = new LevelIdentity();
 
 	private WaterOpenScan() {
 	}
@@ -80,8 +81,7 @@ public final class WaterOpenScan {
 			active = false;
 			return;
 		}
-		if (level != lastLevel || !active) { // a new world or dimension, or back on: start over
-			lastLevel = level;
+		if (lastLevel.changed(level) || !active) { // a new world or dimension, or back on: start over
 			cursor = 0;
 			complete = false;
 			dirty = true;

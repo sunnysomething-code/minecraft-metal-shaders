@@ -43,7 +43,7 @@ public final class ShadeFrameUpdater {
 	static final ShadeLook LOOK = new ShadeLook();
 	private static int moonPhaseIndex;
 	private static long lastLog;
-	private static ClientLevel previousLevel;
+	private static final LevelIdentity previousLevel = new LevelIdentity();
 	private static final Matrix4f PREVIOUS_VIEW_PROJ = new Matrix4f();
 	private static double prevX, prevY, prevZ;
 	private static boolean hasPrevious;
@@ -96,10 +96,9 @@ public final class ShadeFrameUpdater {
 		long enc = MetalBridge.enc(encoder);
 		if (!ShadeBindings.ready() && !ShadeBindings.init(MetalBackend.context())) return;
 		ShadeCompile.frame();
-		if (level != previousLevel) {
+		if (previousLevel.changed(level)) {
 			hasPrevious = false;
 			lastDimension = -1;
-			previousLevel = level;
 		}
 		ShadeFrame f = FRAME;
 		f.view.set(view);

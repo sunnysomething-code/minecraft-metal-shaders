@@ -63,7 +63,7 @@ public final class ShadeEntityCull {
 	private static final int MAX_STEPS = 96;
 	private static final long CACHE_TTL_FRAMES = 3L;
 
-	private static ClientLevel lastLevel;
+	private static final LevelIdentity lastLevel = new LevelIdentity();
 	private static long frame;
 	private static double lastCamX = Double.NaN, lastCamY, lastCamZ;
 	private static final Int2LongOpenHashMap entityCache = new Int2LongOpenHashMap(256);
@@ -83,8 +83,7 @@ public final class ShadeEntityCull {
 	public static void beginFrame(ClientLevel level, double camX, double camY, double camZ) {
 		if (!ON) return;
 		frame++;
-		if (level != lastLevel) {
-			lastLevel = level;
+		if (lastLevel.changed(level)) {
 			entityCache.clear();
 			beCache.clear();
 			lastCamX = camX;
