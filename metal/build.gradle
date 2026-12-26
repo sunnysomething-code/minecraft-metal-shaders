@@ -216,6 +216,11 @@ tasks.register('verifyBackportNoise', JavaExec) {
 	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
 }
 
+// Use the unremapped Fabric module for the production member audit.
+def interactionTargets = configurations.detachedConfiguration(
+	dependencies.create("net.fabricmc.fabric-api:fabric-events-interaction-v0:0.6.6+13a40c6677"))
+interactionTargets.transitive = false
+
 tasks.register('verifyProductionTargets', JavaExec) {
 	group = 'verification'
 	dependsOn compileChecks, 'remapJar'
@@ -228,7 +233,7 @@ tasks.register('verifyProductionTargets', JavaExec) {
 			exclude '**/*-sources.jar'
 		}.singleFile
 		args tasks.named('remapJar').get().archiveFile.get().asFile, game,
-			sourceSets.main.compileClasspath.files.find { it.name == 'distanthorizons-2Y2KXD2Z.jar' }
+			sourceSets.main.compileClasspath.files.find { it.name == 'distanthorizons-2Y2KXD2Z.jar' }, interactionTargets.singleFile
 	}
 	if (providers.gradleProperty('backportJava17').present) executable = providers.gradleProperty('backportJava17').get()
 }

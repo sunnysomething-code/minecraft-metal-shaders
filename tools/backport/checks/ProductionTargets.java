@@ -137,7 +137,8 @@ public final class ProductionTargets {
 	}
 
 	public static void main(String[] args) throws Exception {
-		try (JarFile mod = new JarFile(args[0]); JarFile mc = new JarFile(args[1]); JarFile dh = new JarFile(args[2])) {
+		try (JarFile mod = new JarFile(args[0]); JarFile mc = new JarFile(args[1]); JarFile dh = new JarFile(args[2]);
+				JarFile interaction = new JarFile(args[3])) {
 			dispatch(mod, mc, dh);
 			var metadata = json(mod, "fabric.mod.json");
 			for (var file : metadata.getAsJsonArray("mixins")) {
@@ -146,7 +147,10 @@ public final class ProductionTargets {
 					var mixin = read(mod, (config.get("package").getAsString()+"."+entry.getAsString()).replace('.', '/'));
 					var marker = annotations(mixin.visibleAnnotations, mixin.invisibleAnnotations).stream()
 						.filter(a -> a.desc.endsWith("/Mixin;")).findFirst().orElseThrow();
-					for (var type : list(value(marker, "value"))) audit(mixin, read(mc, ((Type)type).getInternalName()));
+					for (var type : list(value(marker, "value"))) {
+						String name = ((Type)type).getInternalName();
+						audit(mixin, read(name.equals("net/fabricmc/fabric/api/entity/FakePlayer") ? interaction : mc, name));
+					}
 					for (var name : list(value(marker, "targets"))) audit(mixin, read(name.toString().replace('/', '.').startsWith("com.seibel.distanthorizons.") ? dh : mc, name.toString().replace('.', '/')));
 				}
 			}

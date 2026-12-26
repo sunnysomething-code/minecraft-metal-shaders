@@ -4,7 +4,7 @@
 
 | Requirement | Status | Evidence or next condition |
 |---|---|---|
-| Java 17 production build and remap | Verified | The c704c2b6 renderer passed 859 production checks across 121 targets, including 266 raw GL and 3 indirect DH dispatch checks. |
+| Java 17 production build and remap | Verified | The f6511e6a renderer passed 862 production checks across 122 targets, including 266 raw GL and 3 indirect DH dispatch checks. |
 | Native library and archive integrity | Verified | ARM64, 327 matching JNI exports and 46 access rules. The installed native payload matches the checked library. |
 | Shader compilation | Verified | All 45 reference and DH variants compiled and linked in the earlier sweep. The changed final pass was recompiled and linked. |
 | Visual parity and settings | Partially verified | See the parity matrix. Test individual controls, moving translucent geometry, specular materials and EDR. |
@@ -14,7 +14,7 @@
 | Combined client | Partially verified | See the per-mod inventory. Loading a mod does not establish full functionality. Test CPM editing, migrated Xaero caches, armor, resource-specific models and editor extensions. |
 | Exposure recipe integration | Failed | Exposure 1.9.24 calls a missing Fabric method during JEI registration. Both the Fabric implementation and Create developing helper contain only constructors. Check a compatible upstream correction before changing gameplay. |
 | Native abort investigation | Partially verified | Run 91's Catnip failure is fixed. Run 94 intercepted unsupported dispatch before and after rejoin. The caller in the separate multiplayer report remains unknown. |
-| Memory and resource retirement | Failed | Run 105 filled a 6 GiB Java heap. JFR traced unclosed ZIP streams to Porting Lib Models 2.3.13+1.20.1. Retest the compatibility fix. Investigate retained worlds and the 57.44 MiB increase in Metal allocation across ten matched intervals. |
+| Memory and resource retirement | Partially verified | Run 105 filled a 6 GiB Java heap. JFR traced unclosed ZIP streams to Porting Lib Models 2.3.13+1.20.1. 111 held framebuffers and programs stable over five reloads. 112 released all three stopped servers on collection. Verify client levels, remaining ZIP readers and longer trends on production binaries. |
 | Two hours of active stability testing | Failed | Run 105 passed eleven cycles before the twelfth reload stalled. Repeat after resolving heap pressure. Exclude idle time. Include generation, transitions, changing settings, reloading, resizing, fullscreen, machinery, rejoin and shutdown. |
 | Performance | Partially verified | See benchmark report. Runs 89–90 predate the stencil changes. Profile frame spikes and shader costs before optimizing. |
 | Private ZIP assembly | Verified | Run 99 launched all four extracted production binaries from 5226a3e after two identical assemblies, extraction, checksum verification and byte comparison against the tested JARs. This checks assembly from fixed inputs. Reproducible compilation from a fresh checkout remains unverified. |

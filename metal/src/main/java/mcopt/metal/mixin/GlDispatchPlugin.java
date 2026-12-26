@@ -17,6 +17,9 @@ public final class GlDispatchPlugin implements IMixinConfigPlugin {
 	public List<String> getMixins() { return null; }
 	public void acceptTargets(Set<String> own, Set<String> others) {}
 	public boolean shouldApplyMixin(String target, String mixin) {
+		if (mixin.endsWith(".FakePlayerLifecycleMixin"))
+			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("fabric-events-interaction-v0")
+				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("0.6.6+13a40c6677")).orElse(false);
 		return !mixin.endsWith(".DhDispatchMixin") || "3.4.0".equals(DhCompat.version());
 	}
 	public void preApply(String name, ClassNode target, String mixin, IMixinInfo info) {}
