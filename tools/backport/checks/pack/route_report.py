@@ -11,6 +11,40 @@ from struct import unpack
 from active_route import route, PANELS, EDITOR
 
 
+def owners(log, endpoints):
+    """Pair renderer counters with the last dispatcher drain at each repeat view.
+
+    Server counts use weak references. Only post-collection diagnostics establish
+    reachability. The arena is a reservation, not a measurement of resident pages.
+    """
+    samples = {image: {} for image in endpoints}
+    arena = native = None
+    with log.open(errors="replace") as stream:
+        for line in stream:
+            if "mcopt-own reset:" in line:
+                drain = re.search(r"arena [\d.]+ -> [\d.]+ of (\d+) MB .*own Metal buffers \d+, ([\d.]+) MB", line)
+                if not drain:
+                    raise ValueError("Missing arena capacity in reset record")
+                arena, native = drain.groups()
+            match = re.search(r"PROBE (live|resources|retirement) (?:image=)?(\S+\.png) ", line)
+            if not match or match[2] not in samples:
+                continue
+            row = samples[match[2]]
+            if match[1] in row:
+                raise ValueError("Duplicate owner record at " + match[2])
+            row[match[1]] = True
+            row.update(dict(re.findall(r"(\w+)=(\d+)\b", line.split(" delta")[0])))
+            row["arena"] = arena
+            row["native"] = native
+    names = "arena native filesystems streams cached servers tex fbo programs pipelines arrays buffers bytes".split()
+    print("image gpu_MiB arena_MiB_at_reset own_MiB_at_reset filesystems streams idle_inflaters",
+          "weak_servers textures framebuffers programs pipelines arrays buffers bytes")
+    for image, row in samples.items():
+        if not all(row.get(k) is not None for k in [*names, "gpu"]):
+            raise ValueError("Incomplete resource counters at " + image)
+        print(image, round(int(row["gpu"]) / 2**20, 3), *(row[k] for k in names))
+
+
 def retirement(log, endpoints):
     """Compare the same powered belt view after every world reopen."""
     with log.with_name(log.stem + "-activity.csv").open() as stream:
@@ -179,7 +213,10 @@ if __name__ == "__main__":
     parser.add_argument("journal", type=Path)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--retirement", action="store_true", help="Include pack105 Metal and OS samples")
+    parser.add_argument("--owners", action="store_true", help="Include combined ZIP, renderer and arena counters")
     args = parser.parse_args()
     endpoints = report(args.log, args.journal, args.live)
     if args.retirement:
         retirement(args.log, endpoints)
+    if args.owners:
+        owners(args.log, endpoints)
