@@ -6,6 +6,8 @@ import org.spongepowered.asm.mixin.Pseudo;
 
 @Pseudo
 @Mixin(priority = 100, remap = false, targets = {
+	"net.minecraft.class_1948",
+	"net.minecraft.class_702",
 	"net.minecraft.class_310",
 	"net.minecraft.class_757",
 	"net.minecraft.class_1043",
