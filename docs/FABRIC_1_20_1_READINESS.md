@@ -4,11 +4,11 @@
 
 | Requirement | Status | Evidence or next condition |
 |---|---|---|
-| Java 17 production build and remap | Verified | Renderer 673e0a62 passed 864 production checks across 122 targets, including 266 raw GL and 3 indirect DH dispatch checks. |
+| Java 17 production build and remap | Verified | Renderer 80dcd344 passed 864 production checks across 122 targets, including 266 raw GL and 3 indirect DH dispatch checks. |
 | Native library and archive integrity | Verified | ARM64, 329 matching JNI exports and 46 access rules. The installed native payload matches the checked library. |
 | Shader compilation | Verified | All 45 reference and DH variants compiled and linked in the earlier sweep. The changed final pass was recompiled and linked. |
 | Visual parity and settings | Partially verified | See the parity matrix. Test individual controls, moving translucent geometry, specular materials and EDR. |
-| High-altitude ocean extent | Partially verified | Run 121 corrected square coverage at 32 and 64 chunks and retained the near and far water fixes. The short-radius boundary remains visible. Run 124 isolated a separate sunset line at the near distance to volumetric lighting. |
+| High-altitude ocean extent | Partially verified | Run 121 corrected square coverage at 32 and 64 chunks and retained the near and far water fixes. The short-radius boundary remains visible. 135 reduced the separate near-distance shaft line and wet artifact at sunset. One shafts-off reflection control exceeded the brightness threshold. Retain motion and short-radius checks. |
 | Compact terrain precision | Partially verified | M6 decode readback and 120 live reuse passed with no rounding under turnover. Simultaneously pinning all 25,088 dictionary entries still limits further exact insertions. |
 | Native DH 3.4.0 integration | Partially verified | Both LOD layers and dimension changes passed selected scenes. Runs 123–124 verified geometry ownership across dimension changes and rejoin. Shared indices reduced the matched first Nether endpoint by 273.62 MiB. Check long-distance generation and town-scale geometry. |
 | Create, Copycats and Railways | Partially verified | Rotating fixture, reload, masked configuration and tutorial scenes passed. Runs 100 and 103 verified powered belt transport in Create and the combined profile across reload and rejoin. Run 103 verified 12 motor and cogwheel assemblies with relighting and dimension travel. Test moving railway trains and larger mobile contraptions. |

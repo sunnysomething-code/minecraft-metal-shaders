@@ -51,7 +51,7 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 	private final Runnable shadeGlobals;
 	/** The final shader needs to distinguish near surfaces from fogged LODs drawn over their depth. */
 	@FunctionalInterface public interface Composite {
-		void record(long lodColor, float start, float end);
+		void record(long lodColor, long lodDepth, ByteBuffer nearParams);
 	}
 	private final Composite composite;
 	private final String prelude;
@@ -219,7 +219,7 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		Native.texture(frames.encoder(), 0, result(), sampler);
 		Native.draw(frames.encoder(), 3, 1, 0, 0);
 		copiedAt = frames.recordingIndex();
-		composite.record(0, 0, 0);
+		composite.record(0, 0, null);
 	}
 
 	/** Fabric invokes this after entities and/or translucent terrain, according to the DH fade mode.
@@ -244,7 +244,7 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 			Native.texture(enc, 1, terrain.depth(), sampler);
 			Native.texture(enc, 2, scene.depth(), sampler);
 			Native.draw(enc, 3, 1, 0, 0);
-			composite.record(result(), lodOnly ? -1f : start, end);
+			composite.record(result(), terrain.depth(), block);
 			if (loggedFades < 2) {
 				loggedFades++;
 				System.out.println("[mcopt] DH Metal terrain fade " + terrain.width() + "x" + terrain.height()

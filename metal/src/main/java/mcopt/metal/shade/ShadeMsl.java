@@ -133,7 +133,7 @@ public final class ShadeMsl {
 
 	/** The post chain's library (ShadePost): the prelude + shade_post.metal. */
 	public static String post() {
-		return prelude() + resource("shade_post.metal");
+		return prelude() + ShadeRender.postSource();
 	}
 
 	/**

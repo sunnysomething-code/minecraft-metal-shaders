@@ -67,7 +67,11 @@ public final class ShadePost {
 	 * at the preset's maximum scale; without TAAU both sizes are equal). A hook may draw into scene (load action LOAD).
 	 */
 	public record Context(long enc, Object encoder, long scene, long prevScene, long depth, int width, int height, int hdrFormat, ShadeFrame frame,
-		ShadeLook look, int texWidth, int texHeight) {
+		ShadeLook look, int texWidth, int texHeight, long lodColor, long lodDepth) {
+		/** The world encoder has already closed. These borrowed targets are valid only during this hook. */
+		public void putLodParams(ByteBuffer buffer, int offset) {
+			ShadePost.putLodParams(buffer, offset, lodDepth != 0);
+		}
 	}
 
 	/**
@@ -91,7 +95,7 @@ public final class ShadePost {
 
 	private static final List<Ordered> BEFORE_TONEMAP = new ArrayList<>();
 	private static volatile Ordered[] beforeSnapshot = new Ordered[0];
-	private static final long[] TMP1 = new long[1], TMP2 = new long[2], TMP8 = new long[8];
+	private static final long[] TMP1 = new long[1], TMP2 = new long[2], TMP9 = new long[9];
 	private static final Matrix4f MOTION_PREV_VP = new Matrix4f();
 	private static final Vector4f MOTION_W = new Vector4f(), MOTION_OLD = new Vector4f();
 
@@ -138,16 +142,29 @@ public final class ShadePost {
 	private static boolean world;
 	private static boolean bridgeOpen, bridgeUsed;
 	// Borrow the existing LOD result only through this world's final pass. No extra render target.
-	private static long dhCoverage;
-	private static float dhFadeStart, dhFadeEnd;
+	private static long dhCoverage, dhDepth;
+	private static final ByteBuffer dhInverse = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder());
+	private static float dhFadeStart, dhFadeEnd, dhMaxHeight;
 
 	/** The 1.20.1 native renderer bypasses the newer RenderPass redirect. */
-	public static void dhComposite(long lodColor, float start, float end) {
+	public static void dhComposite(long lodColor, long lodDepth, @Nullable ByteBuffer block) {
 		if (!world) return;
 		bridgeUsed = true;
 		dhCoverage = mcopt.metal.shade.dh.ShadeDh.directFrame() ? lodColor : 0;
-		dhFadeStart = start;
-		dhFadeEnd = end;
+		dhDepth = dhCoverage != 0 ? lodDepth : 0;
+		if (block != null && dhDepth != 0) {
+			dhFadeStart = block.getInt(12) != 0 ? -1f : block.getFloat(0);
+			dhFadeEnd = block.getFloat(4);
+			dhMaxHeight = block.getFloat(8);
+			// Copy the inverse before the compositor pops its stack frame.
+			dhInverse.put(0, block, 16, 64);
+		}
+	}
+
+	private static void putLodParams(ByteBuffer buffer, int offset, boolean active) {
+		buffer.putFloat(offset, dhFadeStart).putFloat(offset + 4, active ? dhFadeEnd : 0f);
+		buffer.putFloat(offset + 8, dhMaxHeight).putFloat(offset + 12, 0f);
+		buffer.put(offset + 16, dhInverse, 0, 64);
 	}
 	/** This HDR target pair has had a frame finished into it since its allocation (prevScene is readable next frame). */
 	private static boolean prevWritten;
@@ -156,7 +173,7 @@ public final class ShadePost {
 	private static long enc;
 	/** Textures waiting for the frames that may still use them to finish: {handle, frame to release at}. */
 	private static final List<long[]> retired = new ArrayList<>();
-	private static final ByteBuffer params = ByteBuffer.allocateDirect(112).order(ByteOrder.LITTLE_ENDIAN);
+	private static final ByteBuffer params = ByteBuffer.allocateDirect(176).order(ByteOrder.LITTLE_ENDIAN);
 	private static boolean loggedDh;
 	/** This frame's live render size (the TAAU sub-rect of the HDR targets; = width x height without TAAU) and world depth. */
 	private static int liveWidth, liveHeight;
@@ -305,7 +322,7 @@ public final class ShadePost {
 		world = true;
 		bridgeOpen = false;
 		bridgeUsed = false;
-		dhCoverage = 0;
+		dhCoverage = dhDepth = 0;
 		mcopt.metal.shade.dims.DimsDebug.beginFrame(); // M3.3 dev: mcopt.shade.passLog (off unless set)
 		vlLight = vlDist = 0;
 		liveWidth = w;
@@ -633,7 +650,7 @@ public final class ShadePost {
 		ShadeLook look = ShadeFrameUpdater.LOOK;
 		Ordered[] hooks = beforeSnapshot;
 		if (hooks.length > 0) {
-			Context c = new Context(enc, encoder, scene, prev, depth, liveWidth, liveHeight, ShadeConfig.HDR_FORMAT, f, look, width, height);
+			Context c = new Context(enc, encoder, scene, prev, depth, liveWidth, liveHeight, ShadeConfig.HDR_FORMAT, f, look, width, height, dhCoverage, dhDepth);
 			for (Ordered o : hooks) {
 				try {
 					o.hook.run(c);
@@ -659,7 +676,7 @@ public final class ShadePost {
 			Resolver r = resolver;
 			if (r != null) {
 				try {
-					long resolved = r.resolve(new Context(enc, encoder, scene, prev, depth, liveWidth, liveHeight, ShadeConfig.HDR_FORMAT, f, look, width, height));
+					long resolved = r.resolve(new Context(enc, encoder, scene, prev, depth, liveWidth, liveHeight, ShadeConfig.HDR_FORMAT, f, look, width, height, dhCoverage, dhDepth));
 					if (resolved != 0) {
 						scene = resolved;
 						bloomSource = resolved;
@@ -778,7 +795,8 @@ public final class ShadePost {
 		params.putFloat(vl ? vlAirFloor : 0f).putFloat(edgeFix)
 			.putFloat(airClamp ? airNegCap : (airNegCap > 1f ? -airNegCap : 0f))
 			.putFloat(fullHdr ? mcopt.metal.shade.dims.ShadeXdr.sceneBrightness() : 0f);
-		params.putFloat(dhFadeStart).putFloat(dhCoverage != 0 ? dhFadeEnd : 0f).putLong(0);
+		putLodParams(params, 96, dhDepth != 0);
+		params.position(176);
 		params.flip();
 		// (v12-opt + 2.0.1c + 2.0.1h) the lean final pass compiles with useTaaDepth=true and airNegCap=1 as constants
 		boolean lean = useTaaDepth && !dimsPass && !skyHazeActive && f.debug == 0f && upMode == 1f && (int) edgeFix == 0 && airNegCap <= 1f && Live.b("mcopt.shade.finalLean", true);
@@ -804,14 +822,15 @@ public final class ShadePost {
 			}
 			finalTarget = outScaled;
 		}
-		TMP8[0] = scene;
-		TMP8[1] = n > 1 ? bloomAccum[1] : scene;
-		TMP8[2] = depth;
-		TMP8[3] = n > 1 ? bloomLevels[0] : scene;
-		TMP8[4] = vl ? vlLight : scene;
-		TMP8[5] = vl ? vlDist : scene;
-		TMP8[6] = taaDepthTex != 0 ? taaDepthTex : scene;
-		TMP8[7] = dhCoverage != 0 ? dhCoverage : scene;
+		TMP9[0] = scene;
+		TMP9[1] = n > 1 ? bloomAccum[1] : scene;
+		TMP9[2] = depth;
+		TMP9[3] = n > 1 ? bloomLevels[0] : scene;
+		TMP9[4] = vl ? vlLight : scene;
+		TMP9[5] = vl ? vlDist : scene;
+		TMP9[6] = taaDepthTex != 0 ? taaDepthTex : scene;
+		TMP9[7] = dhCoverage != 0 ? dhCoverage : scene;
+		TMP9[8] = dhDepth != 0 ? dhDepth : depth;
 		if (xdr) {
 			int ow = targetW, oh = targetH;
 			int format = fullHdr ? ShadeRender.RGBA16F : ShadeRender.RG11B10F;
@@ -825,10 +844,10 @@ public final class ShadePost {
 			if (encoder != null && MetalBridge.tracing(encoder)) System.out.println("mcopt-metal trace: shade pass 'mcopt shade: final (XDR)'");
 			long finalPso = fullHdr ? (dimsPass && psoFinalHdrDims != 0 ? psoFinalHdrDims : lean ? psoFinalHdrLean : psoFinalHdr)
 				: (dimsPass && psoFinalXdrDims != 0 ? psoFinalXdrDims : lean ? psoFinalXdrLean : psoFinalXdr);
-			mcopt.metal.shade.dims.ShadeXdr.finalPass(enc, finalPso, finalTarget, xdrExcess, TMP8, params,
+			mcopt.metal.shade.dims.ShadeXdr.finalPass(enc, finalPso, finalTarget, xdrExcess, TMP9, params,
 				fullHdr ? "mcopt shade: final (full HDR)" : "mcopt shade: final (XDR)");
 		} else {
-			pass(dimsPass && psoFinalDims != 0 ? psoFinalDims : lean && psoFinalLean != 0 ? psoFinalLean : psoFinal, finalTarget, ShadeRender.DONT_CARE, TMP8,
+			pass(dimsPass && psoFinalDims != 0 ? psoFinalDims : lean && psoFinalLean != 0 ? psoFinalLean : psoFinal, finalTarget, ShadeRender.DONT_CARE, TMP9,
 				params, "mcopt shade: final");
 		}
 		if (upscale) {

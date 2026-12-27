@@ -50,7 +50,7 @@ public final class ShadeRender {
 
 	/** shade_post.metal (shade_fs_vs and the post functions); goes after prelude(). */
 	public static String postSource() {
-		return ShadeMsl.resource("shade_post.metal");
+		return ShadeMsl.resource("shade_lod_distance.metal") + "\n" + ShadeMsl.resource("shade_post.metal");
 	}
 
 	/** Whether the shade globals are set up (ShadeBindings: the device is known, {@link #library} can compile). */

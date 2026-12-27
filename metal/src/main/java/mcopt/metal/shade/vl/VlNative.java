@@ -23,7 +23,7 @@ import java.lang.invoke.MethodHandle;
 /** Downcalls into native/mcvl.m (pointers cross as longs). */
 final class VlNative {
 	private static final MethodHandle NEW = bind("mc_vl_new", long.class, long.class, long.class, int.class, long.class, int.class);
-	private static final MethodHandle RENDER = bind("mc_vl_render", int.class, long.class, long.class, long.class, long.class, long.class, int.class, int.class, int.class,
+	private static final MethodHandle RENDER = bind("mc_vl_render", int.class, long.class, long.class, long.class, long.class, long.class, long.class, long.class, int.class, int.class, int.class,
 		int.class, int.class, int.class, long.class, int.class);
 	private static final MethodHandle CANOPY = bind("mc_vl_canopy", void.class, long.class, long.class);
 	private static final MethodHandle FREE = bind("mc_vl_free", void.class, long.class);
@@ -49,10 +49,10 @@ final class VlNative {
 	}
 
 	/** width x height: the VL targets' size; liveWidth x liveHeight the part of them this frame covers (VlParams.size.xy). */
-	static int render(long enc, long state, long color, long depth, long params, int paramBytes, int width, int height, int liveWidth, int liveHeight,
+	static int render(long enc, long state, long color, long depth, long lodColor, long lodDepth, long params, int paramBytes, int width, int height, int liveWidth, int liveHeight,
 		int flags, long err, int errCap) {
 		try {
-			return (int) RENDER.invokeExact(enc, state, color, depth, params, paramBytes, width, height, liveWidth, liveHeight, flags, err, errCap);
+			return (int) RENDER.invokeExact(enc, state, color, depth, lodColor, lodDepth, params, paramBytes, width, height, liveWidth, liveHeight, flags, err, errCap);
 		} catch (Throwable t) {
 			throw rethrow(t);
 		}

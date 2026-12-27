@@ -53,7 +53,7 @@ constant bool VL_FC_FAR_ONLY [[function_constant(2)]];
 constant bool vlAirOnly = is_function_constant_defined(VL_FC_AIR_ONLY) && VL_FC_AIR_ONLY;
 constant bool vlFarOnlyFc = is_function_constant_defined(VL_FC_FAR_ONLY) && VL_FC_FAR_ONLY;
 
-// Per-frame parameters (mcopt.metal.shade.vl.ShadeVl packs exactly this layout; 33 x float4 = 528 bytes since 2026-11 (air9), in
+// Per-frame parameters (mcopt.metal.shade.vl.ShadeVl packs exactly this layout; 38 x float4 = 608 bytes including DH, in
 // mcvl.m's local copy of 160 floats).
 struct VlParams {
 	float4 size;      //   0 xy VL live size (px: the part of the VL targets this frame covers), zw full-resolution live size (px)
@@ -140,6 +140,8 @@ struct VlParams {
 	                  //     temporal pass's spatial filter, its neighbours' weight (1 = as before, 0 = the texel alone)
 	float4 air9;      // 512 (2026-11 clouds) x the golden-hour sky mist's share over the volumetric clouds, by their transmittance
 	                  //     (1 = everywhere, round 1; 0 = clear sky only: the clouds keep their own sunset colours), yzw reserved
+	float4 dh;        // 528 near fade start/end (end zero when inactive), height limit
+	float4x4 dhInverse;
 };
 // The shade grid (godrays v3): a camera-centred block of cells holding the share of sunlit points around each (R8, trilinear)
 #define VL_GRID_X 64
@@ -429,7 +431,8 @@ fragment VlMarchOut vl_march(VlOut in [[stage_in]], constant ShadeFrame &f [[buf
                         constant VlState &st [[buffer(1)]], depth2d<float> depth [[texture(0)]], texture2d<half> prevSky [[texture(1)]],
                         depth2d_array<float> map [[texture(16)]], sampler cmp [[sampler(12)]],
                         constant ShadeLook &sl [[buffer(17)]], constant ShadeResources &sr [[buffer(19)]],
-                        texture3d<half> shadeGrid [[texture(2)]], texture2d<half> skyLut [[texture(17)]], sampler lutS [[sampler(13)]]) {
+                        texture3d<half> shadeGrid [[texture(2)]], texture2d<half> lodColor [[texture(3)]],
+                        depth2d<float> lodDepth [[texture(4)]], texture2d<half> skyLut [[texture(17)]], sampler lutS [[sampler(13)]]) {
 	float2 scale = p.size.zw / p.size.xy;
 	// the full-res pixel this VL pixel stands for (the same one the upsample assumes)
 	uint2 fpx = uint2(min(floor(in.position.xy * scale), p.size.zw - 1.0));
@@ -437,7 +440,8 @@ fragment VlMarchOut vl_march(VlOut in [[stage_in]], constant ShadeFrame &f [[buf
 	float2 ndc = fpos / p.size.zw * 2.0 - 1.0;
 	float d = depth.read(fpx);
 	float3 dir = vlDirection(ndc, f);
-	float dist = vlDistance(ndc, d, f);
+	float lodWeight, skyShare = d <= 0.0 ? 1.0 : 0.0;
+	float dist = shadeLodDistance(fpos / p.size.zw, vlDistance(ndc, d, f), p.dh, p.dhInverse, lodColor, lodDepth, skyShare, lodWeight);
 	// Step jitter: a per-frame offset (R1 sequence, integrated by the temporal pass) plus a quarter-step IGN spread across
 	// pixels. Neighbouring rays then sample nearly the same depths, so their shadow-map fetches stay in cache: full
 	// per-pixel jitter made the march 2-3x slower on a real (blocky, 16 MB) shadow map (tools/shade/vlbench.sh).
@@ -481,7 +485,7 @@ fragment VlMarchOut vl_march(VlOut in [[stage_in]], constant ShadeFrame &f [[buf
 	float cloudHeld = 1.0;
 	if (vlClouds) cloudRay = shadeCloudRay(dir, sl);
 	// (2.0.1 opt) fetch sky cloud transmittance ONCE and reuse for both golden-hour skyMistK and crepuscular sky mask
-	half skyT = d <= 0.0 ? (VL_HDR && !shadeCloudDev(sl, SHADE_CLOUD_DEV_NO_VL) ? half(shadeCloudsScreen(dir, sl, sr.cloudScreen).a) : 1.0h) : 0.0h;
+	half skyT = skyShare > 0.0 ? (VL_HDR && !shadeCloudDev(sl, SHADE_CLOUD_DEV_NO_VL) ? half(shadeCloudsScreen(dir, sl, sr.cloudScreen).a) : 1.0h) : 0.0h;
 
 	if (VL_HDR && (vlAirOnly || (!underwater && p.air.x > 0.5))) {
 		float yc = f.cameraBlock.y + f.cameraFract.y;
@@ -489,7 +493,7 @@ fragment VlMarchOut vl_march(VlOut in [[stage_in]], constant ShadeFrame &f [[buf
 		float invHR = 1.442695 / max(sl.fogR.w, 1e-4), y0R = sl.fogMisc.x;
 		float sigM = sl.fogM.x, hM = sl.fogM.y, invHM = 1.442695 / max(hM, 1e-4), y0M = sl.fogM.z, alM = sl.fogM.w;
 		float local = p.light.w;
-		bool skyPx = d <= 0.0;
+		bool skyPx = skyShare > 0.0;
 		constexpr sampler gridLin(filter::linear, address::repeat);
 		float3 gridSpan = p.grid.w * float3(VL_GRID_X, VL_GRID_Y, VL_GRID_Z);
 		float3 invGridSpan = 1.0 / gridSpan;
@@ -592,9 +596,19 @@ fragment VlMarchOut vl_march(VlOut in [[stage_in]], constant ShadeFrame &f [[buf
 		float glow = 1.0 + sl.fogMisc.w;
 		float3 E = f.sunColor.rgb * (3.14159265 * shadeAirSun(sl));
 		float3 shadowed = E * ((hL - hA) * (phR * 2.0) + (mistLit - mistAll) * (phM * glow * alM / (1.0 - 0.5 * alM)));
-		if (!skyPx && apLit < apAll * 0.999) shadowed -= shadeAerialSunGlow(dir * dist, skyLut, lutS, f, sl) * ((apAll - apLit) / apAll);
-		if (skyPx) shadowed *= p.air2.y;
-		float skyMistK = p.air8.y;
+		if (!skyPx && apLit < apAll * 0.999) {
+			float3 aerial = shadeAerialSunGlow(dir * dist, skyLut, lutS, f, sl);
+			// Near and DH surfaces both apply haze after aerial blending. Only the
+			// transmitted part of the aerial sun term can cast a shadow.
+			if (p.dh.y > 0.0 && any(aerial > 0.0)) {
+				float3 tr;
+				shadeHazeInscatter(dir * dist, f, sl, 1.0, tr);
+				aerial *= tr;
+			}
+			shadowed -= aerial * ((apAll - apLit) / apAll);
+		}
+		if (skyPx) shadowed *= mix(1.0, p.air2.y, skyShare);
+		float skyMistK = p.air8.y * skyShare;
 		if (skyPx && skyMistK > 0.0 && p.air9.x < 1.0 && VL_HDR && !shadeCloudDev(sl, SHADE_CLOUD_DEV_NO_VL))
 			skyMistK *= mix(max(p.air9.x, 0.0), 1.0, float(skyT));
 		if (skyPx && skyMistK > 0.0) {
@@ -753,7 +767,7 @@ fragment VlMarchOut vl_march(VlOut in [[stage_in]], constant ShadeFrame &f [[buf
 	}
 
 	// (2.0.1 opt) skyT already fetched above; skip crepuscular taps when mu <= 0.02 (fall = mu^crep.w ~ 0)
-	if (p.crep.x > 0.0 && p.crep.z > 0.0 && mu > 0.02 && !underwater && p.temporal.y < 0.5 && (d <= 0.0 || !VL_HDR || p.look2.x != 0.0)) {
+	if (p.crep.x > 0.0 && p.crep.z > 0.0 && mu > 0.02 && !underwater && p.temporal.y < 0.5 && (skyShare > 0.0 || !VL_HDR || p.look2.x != 0.0)) {
 		float2 toV = (p.sunPx.xy - fpos) / scale, fv = in.position.xy;
 		// (FT2.7, audit idx 21; air7.w > 0) the mask is last frame's: march its pixels, from where this pixel's direction and the
 		// sun were last frame (a turn maps sky directions by a homography: the segment to the sun stays a segment), at last
@@ -809,7 +823,7 @@ fragment VlMarchOut vl_march(VlOut in [[stage_in]], constant ShadeFrame &f [[buf
 		openFar /= max(wFar, 1e-4);
 		float ang = saturate(mu);
 		float fall = pow(ang, p.crep.w);
-		if (d <= 0.0) {
+		if (skyShare > 0.0) {
 			// the sky: the sky model already has the sun's glow; the streaks there are the shadows of the clouds and hills
 			// between the sun and the air (Photon's dark rays across the aureole). Negative light: the final pass subtracts it
 			// (floored at a share of the pixel), so open sky keeps its colour
@@ -819,7 +833,7 @@ fragment VlMarchOut vl_march(VlOut in [[stage_in]], constant ShadeFrame &f [[buf
 			// further than crep.w). art = (1, 0, 0, 0) is M3.2's line exactly)
 			float fallX = p.art.w > 0.0 ? pow(ang, p.art.w) : fall;
 			float extra = p.art.y * float(skyT * skyT) * (1.0 - (p.art.z > 0.5 ? openFar : open)) * fallX;
-			if (VL_HDR) scatter -= p.light.rgb * (((1.0 - open) * fall + extra) * p.crep.x * p.crep.z * 1.5 * p.art.x);
+			if (VL_HDR) scatter -= p.light.rgb * (((1.0 - open) * fall + extra) * p.crep.x * p.crep.z * 1.5 * p.art.x * skyShare);
 			else scatter += p.light.rgb * (open * fall * p.crep.x * p.crep.z * 0.8);
 		} else {
 			// in front of near geometry (a trunk against the low sun gets streaks across it), fading in over the first blocks:
@@ -835,7 +849,7 @@ fragment VlMarchOut vl_march(VlOut in [[stage_in]], constant ShadeFrame &f [[buf
 	o.light = half4(half3(clamp(scatter, -30000.0, 30000.0)), half(dist));
 	// the sky mask: how open the sky is here; M3: the volumetric clouds' transmittance there, so next frame's crepuscular
 	// taps toward the sun see the clouds (dark rays across the aureole from the clouds around the sun)
-	o.sky = skyT;
+	o.sky = skyT * half(skyShare);
 	o.od = half(min(od, 30.0));
 	return o;
 }

@@ -6,6 +6,7 @@ This development series targets Minecraft 1.20.1, Fabric Loader 0.19.5, ARM64 Ja
 * Corrected camera-relative lighting and duplicate directional shading in Create. Restored per-batch light sampling for contraptions using Create Better FPS 1.1.2. Kept the standard Flywheel rendering path.
 * Kept the 16-byte terrain vertex and added reclamation for unused exact coordinates. The dictionary supports 25,088 simultaneously owned custom coordinates.
 * Matched near atmospheric haze to Distant Horizons coverage in the final shader. Corrected double darkening at partially transparent LOD water edges. Changed the square outer fade to a horizontal radius. Short-distance ocean cutoffs remain under investigation.
+* Use DH surface depth when lighting mist and resolving light shafts. Match aerial sunlight transmission over near and distant wet surfaces.
 * Reuse one Metal index buffer for standard DH quads while preserving custom index data. Reduced first Nether device allocations by about 274 MiB in the matched updated-pack test.
 * Preserved radiant armor blending, Moonlight map mipmaps and image export. Added RGB float framebuffer transfers for Custom Player Models.
 * Added a Metal stencil plane for the Catnip mask sequence in Ponder 1.0.91 and fixed the framebuffer copy that aborted when entering Create configuration. Added the corresponding owo-lib 0.11.2+1.20 blur input copy.

@@ -328,7 +328,7 @@ static void pass(id<MTLCommandBuffer> cb, id<MTLTexture> out, id<MTLTexture> out
 // with HDR: no composite pass, the temporal pass also writes lightT for ShadePost's final pass, see mc_vl_outputs). Returns 0, or -1 when the composite pipeline can't be built (err).
 // liveW x liveH: the part of the vlWidth x vlHeight targets the march and temporal passes cover (VlParams.size.xy; the
 // targets keep their size while the render scale moves); 0 = all of it.
-int mc_vl_render(Enc *enc, VlState *s, id<MTLTexture> color, id<MTLTexture> depth, const void *params, int paramBytes, int vlWidth,
+int mc_vl_render(Enc *enc, VlState *s, id<MTLTexture> color, id<MTLTexture> depth, id<MTLTexture> lodColor, id<MTLTexture> lodDepth, const void *params, int paramBytes, int vlWidth,
 	int vlHeight, int liveW, int liveH, int flags, char *err, int errCap) {
 	@autoreleasepool {
 		id<MTLDevice> dev = enc->ctx->device;
@@ -377,7 +377,7 @@ int mc_vl_render(Enc *enc, VlState *s, id<MTLTexture> color, id<MTLTexture> dept
 			s->height = vlHeight;
 			reset = 1;
 		}
-		float local[160]; // VlParams: 528 bytes since 2026-11 (air9), all of it (room for 7 more float4)
+		float local[160]; // VlParams: 608 bytes including DH coverage range and inverse
 		if (paramBytes > (int) sizeof(local)) paramBytes = sizeof(local);
 		memcpy(local, params, paramBytes);
 		if (reset && paramBytes >= 38 * 4) local[37] = 1.0f; // VlParams.temporal.y: the temporal pass drops the history
@@ -427,7 +427,7 @@ int mc_vl_render(Enc *enc, VlState *s, id<MTLTexture> color, id<MTLTexture> dept
 		// (2.0.1 opt) use specialized air+farOnly PSO when air mode is active above water with far-cascade-only shafts
 		int useAirFar = s->marchAirFar && paramBytes >= 89 * 4 && local[88] > 0.5f && local[33] < 0.5f && (((int) local[27]) & 64) != 0;
 		pass(cb, s->raw, s->sky[next], MTLLoadActionDontCare, useAirFar ? s->marchAirFar : s->march, @"mcopt shade: VL march", params, paramBytes, s->state, depth, s->sky[s->cur],
-			times, base, liveW, liveH, s->shadeGrid, s->od, dim, nil, nil);
+			times, base, liveW, liveH, s->shadeGrid, s->od, dim, lodColor ?: s->sky[s->cur], lodDepth ?: depth);
 		if (fold) {
 			// M2 fold: no full-resolution pass here; ShadePost's final pass upsamples lightT (mc_vl_outputs)
 			int hp = s->veilBlurV && paramBytes >= 80 * 4 && local[79] > 0.5f;

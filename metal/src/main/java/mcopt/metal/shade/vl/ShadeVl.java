@@ -52,7 +52,7 @@ import org.lwjgl.system.MemoryUtil;
  * render3dHud mixin path (M1 LDR composite) remains for mcopt.shade.hdr=false. See VL.md and M2_INTEGRATION.md.
  */
 public final class ShadeVl {
-	private static final int PARAM_BYTES = 528; // VlParams (vl.metal), 33 x float4 since 2026-11 (air9; mcvl.m copies up to 640)
+	private static final int PARAM_BYTES = 608; // VlParams through air9 plus DH fade and inverse
 	private static final int ERR = 2048;
 	private static final float SEA = 63f;
 	/** M2: the open-air medium = the base's haze / mist sigma x these (see pack). */
@@ -132,7 +132,7 @@ public final class ShadeVl {
 				liveW = Math.min(taa.width(main.width), main.width);
 				liveH = Math.min(taa.height(main.height), main.height);
 			}
-			render(encoder, MetalBridge.enc(encoder), MetalBridge.textureHandle(color), MetalBridge.textureHandle(depth), liveW, liveH, main.width, main.height, null);
+			render(encoder, MetalBridge.enc(encoder), MetalBridge.textureHandle(color), MetalBridge.textureHandle(depth), liveW, liveH, main.width, main.height, null, null);
 		} catch (Throwable t) {
 			fail(t);
 		}
@@ -143,7 +143,7 @@ public final class ShadeVl {
 		if (failed || c.depth() == 0 || c.scene() == 0) return;
 		try {
 			if (!ready(c.encoder(), true)) return;
-			render(c.encoder(), c.enc(), c.scene(), c.depth(), c.width(), c.height(), c.texWidth(), c.texHeight(), c.look());
+			render(c.encoder(), c.enc(), c.scene(), c.depth(), c.width(), c.height(), c.texWidth(), c.texHeight(), c.look(), c);
 		} catch (Throwable t) {
 			fail(t);
 		}
@@ -168,7 +168,7 @@ public final class ShadeVl {
 	 * equal sizes otherwise), on the frame's command buffer of enc. The VL targets follow the texture size (they never
 	 * reallocate when the render scale moves) and cover the live sub-rect: VlParams.size.zw is the live size.
 	 */
-	private static void render(Object encoder, long enc, long color, long depth, int width, int height, int texWidth, int texHeight, ShadeLook look) {
+	private static void render(Object encoder, long enc, long color, long depth, int width, int height, int texWidth, int texHeight, ShadeLook look, ShadePost.Context context) {
 		ShadeFrame f = Shade.frame();
 		Minecraft mc = Minecraft.getInstance();
 		ClientLevel level = mc.level;
@@ -233,7 +233,11 @@ public final class ShadeVl {
 		if (MetalBridge.tracing(encoder)) System.out.println("mcopt-metal trace: shade pass 'VL canopy/march/temporal/composite' (" + vw + "x" + vh + ")");
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long err = stack.ncalloc(1, ERR, 1);
-			int r = VlNative.render(enc, state, color, depth, MemoryUtil.memAddress0(PARAMS), PARAM_BYTES, vw, vh, lw, lh, flags, err, ERR);
+			long lodDepth = fold ? context.lodDepth() : 0;
+			long lodColor = fold ? context.lodColor() : 0;
+			if (fold) context.putLodParams(PARAMS, 528);
+			else PARAMS.putFloat(532, 0f);
+			int r = VlNative.render(enc, state, color, depth, lodColor, lodDepth, MemoryUtil.memAddress0(PARAMS), PARAM_BYTES, vw, vh, lw, lh, flags, err, ERR);
 			if (r != 0) throw new IllegalStateException("volumetric light: " + MemoryUtil.memUTF8(err));
 		}
 		if (fold && !FOLD_SKIP) {

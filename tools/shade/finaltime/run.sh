@@ -10,7 +10,7 @@ OUT="${TMPDIR:-/tmp}/mcopt-finaltime"
 mkdir -p "$OUT"
 lib() { # tree -> prelude (whatever shade_*.metal of the prelude it has) + shade_post.metal
 	R="$1/metal/src/main/resources/mcopt/shade"
-	{ echo "#define MCOPT_SHADE"; cat "$R/shade_look.metal" "$R/shade_common.metal" "$R/shade_m2.metal"; [ -f "$R/shade_dims.metal" ] && cat "$R/shade_dims.metal"; cat "$R/shade_post.metal"; }
+	{ echo "#define MCOPT_SHADE"; cat "$R/shade_look.metal" "$R/shade_common.metal" "$R/shade_m2.metal"; [ -f "$R/shade_dims.metal" ] && cat "$R/shade_dims.metal"; [ -f "$R/shade_lod_distance.metal" ] && cat "$R/shade_lod_distance.metal"; cat "$R/shade_post.metal"; }
 }
 lib "$BASE" > "$OUT/base.metal"
 lib "$TREE" > "$OUT/this.metal"

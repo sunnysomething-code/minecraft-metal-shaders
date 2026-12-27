@@ -121,8 +121,8 @@ int main(int argc, const char **argv) {
 					}
 					id<MTLRenderCommandEncoder> r = [cb renderCommandEncoderWithDescriptor:rp];
 					[r setRenderPipelineState:psos[k].pso];
-					id<MTLTexture> ts[] = {scene, bloom, depth, bloom0, vlT, vlD};
-					for (int t = 0; t < 6; t++) [r setFragmentTexture:ts[t] atIndex:t];
+					id<MTLTexture> ts[] = {scene, bloom, depth, bloom0, vlT, vlD, scene, scene, depth};
+					for (int t = 0; t < 9; t++) [r setFragmentTexture:ts[t] atIndex:t];
 					[r setFragmentBuffer:P offset:0 atIndex:0];
 					[r setFragmentBuffer:F offset:0 atIndex:16];
 					[r setFragmentBuffer:L offset:0 atIndex:17];

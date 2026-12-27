@@ -175,7 +175,8 @@ public final class VlConfig {
 
 	/** The MSL the passes compile from: ShadeMsl.prelude() (shade_look + shade_common + shade_m2) + vl.metal (mcvl.m; validate.sh). */
 	public static String source() {
-		return mcopt.metal.shade.ShadeMsl.prelude() + "\n" + mcopt.metal.shade.ShadeMsl.resource("vl.metal");
+		return mcopt.metal.shade.ShadeMsl.prelude() + "\n" + mcopt.metal.shade.ShadeMsl.resource("shade_lod_distance.metal")
+			+ "\n" + mcopt.metal.shade.ShadeMsl.resource("vl.metal");
 	}
 
 	/**
