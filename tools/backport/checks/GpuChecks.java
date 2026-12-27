@@ -109,7 +109,34 @@ public final class GpuChecks {
 		}
 	}
 
-	public static void main(String[] args) throws java.io.IOException {
+	private static void checkQuadSharing(DhGeometry dh, DhGeometry.Buffer mesh) throws ReflectiveOperationException {
+		var indices = mesh.getClass().getDeclaredField("indices");
+		indices.setAccessible(true);
+		var shared = DhGeometry.class.getDeclaredMethod("sharedIndexBuffer", int.class);
+		shared.setAccessible(true);
+		int[] reference = {0, 1, 2, 2, 3, 0, 4, 5, 6, 6, 7, 4};
+		var data = ByteBuffer.allocateDirect(60).order(java.nio.ByteOrder.nativeOrder());
+		data.position(4).limit(52);
+		data.asIntBuffer().put(reference);
+		mesh.uploadIndexBuffer(data.asReadOnlyBuffer(), 8);
+		CoreChecks.check(indices.getLong(mesh) == 0, "DH standard topology shared");
+		long handle = (long) shared.invoke(dh, 2);
+		long address = MetalCalls.mc_buffer_contents(handle);
+		for (int i = 0; i < reference.length; i++)
+			CoreChecks.check(MemoryUtil.memGetInt(address + i * 4L) == reference[i], "DH shared quad data");
+		CoreChecks.check((long) shared.invoke(dh, 1) == handle, "DH smaller mesh reuses prefix");
+		data.putInt(48, 5);
+		mesh.uploadIndexBuffer(data, 8);
+		long custom = indices.getLong(mesh);
+		CoreChecks.check(custom != 0 && MemoryUtil.memGetInt(MetalCalls.mc_buffer_contents(custom) + 44) == 5,
+			"DH last-index difference preserved");
+		data.putInt(48, 4);
+		mesh.uploadIndexBuffer(data, 8);
+		CoreChecks.check(indices.getLong(mesh) == 0 && data.position() == 4 && data.limit() == 52,
+			"DH custom to shared replacement and source range");
+	}
+
+	public static void main(String[] args) throws java.io.IOException, ReflectiveOperationException {
 		long context = MetalBackend.context();
 		long readback = MetalCalls.mcl_shared_tracked_buffer(context, 8192);
 		CoreChecks.check(readback != 0, "GPU readback allocation");
@@ -207,6 +234,7 @@ public final class GpuChecks {
 			mesh.uploadVertexBuffer(ByteBuffer.allocate(64), 4);
 			mesh.uploadVertexBuffer(ByteBuffer.allocateDirect(128), 8);
 			mesh.uploadIndexBuffer(ByteBuffer.allocate(48), 8);
+			checkQuadSharing(dh, mesh);
 			CoreChecks.check(mesh.getVertexCount() == 8, "DH mesh replacement");
 			for (int i = 0; i < 6; i++) {
 				target.begin(true, 1, 0, 1, 1, true, 0.75);

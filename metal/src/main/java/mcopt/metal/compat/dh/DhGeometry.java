@@ -89,7 +89,19 @@ public final class DhGeometry implements AutoCloseable {
 		}
 	}
 
-	// Render thread only. DH omits per-mesh index uploads in single-IBO mode.
+	// DH 3.4 also uploads the same topology in per-mesh mode. Compare the
+	// actual native bytes, including the last quad, before sharing. A custom
+	// winding or sorted layout still gets its own immutable Metal buffer.
+	private static boolean standardQuads(ByteBuffer source) {
+		var data = source.duplicate().order(ByteOrder.nativeOrder());
+		for (int v = 0; data.hasRemaining(); v += 4) {
+			if (data.getInt() != v || data.getInt() != v + 1 || data.getInt() != v + 2
+				|| data.getInt() != v + 2 || data.getInt() != v + 3 || data.getInt() != v) return false;
+		}
+		return true;
+	}
+
+	// Render thread only. Used for both omitted and byte-identical quad indices.
 	private long sharedIndexBuffer(int quads) {
 		if (quads <= sharedQuads) return sharedIndices;
 		int capacity = Math.max(quads, Math.min(Integer.MAX_VALUE / 24, sharedQuads + sharedQuads / 2));
@@ -138,10 +150,10 @@ public final class DhGeometry implements AutoCloseable {
 			checkOpen();
 			if (count < 0 || count % 4 != 0 || source.remaining() != Math.multiplyExact(count / 4, 6 * Integer.BYTES))
 				throw new IllegalArgumentException("Invalid DH quad index data");
-			long next = upload(source);
+			long next = standardQuads(source) ? 0 : upload(source);
 			MetalCalls.mcl_release(indices);
 			indices = next;
-			indexedVertices = count;
+			indexedVertices = next == 0 ? 0 : count;
 		}
 
 		@Override
