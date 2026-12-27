@@ -2301,6 +2301,11 @@ void mc_blaze_clear_rect(Enc *enc, id<MTLTexture> color, id<MTLTexture> depthTex
 // Retain through deferred presentation even if the client resizes or deletes the framebuffer before flipFrame.
 id mc_blaze_retain(id object) { return [object retain]; }
 
+// Balanced on the calling thread by PresentMixin, including exceptional exits.
+// Encoder and in-flight resource ownership remain with the existing retain/retire paths.
+NSAutoreleasePool *mc_blaze_frame_pool(void) { return [[NSAutoreleasePool alloc] init]; }
+void mc_blaze_drain_frame_pool(NSAutoreleasePool *pool) { [pool drain]; }
+
 void mc_blaze_viewport(Enc *enc, int x, int y, int width, int height) {
 	[enc->render setViewport:(MTLViewport){x, y, width, height, 0, 1}];
 }

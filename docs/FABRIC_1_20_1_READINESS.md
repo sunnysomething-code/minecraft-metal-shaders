@@ -4,8 +4,8 @@
 
 | Requirement | Status | Evidence or next condition |
 |---|---|---|
-| Java 17 production build and remap | Verified | Renderers 40fb09a2, db58dded, cd8b4450 and 3e18c828 passed 862 production checks across 122 targets, including 266 raw GL and 3 indirect DH dispatch checks. |
-| Native library and archive integrity | Verified | ARM64, 327 matching JNI exports and 46 access rules. The installed native payload matches the checked library. |
+| Java 17 production build and remap | Verified | Renderer 673e0a62 passed 864 production checks across 122 targets, including 266 raw GL and 3 indirect DH dispatch checks. |
+| Native library and archive integrity | Verified | ARM64, 329 matching JNI exports and 46 access rules. The installed native payload matches the checked library. |
 | Shader compilation | Verified | All 45 reference and DH variants compiled and linked in the earlier sweep. The changed final pass was recompiled and linked. |
 | Visual parity and settings | Partially verified | See the parity matrix. Test individual controls, moving translucent geometry, specular materials and EDR. |
 | High-altitude ocean extent | Partially verified | Run 121 corrected square coverage at 32 and 64 chunks and retained the near and far water fixes. The short-radius boundary remains visible. Run 124 isolated a separate sunset line at the near distance to volumetric lighting. |
@@ -16,7 +16,7 @@
 | Exposure recipe integration | Failed | Exposure 1.9.24 calls a missing Fabric method during JEI registration. Both the Fabric implementation and Create developing helper contain only constructors. Check a compatible upstream correction before changing gameplay. |
 | Native abort investigation | Partially verified | Run 91's Catnip failure is fixed. Run 94 intercepted unsupported dispatch before and after rejoin. The caller in the separate multiplayer report remains unknown. |
 | Memory and resource retirement | Partially verified | Run 118 held five ZIP streams and completed 25 reloads on 6 GiB. The 64 MiB arena step matches reserved capacity. Run 119 after cleanup had one active server and two client levels after three reopens. One stopped server and both client levels remained at title. Track replacement and longer-term growth. |
-| System memory safety | Failed | Runs 109 and 127 matched two low-swap events. Guarded 128 saved and stopped before critical pressure. Identify footprint growth and verify the fix. See [memory investigation](FABRIC_1_20_1_MEMORY.md). |
+| System memory safety | Partially verified | Runs 109 and 127 matched two low-swap events. Guarded 128 saved and stopped before critical pressure. Run 132 sharply reduced validation-related native allocation growth with a render-scope autorelease pool. Extend guarded lifecycle coverage. See [memory investigation](FABRIC_1_20_1_MEMORY.md). |
 | Two hours of active gameplay | Verified | Run 118 completed 25 cycles in 7205.6 active seconds with 40fb09a2 and HUD 7d9a1e74 on the updated pack. Saved and exited cleanly. Duration only. System pressure was not recorded. A full stability sign-off needs guarded verification. |
 | Performance | Partially verified | Run 125 measured the revised combined pack at Auto and Native. See benchmark report. Profile frame spikes and shader costs before optimizing. |
 | Private ZIP assembly | Verified | Run 99 launched all four extracted production binaries from 5226a3e after two identical assemblies, extraction, checksum verification and byte comparison against the tested JARs. This checks assembly from fixed inputs. Reproducible compilation from a fresh checkout remains unverified. |

@@ -112,3 +112,5 @@ Production Fabric, renderer 3e18c828, 131 mod JARs, 6 GiB heap, all selected res
 | Native 1920×1080 | 9602 | 160.03 / 162.19 / 100.81 | 6.166 / 8.818 / 9.300 / 21.015 | 3 | 85.0% / 100.0% | 4384 / 4756 | 1287 / 1295 |
 
 Thermal state peaked at nominal. Both windows began and ended at 195 DH draws and 4,489,132 vertices. Auto accumulated 64 background uploads, Native zero. Retain this distinction for comparisons. No claim of a speedup against different profiles, older versions or the forthcoming volumetric change.
+
+For subsequent comparisons, keep the memory guard enabled across warmup, sampling and shutdown. Report kernel pressure, compressor size, swap and the process physical footprint alongside frame times and RSS. Never add heap, GPU and physical footprint together. A guarded interruption invalidates the sample. Do not run vmmap during a timed window. See [system diagnostics](FABRIC_1_20_1_MEMORY.md) for the separate validation-on investigation.

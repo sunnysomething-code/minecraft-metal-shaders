@@ -191,9 +191,45 @@ def run(args, initial):
         return int(bool(reason or child.returncode or not progress.get('stopping')))
 
 
+def build(args, initial):
+    if not re.fullmatch(r'[a-z]+[0-9]+[a-z]?', args.build):
+        raise SystemExit('Use a new letter and number build label')
+    output = LOCAL / 'noodlebox-test.nosync/revision-dec27'
+    init = output / (args.build + '.init.gradle')
+    if not init.is_file():
+        raise SystemExit('Missing isolated Gradle output configuration')
+    command = ['sh', str(LOCAL / 'terrain-gradle'), '--no-daemon', '--no-parallel', '--max-workers=2',
+               '-Dorg.gradle.jvmargs=-Xmx2G -XX:ActiveProcessorCount=2', '-I', str(init),
+               ':metal:remapJar', ':metal:verifyProductionTargets', ':metal:verifyBackportGpu']
+    with (output / (args.build + '.memory.jsonl')).open('x', buffering=1) as journal:
+        journal.write(json.dumps(initial) + '\n')
+        proc = subprocess.Popen(command, env=dict(os.environ, MTL_DEBUG_LAYER='1'), cwd=ROOT)
+        warnings = 0
+        try:
+            while proc.poll() is None:
+                row = snapshot()
+                row['footprint'] = max((p.get('footprint', 0) for p in row['dev'] if p['name'] == 'java'), default=0)
+                state, reason = classify(row, initial)
+                journal.write(json.dumps(dict(row, state=state, reason=reason)) + '\n')
+                warnings = warnings + 1 if state == 'warn' else 0
+                if state == 'stop' or warnings >= 3:
+                    raise SystemExit('Cancelling build for ' + reason)
+                try:
+                    proc.wait(timeout=INTERVAL)
+                except subprocess.TimeoutExpired:
+                    pass
+        finally:
+            if proc.poll() is None:
+                proc.send_signal(signal.SIGINT)
+                proc.wait(timeout=30)
+        return proc.returncode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--run', type=int)
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument('--run', type=int)
+    actions.add_argument('--build')
     parser.add_argument('--seconds', type=int, default=420)
     parser.add_argument('--idle', type=int, default=150)
     args = parser.parse_args()
@@ -206,6 +242,8 @@ def main():
         report(dict(initial, state=state, reason=why))
         if state != 'ok':
             return 2
+        if args.build:
+            return build(args, initial)
         if args.run is not None:
             return run(args, initial)
         return 0

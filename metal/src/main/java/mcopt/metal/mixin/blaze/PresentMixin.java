@@ -1,17 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 package mcopt.metal.mixin.blaze;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mcopt.metal.MetalBackend;
+import mcopt.metal.bindings.MetalCalls;
 import mcopt.metal.blaze.MetalTargetAccess;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(Minecraft.class)
 abstract class PresentMixin {
+	// Cocoa's outer event pool can outlive the whole Java game loop. In particular,
+	// Metal API validation autoreleases temporary objects on individual draw calls.
+	// Keep this scope local to rendering, before GLFW polls events or the frame is presented.
+	@WrapOperation(method = "runTick(Z)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;render(FJZ)V"))
+	private void mcopt$renderFrame(GameRenderer renderer, float partialTick, long nanos, boolean tick, Operation<Void> original) {
+		long pool = MetalBackend.active() ? MetalCalls.mc_blaze_frame_pool() : 0;
+		try {
+			original.call(renderer, partialTick, nanos, tick);
+		} finally {
+			if (pool != 0) MetalCalls.mc_blaze_drain_frame_pool(pool);
+		}
+	}
+
+
 	@Redirect(method = "runTick(Z)V", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/pipeline/RenderTarget;blitToScreen(II)V"))
 	private void mcopt$finalBlit(RenderTarget target, int width, int height) {
 		if (!MetalBackend.active()) {
