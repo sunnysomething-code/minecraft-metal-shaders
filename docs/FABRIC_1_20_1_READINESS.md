@@ -4,11 +4,12 @@
 
 | Requirement | Status | Evidence or next condition |
 |---|---|---|
-| Java 17 production build and remap | Verified | Renderers 40fb09a2 and db58dded passed 862 production checks across 122 targets, including 266 raw GL and 3 indirect DH dispatch checks. |
+| Java 17 production build and remap | Verified | Renderers 40fb09a2, db58dded and cd8b4450 passed 862 production checks across 122 targets, including 266 raw GL and 3 indirect DH dispatch checks. |
 | Native library and archive integrity | Verified | ARM64, 327 matching JNI exports and 46 access rules. The installed native payload matches the checked library. |
 | Shader compilation | Verified | All 45 reference and DH variants compiled and linked in the earlier sweep. The changed final pass was recompiled and linked. |
 | Visual parity and settings | Partially verified | See the parity matrix. Test individual controls, moving translucent geometry, specular materials and EDR. |
-| High-altitude ocean extent | Failed | The nearer haze step is much smaller and 102 cleared the dark rim in both matched views. A visible distant edge remains, especially with 32 DH chunks. |
+| High-altitude ocean extent | Partially verified | Run 121 corrected square coverage at 32 and 64 chunks and retained the near and far water fixes. Inspect other radii and weather. The short-radius boundary is still visible. |
+| Compact terrain precision | Partially verified | M6 decode readback and 120 live reuse passed with no rounding under turnover. Simultaneously pinning all 25,088 dictionary entries still limits further exact insertions. |
 | Native DH 3.4.0 integration | Partially verified | Both LOD layers and dimension changes passed selected scenes. Exercise long-distance generation, town-scale geometry and unload cycles. |
 | Create, Copycats and Railways | Partially verified | Rotating fixture, reload, masked configuration and tutorial scenes passed. Runs 100 and 103 verified powered belt transport in Create and the combined profile across reload and rejoin. Run 103 verified 12 motor and cogwheel assemblies with relighting and dimension travel. Test moving railway trains and larger mobile contraptions. |
 | Combined client | Partially verified | December 27 profile passed startup, exact pack selection, fullscreen, NoodleChecklist clipboard and Starry inventory checks in 117. Storage scan pending. Loading a mod does not establish full functionality. Test CPM editing, migrated Xaero caches, armor, resource-specific models and editor extensions. |

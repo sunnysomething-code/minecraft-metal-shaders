@@ -22,6 +22,14 @@ public final class OceanRadiusChecks {
 		return sum / 7.;
 	}
 
+	// First sustained transition from warm haze to blue water in the matched camera.
+	static int waterRow(BufferedImage image, int x) {
+		for (int y = 461; y < 810; y++) {
+			if (blue(image, x, y) >= 15 && blue(image, x, y + 6) >= 25) return y;
+		}
+		return -1;
+	}
+
 	private static double radius(int x, double y) {
 		double down = (y + .5 - 540) / FOCAL;
 		double depth = (211.62 - 63) / (Math.sin(PITCH) + down * Math.cos(PITCH));
@@ -35,15 +43,11 @@ public final class OceanRadiusChecks {
 		double[] radii = new double[760];
 		int n = 0;
 		for (int x = 60; x < 820; x++) {
-			// Locate the first sustained transition from warm haze to blue water.
 			if (blue(image, x, 460) >= 0) continue;
-			for (int y = 461; y < 810; y++) {
-				double b = blue(image, x, y);
-				if (b < 15 || blue(image, x, y + 6) < 25) continue;
-				double a = blue(image, x, y - 1);
-				if (a < 15) radii[n++] = radius(x, y - (b - 15) / (b - a)) / (16 * chunks);
-				break;
-			}
+			int y = waterRow(image, x);
+			if (y < 0) continue;
+			double a = blue(image, x, y - 1), b = blue(image, x, y);
+			if (a < 15) radii[n++] = radius(x, y - (b - 15) / (b - a)) / (16 * chunks);
 		}
 		if (n < 720) throw new AssertionError("Insufficient haze and water columns " + n);
 		Arrays.sort(radii, 0, n);

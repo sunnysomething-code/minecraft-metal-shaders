@@ -41,9 +41,9 @@ fragment float4 main0(DhFadeIn in [[stage_in]], constant DhFadeU &u [[buffer(MCO
 	float keep = t * t * (3.0 - 2.0 * t);
 	// The clip plane can be well outside DH's last drawable section. Preserve the
 	// existing depth fade and soften only the outer strip of the horizontal grid.
-	// Height must not shorten the horizon and the square's corners still carry LODs.
+	// Use the configured horizontal radius at every heading, independent of camera altitude.
 	if (u.coverage.y > u.coverage.x) {
-		float edge = max(abs(relative.x), abs(relative.z));
+		float edge = length(relative.xz);
 		keep *= 1.0 - smoothstep(u.coverage.x, u.coverage.y, edge);
 	}
 	// DH 3.4 on Metal clears to transparent black. DhTerrainPipelines uses

@@ -27,7 +27,7 @@ public final class FarOceanChecks {
 		return sum / 7;
 	}
 
-	private static double measure(BufferedImage mask, String path) throws Exception {
+	private static double measure(BufferedImage mask, String path, boolean track) throws Exception {
 		var image = read(path);
 		double[] steps = new double[410];
 		double[] dips = new double[steps.length];
@@ -43,8 +43,13 @@ public final class FarOceanChecks {
 				}
 			}
 			if (centre == 0) continue;
-			if (luma(image, x, centre - 16) - luma(image, x, centre + 16) < 8) continue;
-			for (int y = centre - 6; y <= centre + 6; y++) {
+			// The original alpha strip can fall entirely in the sky after a change
+			// in coverage. Include both locations and every row in between.
+			int water = track ? OceanRadiusChecks.waterRow(image, x) : centre;
+			if (water < 0 || luma(image, x, water - 16) - luma(image, x, water + 16) < 8) continue;
+			int first = track ? Math.min(centre - 6, water - 12) : centre - 6;
+			int last = track ? Math.max(centre + 6, water + 12) : centre + 6;
+			for (int y = first; y <= last; y++) {
 				steps[n] = Math.max(steps[n], luma(image, x, y - 3) - luma(image, x, y + 3));
 				double base = Math.min(luma(image, x, y - 4), luma(image, x, y + 4));
 				dips[n] = Math.max(dips[n], base - luma(image, x, y));
@@ -60,10 +65,12 @@ public final class FarOceanChecks {
 	}
 
 	public static void main(String[] args) throws Exception {
-		if (args.length < 3) throw new IllegalArgumentException("mask.png before.png after.png ...");
-		var mask = read(args[0]);
-		double before = measure(mask, args[1]);
-		for (int i = 2; i < args.length; i++)
-			if (measure(mask, args[i]) >= before * .5) throw new AssertionError("Far strip regression");
+		boolean track = args.length > 0 && args[0].equals("--track");
+		int start = track ? 1 : 0;
+		if (args.length < start + 3) throw new IllegalArgumentException("[--track] mask.png before.png after.png ...");
+		var mask = read(args[start]);
+		double before = measure(mask, args[start + 1], track);
+		for (int i = start + 2; i < args.length; i++)
+			if (measure(mask, args[i], track) >= before * .5) throw new AssertionError("Far strip regression");
 	}
 }
