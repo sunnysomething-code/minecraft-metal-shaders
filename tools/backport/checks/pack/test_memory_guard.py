@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from frame_report import memory_window
 from memory_guard import classify, shutdown, telemetry
 
 
@@ -31,6 +33,30 @@ class MemoryPolicy(unittest.TestCase):
             shutdown(base)
             self.assertEqual(control.read_text().strip(), 'stop')
             self.assertEqual(next(base.parent.glob('1.interrupted-*')).read_text(), 'shot')
+
+    def test_benchmark_requires_healthy_matching_samples(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal = Path(folder) / "timed.memory.jsonl"
+            start, end = dict(pid="17", wall="1000"), dict(wall="11000")
+            self.assertIn("No system pressure", memory_window(journal, start, end))
+            samples = [dict(self.initial, pid=17, elapsed=t, wall=t, state="ok", footprint=7200, free=200)
+                       for t in [2, 5, 8, 11]]
+            final = dict(pid=17, exit=0, reason="", probe=dict(stopping=True))
+
+            def check(rows, result):
+                journal.write_text("".join(json.dumps(x) + "\n" for x in rows + [result]))
+                return memory_window(journal, start, end)
+
+            self.assertIn("7200 MiB", check(samples, final))
+            with self.assertRaises(ValueError):
+                check(samples[:1], final)
+            with self.assertRaises(ValueError):
+                check(samples, dict(final, reason="memory headroom"))
+            with self.assertRaises(ValueError):
+                check(samples, dict(final, pid=16))
+            samples[2]["pressure"] = 2
+            with self.assertRaises(ValueError):
+                check(samples, final)
 
     def test_counters_without_activity(self):
         data = {}

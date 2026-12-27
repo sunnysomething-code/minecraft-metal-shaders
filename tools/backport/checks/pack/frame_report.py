@@ -15,6 +15,34 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
+def memory_window(journal, start, end):
+    """Match the same client and wall clock. Missing historical data stays unknown."""
+    if not journal.exists():
+        return "No system pressure record for this historical window"
+    begin, finish = int(start["wall"]), int(end["wall"])
+    rows = []
+    final = {}
+    with journal.open() as stream:
+        for line in stream:
+            entry = json.loads(line)
+            if "exit" in entry:
+                final = entry
+            if "elapsed" not in entry or str(entry["pid"]) != start["pid"]:
+                continue
+            if begin <= entry["wall"] * 1000 <= finish:
+                rows.append(entry)
+    require(str(final.get("pid")) == start["pid"] and final.get("exit") == 0 and not final.get("reason")
+            and final["probe"].get("stopping"), "Incomplete or interrupted memory guard session")
+    stamps = [begin] + [x["wall"] * 1000 for x in rows] + [finish]
+    require(rows and all(0 <= b - a <= 6000 for a, b in zip(stamps, stamps[1:])), "Missing memory samples")
+    require(all(x["pressure"] == 1 and x["state"] == "ok" for x in rows), "Memory warning during timing")
+    peak = max(x["footprint"] for x in rows)
+    occupied = max(x["capacity"] - x["free"] for x in rows)
+    return (f'Normal pressure, peak footprint {peak} MiB, physical pages in use including cache '
+            f'{occupied}/{rows[0]["capacity"]} MiB peak, compressor {max(x["compressed"] for x in rows)} MiB peak, '
+            f'swap {rows[0]["swap"]}/{rows[-1]["swap"]} MiB start/end')
+
+
 def report(log):
     data = log.read_text(errors="replace")
     require("Probe timing, validation off" in data and "Metal API Validation Enabled" not in data,
@@ -75,6 +103,7 @@ def report(log):
         rss = [int(r["rss_KiB"]) / 1024 for r in rows]
         gpu = mean(float(r["Device Utilization %"]) for r in rows)
         quarters = [round(1e9 / mean(dt[i*n//4:(i+1)*n//4])) for i in range(4)]
+        print(memory_window(log.with_suffix(".memory.jsonl"), start, end))
         print(path.name, start["framebuffer"], start["worldSize"], n, "frames",
               *(f"{k}={v:.2f}" for k, v in values.items()))
         print("p50/p95/p99/max ms", *(f"{t:.3f}" for t in tails))
