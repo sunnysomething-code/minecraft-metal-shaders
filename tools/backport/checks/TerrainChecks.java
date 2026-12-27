@@ -124,6 +124,27 @@ public final class TerrainChecks {
 		check(bytes.getLong(0) == -1L && bytes.getLong(72) == -1L, "matrix write bounds");
 	}
 
+	// Optional native-order fixtures for position-readback.m. Use the real arena,
+	// including slot replacements, plus independent expectations indexed by code.
+	private static void snapshot(java.nio.ByteBuffer arena, int[] codes, int round) throws Exception {
+		String out = System.getProperty("mcopt.test.positionSnapshots");
+		if (out == null) return;
+		var expected = java.nio.ByteBuffer.allocate(65536 * 4).order(java.nio.ByteOrder.nativeOrder());
+		for (int i = 0; i < OwnPosTable.BASE; i++) expected.putFloat(i / 2048f - 1f);
+		for (int i = 0; i < 7 * 256; i++) expected.putFloat(-8f + i / 256f);
+		for (int i = 0; i < 7 * 256; i++) expected.putFloat(17f + i / 256f);
+		for (int i = 0; i < codes.length; i++)
+			expected.putFloat(4 * codes[i], (i % 2 == 0 ? 0 : round) + (i * 2 + 1) / 65536f);
+		var mode = round == 0 ? java.nio.file.StandardOpenOption.CREATE_NEW : java.nio.file.StandardOpenOption.APPEND;
+		try (var channel = java.nio.channels.FileChannel.open(java.nio.file.Path.of(out), mode,
+				java.nio.file.StandardOpenOption.WRITE)) {
+			var input = arena.duplicate().clear();
+			while (input.hasRemaining()) channel.write(input);
+			expected.clear();
+			while (expected.hasRemaining()) channel.write(expected);
+		}
+	}
+
 	private static void positions() throws Exception {
 		System.setProperty("mcopt.own.compact", "true");
 		System.setProperty("mcopt.own.mesh.exactPos", "true");
@@ -137,17 +158,23 @@ public final class TerrainChecks {
 			long ptr = MemoryUtil.memAddress(arena);
 			int prefix = OwnPosTable.sync(ptr, 0);
 			int[] codes = new int[OwnPosTable.CAPACITY];
+			var meshes = new OwnPosTable.Build[codes.length];
 			java.util.stream.IntStream.range(0, codes.length).parallel().forEach(i -> {
-				float p = (i * 2 + 1) / 65536f;
-				int code = OwnPosTable.encode(p);
-				check(code < 65536 && code >= OwnPosTable.BASE && OwnPosTable.decode(code) == p, "exact float");
-				check(code - OwnPosTable.BASE < OwnPosTable.size(), "published prefix");
-				codes[i] = code;
+				try (var build = OwnPosTable.beginBuild()) {
+					float p = (i * 2 + 1) / 65536f;
+					int code = OwnPosTable.encode(p);
+					check(code < 65536 && code >= OwnPosTable.BASE && OwnPosTable.decode(code) == p, "exact float");
+					check(code - OwnPosTable.BASE < OwnPosTable.size(), "published prefix");
+					codes[i] = code;
+					meshes[i] = OwnPosTable.retainMesh();
+				}
 			});
 			check(OwnPosTable.sync(ptr, prefix) == OwnPosTable.SIZE, "full arena");
-			for (int i = 0; i < 65536; i++) {
-				float p = i < 36864 ? i / 2048f - 1f : arena.getFloat((i - 36864) * 4);
-				check(OwnPosTable.encode(p) == i && OwnPosTable.decode(i) == p, "arena decode " + i);
+			try (var build = OwnPosTable.beginBuild()) {
+				for (int i = 0; i < 65536; i++) {
+					float p = i < 36864 ? i / 2048f - 1f : arena.getFloat((i - 36864) * 4);
+					check(OwnPosTable.encode(p) == i && OwnPosTable.decode(i) == p, "arena decode " + i);
+				}
 			}
 			for (float p : new float[]{-7.91f, -1.2f, -0.00016f, 8.0037f, 16.99999f, 21.91f}) {
 				float fallback = OwnPosTable.decode(OwnPosTable.encode(p));
@@ -155,9 +182,58 @@ public final class TerrainChecks {
 			}
 			MemoryUtil.memSet(ptr, 0, arena.capacity());
 			OwnPosTable.sync(ptr, 0);
+			snapshot(arena, codes, 0);
 			for (int i = 0; i < codes.length; i++)
 				check(arena.getFloat(4 * (codes[i] - OwnPosTable.BASE)) == (i * 2 + 1) / 65536f, "renewed arena");
-			System.out.println("Verified all 65536 position codes, concurrent insertion, overflow and arena renewal");
+			// Keep half resident. Four complete sweeps of the other half must
+			// never overwrite an in-flight value or leave an old GPU prefix.
+			for (int round = 1; round <= 4; round++) {
+				int pass = round;
+				for (int i = 1; i < meshes.length; i += 2) meshes[i].release();
+				java.util.stream.IntStream.range(0, codes.length / 2).parallel().forEach(k -> {
+					int i = 2 * k + 1;
+					try (var build = OwnPosTable.beginBuild()) {
+						meshes[i] = OwnPosTable.retainMesh();
+						float p = pass + (i * 2 + 1) / 65536f;
+						codes[i] = OwnPosTable.encode(p);
+						check(OwnPosTable.decode(codes[i]) == p, "lost precision after retirement");
+						check(OwnPosTable.encode(p) == codes[i], "duplicate coordinate");
+					}
+				});
+				OwnPosTable.sync(ptr, OwnPosTable.SIZE);
+				snapshot(arena, codes, round);
+				for (int i = 0; i < codes.length; i++) {
+					float expected = (i % 2 == 0 ? 0 : pass) + (i * 2 + 1) / 65536f;
+					check(OwnPosTable.decode(codes[i]) == expected, "live CPU code changed");
+					check(arena.getFloat(4 * (codes[i] - OwnPosTable.BASE)) == expected, "stale arena patch");
+				}
+			}
+			// Only slot zero can eventually become free. Both the worker and
+			// a second mesh still need it after the original mesh goes away.
+			float shared = 1f / 65536f;
+			var next = 9f + shared;
+			try (var worker = OwnPosTable.beginBuild()) {
+				check(OwnPosTable.encode(shared) == codes[0], "worker reused coordinate");
+				OwnPosTable.Build second;
+				try (var nested = OwnPosTable.beginBuild()) {
+					check(OwnPosTable.encode(shared) == codes[0], "nested coordinate");
+					second = OwnPosTable.retainMesh();
+				}
+				meshes[0].release();
+				second.release();
+				check(OwnPosTable.decode(OwnPosTable.encode(next)) != next, "worker still owns slot");
+				check(OwnPosTable.decode(codes[0]) == shared, "retired while compiling");
+			}
+			try (var cancelled = OwnPosTable.beginBuild()) {
+				check(OwnPosTable.encode(next) == codes[0], "reclaimed last slot");
+				OwnPosTable.retainMesh().release();
+				check(OwnPosTable.encode(next) == codes[0], "early cancellation");
+			}
+			try (var subsequent = OwnPosTable.beginBuild()) {
+				check(OwnPosTable.encode(shared) == codes[0], "cancelled slot reusable");
+			}
+			for (int i = 1; i < meshes.length; i++) meshes[i].release();
+			System.out.println("Verified all 65536 codes, concurrent insertion, saturation, retirement and 50176 exact replacements");
 		} finally { MemoryUtil.memFree(arena); }
 	}
 

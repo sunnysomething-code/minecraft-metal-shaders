@@ -45,7 +45,7 @@ abstract class OwnRebuildTaskMixin implements OwnQuadHolder {
 	private CompletableFuture<ChunkTaskResult> mcopt$build(ChunkBufferBuilderPack buffers, Operation<CompletableFuture<ChunkTaskResult>> original) {
 		var life = mcopt$dispatcher().mcopt$lifetime();
 		if (!life.enter()) return CompletableFuture.completedFuture(ChunkTaskResult.CANCELLED);
-		try {
+		try (var positions = OwnPosTable.beginBuild()) {
 			mcopt$origin = field_20839.getOrigin().asLong();
 			var future = original.call(buffers);
 			CompiledChunk key = mcopt$pending;

@@ -5,7 +5,7 @@
 
 int main(int argc, const char *argv[]) {
 	@autoreleasepool {
-		if (argc != 2) return 2;
+		if (argc != 2 && argc != 3) return 2;
 		NSError *error = nil;
 		NSString *source = [NSString stringWithContentsOfFile:@(argv[1]) encoding:NSUTF8StringEncoding error:&error];
 		if (!source) { NSLog(@"%@", error); return 1; }
@@ -29,23 +29,37 @@ int main(int argc, const char *argv[]) {
 		id<MTLBuffer> out = [device newBufferWithLength:count * 4 options:MTLResourceStorageModeShared];
 		if (!in || !out) return 1;
 		float *table = in.contents;
-		for (unsigned i = 0; i < count - base; ++i) table[i] = (i * 2 + 1) / 65536.f;
+		NSData *snapshots = argc == 3 ? [NSData dataWithContentsOfFile:@(argv[2])] : nil;
+		const unsigned stride = 2 * count - base;
+		if (argc == 3 && snapshots.length != 5 * stride * sizeof(float)) return 2;
+		const unsigned passes = snapshots ? 5 : 1;
 		id<MTLCommandQueue> queue = [device newCommandQueue];
-		id<MTLCommandBuffer> cmd = [queue commandBuffer];
-		id<MTLComputeCommandEncoder> encoder = [cmd computeCommandEncoder];
-		[encoder setComputePipelineState:pipeline];
-		[encoder setBuffer:in offset:0 atIndex:0];
-		[encoder setBuffer:out offset:0 atIndex:1];
-		[encoder dispatchThreads:MTLSizeMake(count, 1, 1) threadsPerThreadgroup:MTLSizeMake(64, 1, 1)];
-		[encoder endEncoding];
-		[cmd commit];
-		[cmd waitUntilCompleted];
-		if (cmd.status != MTLCommandBufferStatusCompleted) { NSLog(@"%@", cmd.error); return 1; }
-		for (unsigned i = 0; i < count; ++i) {
-			float expected = i < base ? i / 2048.f - 1.f : table[i - base];
-			if (((float *)out.contents)[i] != expected) { NSLog(@"Position mismatch at %u", i); return 1; }
+		for (unsigned pass = 0; pass < passes; ++pass) {
+			const float *reference = NULL;
+			if (snapshots) {
+				const float *input = (const float *)snapshots.bytes + pass * stride;
+				memcpy(table, input, in.length);
+				reference = input + count - base;
+			} else {
+				for (unsigned i = 0; i < count - base; ++i) table[i] = (i * 2 + 1) / 65536.f;
+			}
+			memset(out.contents, 0xff, out.length);
+			id<MTLCommandBuffer> cmd = [queue commandBuffer];
+			id<MTLComputeCommandEncoder> encoder = [cmd computeCommandEncoder];
+			[encoder setComputePipelineState:pipeline];
+			[encoder setBuffer:in offset:0 atIndex:0];
+			[encoder setBuffer:out offset:0 atIndex:1];
+			[encoder dispatchThreads:MTLSizeMake(count, 1, 1) threadsPerThreadgroup:MTLSizeMake(64, 1, 1)];
+			[encoder endEncoding];
+			[cmd commit];
+			[cmd waitUntilCompleted];
+			if (cmd.status != MTLCommandBufferStatusCompleted) { NSLog(@"%@", cmd.error); return 1; }
+			for (unsigned i = 0; i < count; ++i) {
+				float expected = reference ? reference[i] : (i < base ? i / 2048.f - 1.f : table[i - base]);
+				if (((float *)out.contents)[i] != expected) { NSLog(@"Position mismatch at %u", i); return 1; }
+			}
 		}
-		NSLog(@"%@ decoded all %u compact position codes", device.name, count);
+		NSLog(@"%@ decoded all %u compact position codes in %u passes", device.name, count, passes);
 	}
 	return 0;
 }

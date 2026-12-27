@@ -382,6 +382,9 @@ public final class OwnTerrain {
 
 	/** One compiled section's geometry in the arena: per layer (solid, cutout) its quads and draw units. */
 	static final class OwnMesh {
+		// Includes the quads emitted before the first layer was stored, plus
+		// later layers and any sorted copies made from the same vertices.
+		final OwnPosTable.Build positions = OwnPosTable.retainMesh();
 		final @Nullable Layer[] layers = new Layer[3];
 		int slot = -1, recStart = -1, recCount;
 		/** Translucent: the sorted quad order (arena units), and where its units' records are. */
@@ -1493,6 +1496,7 @@ public final class OwnTerrain {
 			if (m.fsRec >= 0) this.recAlloc.free(m.fsRec, m.fRecCount);
 			if (m.eFull != 0) MemoryUtil.nmemFree(m.eFull);
 			if (m.eFilt != 0) MemoryUtil.nmemFree(m.eFilt);
+			if (m.positions != null) m.positions.release();
 		});
 	}
 
