@@ -40,7 +40,7 @@ python3 tools/prepare-low-fire.py "/path/to/Low Fire.zip" "zz-Low-Fire-JSON.zip"
 python3 tools/prepare-copycats.py "/path/to/copycats-3.0.10+mc.1.20.1-fabric.jar" "copycats-advancements.zip"
 ```
 
-**Low Fire** — Put the generated ZIP in `resourcepacks/` above the original Low Fire pack. Keep the original enabled. This converts eight trailing author and licence comments into valid JSON metadata and preserves the original model fields. Reload resources.
+**Low Fire (legacy profiles only)** — Skip both the original and the correction for the December 27 NoodleBox profile. Put the generated ZIP in `resourcepacks/` above the original Low Fire pack. Keep the original enabled. This converts eight trailing author and licence comments into valid JSON metadata and preserves the original model fields. Reload resources.
 
 **Copycats** — Only for a disposable single-player world using Copycats 3.0.10 with the affected advancement data. Close the world first. Place the generated ZIP directly in `saves/<test-world>/datapacks/`. Reopen the world and check the log for loading errors. This optional data pack adjusts recipe discovery in that world. It preserves feature conditions and the recipe files. It is unnecessary for the renderer and cannot repair remote server data. To remove it, close the world and move that ZIP out of the data pack directory.
 

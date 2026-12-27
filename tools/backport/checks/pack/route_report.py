@@ -8,7 +8,7 @@ import csv
 from pathlib import Path
 import re
 from struct import unpack
-from active_route import route, PANELS
+from active_route import route, PANELS, EDITOR
 
 
 def retirement(log, endpoints):
@@ -61,12 +61,23 @@ def report(log, journal, live):
     interfaces = bool(lines and lines[0] == "Interfaces enabled")
     if interfaces:
         lines.pop(0)
-    steps = iter(route(0, interfaces))
+    extended = bool(lines and lines[0] == "Extended route")
+    if extended:
+        lines.pop(0)
+    updated = bool(lines and lines[0] == "December pack")
+    if updated:
+        lines.pop(0)
+    steps = iter(route(0, interfaces, extended, updated))
     index = elapsed = previous = count = offset = 0
     complete = False
     endpoints = []
     print("cycle elapsed_s last_shot direct_MiB gpu_MiB peak_gpu_MiB peak_thermal min_heap_MiB")
     for line in lines:
+        if line.startswith("Traceback ("):
+            if not live:
+                raise ValueError("Driver failed after " + str(elapsed) + " seconds")
+            print("Driver failed, reporting only the preceding evidence")
+            break
         if line == "Stopped by operator" and live:
             break
         if line.startswith("Complete "):
@@ -88,6 +99,39 @@ def report(log, journal, live):
             frame = re.search(r"PROBE screenshot (\d+-\d+-" + tag + r"\.png)", data[begin:offset])
             if not frame or not (log.parent / frame[1]).is_file():
                 raise ValueError("Missing panel at " + line)
+        elif action == "checklist":
+            begin = data.index("PROBE control key key.noodlechecklist.open\n", offset)
+            screen = data.index(" ClipboardScreen", begin)
+            begin = data.index("PROBE control present\n", screen)
+            offset = data.index("PROBE control back\n", begin)
+            frame = re.search(r"PROBE composite (\d+-\d+-present\.png)", data[begin:offset])
+            if not frame or not (log.parent / frame[1]).is_file():
+                raise ValueError("Missing clipboard at " + line)
+        elif action == "editor":
+            for control, expected in EDITOR:
+                marker = "PROBE control " + control + "\n"
+                begin = data.index(marker, offset) + len(marker)
+                end = data.find("PROBE control ", begin)
+                if end == -1:
+                    end = len(data)
+                if expected:
+                    data.index(expected, begin, end)
+                if control == "present":
+                    frame = re.search(r"PROBE composite (\d+-\d+-present\.png)", data[begin:end])
+                    if not frame or not (log.parent / frame[1]).is_file():
+                        raise ValueError("Missing editor composite at " + line)
+                offset = begin
+        elif action == "bearing":
+            angles = set()
+            for _ in range(3):
+                begin = data.index("PROBE command local data get block 29 101 -82 Angle\n", offset)
+                angle = re.search(r"29, 101, -82 has the following block data: (-?[\d.]+)f", data[begin:begin+8192])
+                if not angle:
+                    raise ValueError("Missing contraption reading at " + line)
+                angles.add(float(angle[1]))
+                offset = begin + angle.end()
+            if len(angles) < 2:
+                raise ValueError("Bearing did not rotate at " + line)
         elif action == "speed":
             for y in (131, 134, 137):
                 for x in (632, 638, 644, 650):
@@ -102,13 +146,15 @@ def report(log, journal, live):
             # Some commands reset the gate before logging the action. Require the
             # final ready record before the helper allows the screenshot.
             segment = data[offset:end]
+            if action.startswith("fullscreen ") and "PROBE confirmed " + action + "\n" not in segment:
+                raise ValueError("No window state confirmation at " + line)
             if "PROBE READY #" not in segment:
                 raise ValueError("Missing readiness at " + line)
             pic = re.search(r"PROBE screenshot (\d+-\d+-inspect.png)", data[end:end+8192])
             if not pic or not (log.parent / pic[1]).is_file():
                 raise ValueError("Missing frame at " + line)
             offset = end + pic.end()
-        if count == len(list(route(index, interfaces))):
+        if count == len(list(route(index, interfaces, extended, updated))):
             endpoints.append(pic[1])
             windows = [dict(re.findall(r"(\w+)=([\d.]+)", row))
                        for row in re.findall("PROBE lifecycle wall=.*", data[:offset])]
@@ -120,7 +166,7 @@ def report(log, journal, live):
             data = data[offset:]
             offset = count = 0
             index += 1
-            steps = iter(route(index, interfaces))
+            steps = iter(route(index, interfaces, extended, updated))
     if not live and (not complete or elapsed < 7200):
         raise ValueError("Incomplete two-hour route")
     print(index, "complete cycles,", elapsed, "seconds logged,", count, "steps in partial cycle")

@@ -30,7 +30,7 @@ public final class HudPlugin implements IMixinConfigPlugin {
 			mcopt.compat.hud.CatnipStencil.apply(target);
 			return;
 		}
-		if (mixin.endsWith(".CreateLightingMixin") || mixin.endsWith(".ModelReaderMixin")
+		if (mixin.endsWith(".ResourceStackMixin") || mixin.endsWith(".CreateLightingMixin") || mixin.endsWith(".ModelReaderMixin")
 				|| mixin.endsWith(".SlotReaderMixin") || mixin.endsWith(".ObjReaderMixin")) return;
 		if (mixin.endsWith(".CreateBufferMixin")) {
 			mcopt.compat.hud.CreateBufferPath.selectMetalPath(target);
@@ -60,6 +60,9 @@ public final class HudPlugin implements IMixinConfigPlugin {
 		if (name.equals("net.minecraft.class_757"))
 			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("fabric-rendering-v1")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("3.0.10+54550fb677")).orElse(false);
+		if (mixin.endsWith(".ResourceStackMixin"))
+			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("fabric-resource-loader-v0")
+				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("0.11.13+1252e76c77")).orElse(false);
 		if (mixin.endsWith(".ObjReaderMixin"))
 			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("porting_lib_obj_loader")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("2.3.13+1.20.1")).orElse(false);

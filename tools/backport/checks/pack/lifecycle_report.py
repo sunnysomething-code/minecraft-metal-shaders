@@ -44,6 +44,11 @@ def report(log, live):
     for name in ("heapMiB", "committedMiB", "directMiB", "gpuMiB", "thermal",
                  "gcMs", "p50Ms", "p99Ms", "maxMs"):
         summarize(name, [s[name] for s in samples])
+    if all("collections" in s for s in samples):
+        total = int(samples[-1]["collections"] - samples[0]["collections"])
+        duration = int(samples[-1]["gcMs"] - samples[0]["gcMs"])
+        print(total, "collections over sampled interval,", duration, "ms total,",
+              round(total * 60000 / (times[-1] - times[0]), 2), "per minute")
     activity = log.with_name(log.stem + "-activity.csv")
     if activity.exists():
         with activity.open() as f:

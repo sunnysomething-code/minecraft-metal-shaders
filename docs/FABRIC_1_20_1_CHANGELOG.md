@@ -12,3 +12,4 @@ This development series targets Minecraft 1.20.1, Fabric Loader 0.19.5, ARM64 Ja
 * Reduced initial vanilla chunk buffer storage from 27 to 13.57 MiB per pack when OwnMesher handles the three opaque and cutout layers. Kept normal buffer growth and translucent sorting.
 * The compatibility adapter closes Porting Lib Models 2.3.13+1.20.1 readers after parsing, releases the previous owo-lib 0.11.2+1.20 blur target on reload and avoids repeated shader registration in the known Fabric Rendering 3.0.10+54550fb677 injection sequence.
 * Close the readers used by Porting Lib OBJ Loader 2.3.13+1.20.1 and Trinkets 3.7.2 for JSON lookups. Shader history checks now allow detached client levels to be collected.
+* Release Fabric Resource Loader 0.11.13+1252e76c77 lookup lists after the call while preserving nested requests. Updated the isolated compatibility checks for NoodleChecklist 0.3.2, No Resource Pack Warnings 1.3.1 and the Starry packs.
