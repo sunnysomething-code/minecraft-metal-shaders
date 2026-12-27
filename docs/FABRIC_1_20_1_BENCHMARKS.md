@@ -88,3 +88,27 @@ Run 90 used the archived run 83 renderer (`e9b7e256ea67e72fc67a02415d3a7b43fa3ae
 Thermal state remained nominal. Four frames exceeded 16.67 ms. Run 89a averaged 1.2% below this control with a higher 1% low. Neither that small difference nor the single long frame in the control establishes a causal effect. Most of the difference from run 70 also occurs with the earlier renderer. This pair does not isolate the OS, desktop load, memory pressure or individual shader costs.
 
 Use `python3 tools/backport/checks/pack/frame_report.py PATH/89.log PATH/90.log` in the source checkout with the local frame interval files and per-process activity CSVs beside their logs. The report checks frame counts, clocks, FPS calculations and device sample coverage. It reports a cancelled DH warm-up separately and rejects invalidated samples.
+
+## December 27 combined pack memory comparison
+
+Runs 123 and 124 used the updated pack, the same 6 GiB heap limit, 1920 × 1080 output, Grand Teleport, all selected packs, the Balanced DH distance and Metal API validation. Both runs exercised coordinate recycling. These are settled Metal device allocation samples in MiB. They include all renderer allocations. Compare only within this pair. The earlier steady-state frame benchmarks used a different profile with validation disabled.
+
+| View | Per-mesh indices, 123 | Shared standard indices, 124 | Reduction |
+|---|---:|---:|---:|
+| Factory after pack reload | 1198.48 | 1105.11 | 93.37 |
+| First Nether cave | 1863.84 | 1590.22 | 273.62 |
+| First factory return | 1896.50 | 1622.88 | 273.62 |
+| Factory after the End | 2022.61 | 1716.83 | 305.78 |
+
+The first Nether view held 1,321 DH buffers in both runs. Each standard quad used to carry six private 32-bit indices. Run 124 verified their order before drawing from one shared prefix. Nonstandard uploads retain their original data. World activity produced small differences in vertex bytes. The two runs returned to 685 DH wrappers on rejoin. Measure upload cost and frame pacing separately before drawing speed conclusions.
+
+## Updated December 27 pack at 1080p, run 125
+
+Production Fabric, renderer 3e18c828, 131 mod JARs, 6 GiB heap, all selected resource packs, clear daylight at 2000, pose 24 105 -89 170 10. Balanced effects, 12 ordinary chunks and 64 effective DH chunks (saved radius 96). VSync off, 260 FPS limit, Metal validation and GL tracing off. Each 60 s sample follows camera and terrain readiness and a separate ten-second warmup.
+
+| Scale | Frames | Mean / median / 1% low FPS | Frame ms p50 / p95 / p99 / max | >16.67 ms | CPU / GPU | RSS mean / peak MiB | Metal start / end MiB |
+|---|---:|---|---|---:|---|---|---|
+| Auto 1536×864 | 11383 | 189.72 / 192.96 / 108.15 | 5.182 / 7.872 / 8.468 / 17.469 | 1 | 94.3% / 73.2% | 5069 / 5404 | 1254 / 1246 |
+| Native 1920×1080 | 9602 | 160.03 / 162.19 / 100.81 | 6.166 / 8.818 / 9.300 / 21.015 | 3 | 85.0% / 100.0% | 4384 / 4756 | 1287 / 1295 |
+
+Thermal state peaked at nominal. Both windows began and ended at 195 DH draws and 4,489,132 vertices. Auto accumulated 64 background uploads, Native zero. Retain this distinction for comparisons. No claim of a speedup against different profiles, older versions or the forthcoming volumetric change.
