@@ -802,3 +802,11 @@ Tracked the same water strip over the 148 Auto and Native pans. The original 124
 For R8, RG8 and RGBA8 2D blits keep each source offset four-byte aligned, use whole pixel rows and zero image stride. RGB conversion, source pixel skips, mip selection, asynchronous page retirement and atlas animation ownership unchanged. Bulk copy already contiguous rows. DH RGBA uploads preserve buffer position for both heap and direct buffers.
 
 Standalone AtlasGpuChecks on the M6 with Metal API validation enabled. Same 1024 tiled sprites, 16/8/4/2 mip chain. Device allocation delta with a partially used shared page already available went from 7340032 to 1048576 bytes before readback. Every pixel matched across all four levels. Odd 7×5 rows and nontrivial skips checked for four source formats. Native DH readback passed five levels including both input modes. Existing compute, alternating storage and multi-page animation checks passed. Production b73ff01d passed 864 intermediary checks across 122 targets plus 266 guarded GL and three indirect JNI calls. No claim about stock heap sizing.
+
+### 153 — live upload accounting
+
+Only TextureUploads and DhAtlas class entries differed in the 683-entry production renderer comparison. Rejoined MetalRail-146 with Grand Teleport and the normal pack selection. Verified pre/post reload captures 2, 6 and 9. No missing atlas tiles or broken glazing observed, moving structure angle 350.40° → 240.00° after reload. Guarded report passed, probe restored and manifest refreshed. Measured 231.90 MiB less row data in one reload submission. This targets the late Metal spike. It does not explain or correct early G1 commitment by itself.
+
+### 154 — stock expansion attribution
+
+The packed renderer passed the startup, belt, texture and shutdown checks with Grand Teleport. The remaining compressor margin was smaller than the measured reload transient, so the route stopped voluntarily before reload. No warning, all dimensions saved. Standard helper restored. GC 41 expanded by 1996 MiB on pause ratios despite a 651 MiB post-collection sample. Later G1 minimum free decisions added 1688 MiB across two remarks. See memory report and the log parser. Diagnostics cannot substitute for stock acceptance.
