@@ -32,3 +32,18 @@
 * **Optional performance.** Native Flywheel instancing, extra presets for benchmarking and MetalFX are not release gates. Update matched performance measurements if a shipping configuration changes frame pacing.
 * **Third-party issues.** Exposure recipe registration and the Ad Astra online station directory have independent failure paths. Keep diagnostics out of the player configuration.
 * **Multiplayer acceptance.** The historical LWJGL abort is unassigned. Check server-specific content and live transitions only with separate approval. Single-player evidence cannot resolve that incident.
+
+## Remaining local sign-off checks after run 144
+
+Close each row on the stated evidence. Preserve completed checks across unrelated changes.
+
+| Gate | Current evidence and remaining acceptance test |
+|---|---|
+| Normal memory • Failed | 144 steady native comparison improved but reload stopped. Require two normal factory reloads and rejoins, no forced collections or guard event, comparable settled heap, footprint, GPU and retirement counts without progressive retention, every world saved and clean exit. Duration already verified separately. |
+| Trains • Unverified | Only stationary machines and UI so far. Assemble on actual tracks. Require changing train position, aligned linked bodies, wheels and lit transparent components through straight and curved travel, interaction and persistence after reopening. |
+| Large Create motion • Partially verified | Belt transport and light cache passed. Inspect a larger assembled moving structure including material, glass and block entity details. Require aligned transforms, plausible relighting, no persistent stalls or missing parts after reload and rejoin. |
+| Entity layers • Partially verified | CPM project round trip passed. Inspect actual active custom models and textures, equipment, emissive and translucent layers and shadows across movement, views and light changes. Require correct visible layers and no unsupported dispatch. |
+| Temporal and DH • Partially verified | PBR, GI and near seams have positive controls. Inspect consecutive moving frames and settled cuts across glass, ice, water, coast and distant structures in weather and at both scales. Require no sustained trails, missing coverage inside the supported radius, conspicuous seams or stale history. Keep the failed reflection control visible. |
+| Final build • Blocked | 99 checked an older archive. After correctness checks compare guarded pacing to 125, explain material regressions, repeat assembly, verify hashes and launch independently extracted current production binaries with the intended adapters and pack list. |
+
+Only multiplayer interoperability and reproduction of the reported server abort need eventual separately approved server access. Keep them open outside local sign-off. Native Flywheel, MetalFX, alternate DH versions and additional performance tuning are optional. The finite LOD distance itself is expected. Exposure JEI registration and the Ad Astra directory dependency are separate upstream issues.
