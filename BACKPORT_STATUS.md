@@ -792,3 +792,7 @@ Preserved vanilla Resource.openAsReader, decoder, provider lookups, model trees 
 ### 152 — model reload and entity removal control
 
 Matched 149, changing only adapter to 0feff545 and output identifiers. Same 140 diagnostic G1 ratios. The reload reached READY after 18821 ms with 30 visible, no missing chunks, 190 DH draws, zero uploads and 781 stable frames. The rotating structure retained the glazing, chests, lights and Copycats. After reload the angle changed from 19.20° to 268.80°. Inspected 2, 6, 10 and 11. Grand Teleport completed in the 11850 ms readiness interval for the pig view. The ordinary pig had neither the temporary head attachment nor cyan glow in daytime or darkness. No unsupported dispatch found. The eleven supplied packs remained selected. Standard helper restored. Rebuilt the private 130-JAR and pack ZIP manifest against the isolated candidate. Saved once and exited normally. One transient compressor warning invalidates memory acceptance. See memory report.
+
+### Coastal review after 152
+
+Tracked the same water strip over the 148 Auto and Native pans. The original 124 and 126 edge is strongly localized at the boundary. The 127 reference passes. The 135, 136 and 148 raw warnings remain, with a much lower localized response and no comparable visible straight edge. See the parity report. Do not reduce reflection strength or change the acceptance threshold. No new client launch.

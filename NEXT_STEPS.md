@@ -13,7 +13,7 @@
 No active client or unsaved world. Normal guard128 and adapter 0feff545 are in the isolated combined profile. Previous 5e61a215 and candidate copies in pack151. Preserve ignored diagnostics and the updated private manifest. Read the memory report and run preflight before heavy work.
 
 1. 151 stock reload stopped on pressure, 152 diagnostic reload completed but had a transient compressor warning. Do not loop. Neither reader nor file enumeration changes solve stock commitment. Identify avoidable concurrent native residency and check mod / renderer ownership before another experiment.
-2. Representative entity and motion checks passed. Review raw sunset warnings using existing settled and consecutive frames. Retain the original checks.
+2. Representative entity and motion checks passed. Sunset review recorded in the parity report. Keep the raw Auto warning and the finite 32-chunk boundary as limitations.
 3. Hold release and final pacing comparison pending local gates in the readiness document. Preserve 118 duration, terrain reclamation and 146–149 moving train and Create evidence. No multiplayer or personal profile changes.
 
 ## Recovery on December 26
@@ -121,3 +121,5 @@ Run 150 saved and exited. Extra pack archived in pack150. Stock probe, eleven pa
 151 stopped and saved on compressor warnings during the first stock reload. No stock retries pending new evidence. Both baseline JARs restored.
 
 152 — controlled comparison with diagnostic 149 (140 ratios only, 6 GiB max, no manual GC, no validation, normal station). 195 s / idle 100. One 16 MiB JFR ring, same 1080p Auto 8/64 MetalRail-146 scene and guard148, 80dcd344 / 0feff545. One diagnostic reload only with healthy baseline. Verify the bearing and pig after removal of the extra pack. No stock sign-off. Save and restore guard128 after shutdown. Adapter snapshots in pack151. Analyze only after exit.
+
+Next measure TextureUploads staging. Every tiny row is rounded to 256 bytes and blits retain pages until submission completion. Compare packed rows against the unchanged implementation in a standalone Metal validation and readback test. Do not assume this explains the earlier JVM expansion.
