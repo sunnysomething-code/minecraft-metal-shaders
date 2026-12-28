@@ -57,3 +57,9 @@ Run 68 enumerated 168 options on 12 pages. A control appearing on screen counts 
 * No multiplayer verification. No recommendation to replace an existing profile. Keep the earlier installation intact.
 
 146 confirmed the 1536×864 → 1920×1080 and native 1920×1080 TAA paths on the same railway. The glass, lit bodies and moving smoke stayed visible at both settings. The night sequence included a moving translucent slime and illuminated train crossing behind the platform. Stained and framed glass overlapped in daylight. These 0.8 s intervals cannot resolve frame-to-frame history rejection. No change to the earlier coastal reflection warnings.
+
+### 148 — motion and finite coverage
+
+Readiness preceded each six-frame sequence. The moving 17-block bearing and the two-car train stayed aligned during camera pans. Adjacent crops showed framed glass, chest and wheel detail, slight variation along thin moving edges and no sustained duplicate silhouette. Equipment remained visible through framed and stained glass. These short probes do not measure steady frame pacing.
+
+Coast at 430 146 -531, yaw 110 pitch 24, time 12000. Auto and Native 31–32 and Auto motion 4317 showed the localized sunlight gradient without a continuous bright stripe. Rain 33 retained the wet surface and reduced visibility. No threshold was changed. At 24 210 -89, yaw 125 pitch 13, 64 → 32 → 64 chunks in 34–36 moved the visible rounded cutoff closer and removed distant islands, then restored them. A noticeable high-altitude short-distance limit remains. This is consistent with finite coverage. No new evidence of missing geometry inside the radius. Keep the original warning measurements and avoid adding fog to conceal this limit.
