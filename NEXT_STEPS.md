@@ -85,3 +85,5 @@ No active client, build or route. Read docs/FABRIC_1_20_1_MEMORY.md before any h
 ### After 144
 
 Guard stopped 144 on reload after a successful rejoin. Pending shot archived, no client left. See the finite gates in the release checklist. 145 isolates reload first after system recovery. Use stock 1–6 GiB, validation off, no radio override, GL trace or DH logging, same 80dcd344, 11 packs, 1080p Auto 8/64 factory. Private guard145 samples every second to distinguish heap commitment and GPU peaks. Bound to 285 s, idle 130 s. Check belt and settled frames before and after each reload and rejoin, twice only with headroom. Stop on warning. No repeat on pressure failure. Restore guard128 after exit.
+
+145 failed the guarded stock reload. Do not repeat. See the memory report for attribution work. Next use a disposable clone of the probe world for an actual two-car train on Create tracks with Steam and Rails blocks, active packs and no reload. Keep the factory save unchanged.

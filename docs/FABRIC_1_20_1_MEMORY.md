@@ -69,3 +69,21 @@ For a finished test run use `python3 -B tools/backport/checks/pack/lifecycle_rep
 Same 6 GiB cap and diagnostic ratios as 139, with -XX:GCTimeRatio=6. The launcher still used the local radio list. Two automatic resource reloads and two factory rejoins passed. The application invoked its own System.gc() at disconnect. No external collection, no timing claim. Guard 59 samples, maximum footprint 8168 MiB, RSS 5444, compressor 3906, swap 514, pressure level 1, zero warnings and three matched saves. The compressor was only 26 MiB below the development warning limit. Do not relax the threshold.
 
 Peak committed heap in the first two reload intervals was 4052/4236 MiB vs 4492/4560 in 139. The first reload had 73 young pauses totalling 604 ms vs 52 totalling 530 ms. The second had 66 pauses totalling 648 ms vs 50 totalling 524 ms. Prior manual collections in 139 confound the second comparison. Startup through first belt check had 178 young pauses vs 93. No demonstrated process footprint reduction overall. Keep this experiment out of player instructions. Normal graphics and the 6 GiB heap cap are unchanged.
+
+### Normal G1, validation disabled, 144–145
+
+1–6 GiB, 80dcd344, same factory camera and eleven file packs. No manual collection. In 144 the two default malloc zone summaries spanned about 9965 submissions. Live blocks increased by 10527 and allocated MiB fell from 337.8 to 332.8. The earlier validation-enabled runaway did not recur within this window. Rejoin succeeded before a reload hit the guard. This used a local station list.
+
+145 removed that override and extra GL and DH logging. Ad Astra started normally. Baseline seven connected belt segments at speed 0.03333, 3013/3013 submissions complete. One-second presentation samples and adjacent three-second system samples follow. MiB except elapsed seconds and cumulative GC milliseconds. Blocking frames can skip samples.
+
+| Elapsed | Heap used / committed | Metal | Direct | GC ms | Footprint | Compressor |
+|---|---|---|---|---|---|---|
+| 54.56 before reload | 3117 / 4812 | 1093 | 54 | 766 | 7586 | 3202 |
+| 60.62 preparing | 3130 / 5440 | 1093 | 48 | 946 | 8531 | 3443 |
+| 69.79 applying | 4199 / 6144 | 1927 | 51 | 1273 | 9450 | 4633 |
+| 72.82 recovering | 4803 / 6144 | 1104 | 61 | 1273 | 9341 | 4473 |
+| 75.84 guard stop | 4993 / 6144 | 1104 | 62 | 1273 | 9333 | 4403 |
+
+The commitment reached 6144 before the measured GPU peak. The Metal spike receded within one guard interval. The process remained 1747 MiB above baseline with 1332 MiB more heap committed. Commitment is not residency. GPU, compressor and footprint figures overlap. No swap growth or new swap-outs, normal kernel pressure. Shutdown sample 2117 used / 6144 committed is not a gameplay endpoint. One save, exit 0. Guarded report rejected both runs. No basis to discard active GPU resources or prescribe JVM overrides.
+
+Next isolate the largest contributors to reload allocation from existing GC, JFR and upload evidence before another reload. Attribute the temporary GPU overlap separately from the heap expansion during resource preparation. No pressure retry. Complete two normal reload and rejoin cycles only after a material change.
