@@ -8,13 +8,13 @@
 * Use `.gradle/backport-local/launch.nosync` for logs, commands and settled images. The isolated launchers in `.gradle/backport-local/noodlebox-test.nosync/production` include pack96.py for the full pack, pack100.py for Create alone (use beltcheck, the fixture already exists) and pack93.py for uninstrumented lighting with UI checks. Use the pack argument for the combined copy, create for the focused profile and fresh run numbers. Do not time runs with validation, export or tracing enabled.
 * Follow docs/FABRIC_1_20_1_READINESS.md. Keep the run 118 duration pass scoped to those builds. Reassess memory trends, settings and performance on changed builds. Keep 89–90 as historical results. Use Astra High for remaining rendering and native work.
 
-## Current recovery after 149
+## Current recovery after 152
 
-No client, active route or outstanding save. Standard helper and HUD restored. Read the memory report before any heavy task. Stock reloads failed under guard. Do not loop. 149 verified the rotating structure through reload with diagnostic ratios. Preserve train, bearing, 118 duration and terrain evidence.
+No active client or unsaved world. Normal guard128 and adapter 0feff545 are in the isolated combined profile. Previous 5e61a215 and candidate copies in pack151. Preserve ignored diagnostics and the updated private manifest. Read the memory report and run preflight before heavy work.
 
-1. Use the private 149 JFR and the new ReloadProfile report. Measure model JSON key and provider overlap between ModelManager and Porting Lib. Check the parser buffer costs offline before considering changes. Keep pack ordering, errors and ownership. Only reattempt guarded stock verification after a material change.
-2. Remaining visual work includes custom entity layer controls, temporal resets and the coastal warning review. Retain 148 observations. Use the finite local checks in the readiness document.
-3. Hold packaging and final pacing comparison pending memory and visual checks. The old release and experimental pack147 HUD are excluded. No multiplayer or personal installation changes.
+1. 151 stock reload stopped on pressure, 152 diagnostic reload completed but had a transient compressor warning. Do not loop. Neither reader nor file enumeration changes solve stock commitment. Identify avoidable concurrent native residency and check mod / renderer ownership before another experiment.
+2. Representative entity and motion checks passed. Review raw sunset warnings using existing settled and consecutive frames. Retain the original checks.
+3. Hold release and final pacing comparison pending local gates in the readiness document. Preserve 118 duration, terrain reclamation and 146–149 moving train and Create evidence. No multiplayer or personal profile changes.
 
 ## Recovery on December 26
 
@@ -119,3 +119,5 @@ Run 150 saved and exited. Extra pack archived in pack150. Stock probe, eleven pa
 151 — candidate HUD 0feff545 for model JSON construction only. 80dcd344 factory 1080p Auto 8/64, guard145, eleven normal packs, Grand Teleport, stock -Xms1G -Xmx6G, no extra JVM ergonomics or station override, validation off. Same launcher as 145. 285 s / idle 125. No automatic retries. Compare belt and settled endpoints, one active reload and rejoin, second pair only with good headroom. Old and candidate HUD JARs in pack151. Restore guard128 after exit. Offline reader checks passed including synthetic boundaries, errors, nested opening and independent thread. Matched Create and Steam/Rails JSON scan allocations 91.44 → 40.56 and 335.56 → 144.50 MB/scan. This excludes actual parsing, world loading and JIT variation.
 
 151 stopped and saved on compressor warnings during the first stock reload. No stock retries pending new evidence. Both baseline JARs restored.
+
+152 — controlled comparison with diagnostic 149 (140 ratios only, 6 GiB max, no manual GC, no validation, normal station). 195 s / idle 100. One 16 MiB JFR ring, same 1080p Auto 8/64 MetalRail-146 scene and guard148, 80dcd344 / 0feff545. One diagnostic reload only with healthy baseline. Verify the bearing and pig after removal of the extra pack. No stock sign-off. Save and restore guard128 after shutdown. Adapter snapshots in pack151. Analyze only after exit.

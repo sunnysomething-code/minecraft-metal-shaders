@@ -23,7 +23,7 @@ public final class ReloadProfile {
 		var seen = new HashSet<Long>();
 		var heap = new TreeMap<java.time.Instant, Heap>();
 		var sites = new HashMap<String, Long>();
-		long weight = 0, count = 0;
+		long weight = 0, count = 0, readerBytes = 0, readerSamples = 0;
 		try (var file = new RecordingFile(Path.of(args[0]))) {
 			while (file.hasMoreEvents()) {
 				var e = file.readEvent();
@@ -43,6 +43,13 @@ public final class ReloadProfile {
 						weight += bytes;
 						count++;
 						var stack = e.getStackTrace();
+						// Count each sample once even if a provider delegates to another
+						// resource. The first non-JDK frame changes with reader wrappers.
+						if (stack != null && stack.getFrames().stream().map(ReloadProfile::site)
+								.anyMatch("net.minecraft.class_3298.method_43039"::equals)) {
+							readerBytes += bytes;
+							readerSamples++;
+						}
 						String owner = stack == null ? "(no stack)" : stack.getFrames().stream()
 								.map(ReloadProfile::site).filter(s -> !(s.startsWith("java.") || s.startsWith("sun.")
 										|| s.startsWith("jdk."))).findFirst().orElse("(JDK)");
@@ -64,6 +71,8 @@ public final class ReloadProfile {
 		System.out.println("Last in window " + window.lastEntry());
 		System.out.printf("%d post-GC samples, %d allocation samples, %d MiB estimated traffic%n",
 				window.size(), count, weight >> 20);
+		System.out.printf("Resource.openAsReader inclusive subset: %d samples, %d MiB%n",
+				readerSamples, readerBytes >> 20);
 		sites.entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed()).limit(10)
 				.forEach(e -> System.out.printf("%d MiB %s%n", e.getValue() >> 20, e.getKey()));
 	}
