@@ -48,7 +48,8 @@ def snapshot(pid=None):
                pressure=pressure, swap=swap, monitor=usage(os.getpid())['footprint'])
     for label, field in [('compressed', 'Pages occupied by compressor'),
                          ('stored', 'Pages stored in compressor'), ('free', 'Pages free'),
-                         ('wired', 'Pages wired down'), ('swapout', 'Swapouts')]:
+                         ('wired', 'Pages wired down'), ('swapout', 'Swapouts'),
+                         ('fileBacked', 'File-backed pages'), ('inactive', 'Pages inactive')]:
         row[label] = pages[field] * page // MIB
     if pid:
         row.update(pid=pid, **usage(pid))
@@ -96,16 +97,23 @@ def report(row):
 
 def telemetry(log, progress):
     # Read only appended probe output. Never rescan an entire game log.
-    for line in log.readlines(262144):
+    lines = log.readlines(262144)
+    for line in lines:
         if 'PROBE lifecycle wall=' in line:
             progress.update({k: int(v) for k, v in re.findall(
-                r'(wall|heapMiB|committedMiB|directMiB|gpuMiB|collections|gcMs|frames)=(\d+)', line)})
+                r'(wall|heapMiB|committedMiB|directMiB|gpuMiB|collections|gcMs|frames|thermal)=(\d+)', line)})
         if 'PROBE command ' in line or 'PROBE control ' in line:
             progress['activity'] = int(time.monotonic())
+        if 'Starting integrated minecraft server version ' in line:
+            progress['worlds'] = progress.get('worlds', 0) + 1
+            progress['saved'] = False
         if 'All dimensions are saved' in line:
+            if not progress.get('saved'):
+                progress['saves'] = progress.get('saves', 0) + 1
             progress['saved'] = True
         if 'Stopping!' in line:
             progress['stopping'] = True
+    return bool(lines)
 
 
 def shutdown(base):
@@ -184,7 +192,12 @@ def run(args, initial):
                 except subprocess.TimeoutExpired:
                     record(dict(unresponsive=child.pid))
                     raise SystemExit('Check isolated client immediately. Save request outstanding.')
-        telemetry(log, progress)
+        # A reload can produce more than the per-sample read limit. At EOF
+        # drain the tail in bounded chunks before certifying the final save.
+        while telemetry(log, progress):
+            pass
+        if not reason and (not progress.get('worlds') or progress.get('worlds') != progress.get('saves')):
+            reason = 'incomplete world save evidence'
         final = dict(pid=child.pid, exit=child.returncode, reason=reason, probe=progress)
         record(final)
         report(final)

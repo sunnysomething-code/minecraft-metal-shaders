@@ -7,6 +7,7 @@ stable geometry and exposure. A pending command never counts as success.
 Use a fresh run ID, or an idle command channel after manual fixture checks.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -89,8 +90,25 @@ def route(cycle, interfaces=False, extended=False, updated=False):
     yield "beltcheck"
 
 
+def require_guard(log):
+    """Never dispatch after the guard starts saving, even before the game logs Stopping!"""
+    pulse = log.with_suffix(".pulse")
+    if not pulse.exists() or time.time() - pulse.stat().st_mtime >= 15:
+        raise RuntimeError("Missing or expired memory guard heartbeat")
+    with log.with_suffix(".memory.jsonl").open("rb") as journal:
+        journal.seek(max(0, journal.seek(0, os.SEEK_END) - 65536))
+        # Ignore an in-progress append. Each completed sample ends in a newline.
+        lines = journal.read().split(b"\n")
+        if len(lines) < 2:
+            raise RuntimeError("Missing memory guard sample")
+        row = json.loads(lines[-2])
+    if "stop" in row or "exit" in row or "unresponsive" in row or row.get("reason"):
+        raise RuntimeError("Memory guard warned or stopped, check the isolated run")
+
+
 def run(n, minutes, interfaces, extended=False):
     log = ROOT / (n + ".log")
+    require_guard(log)
     cmd = log.with_suffix(".cmd")
     text = log.read_text(errors="replace")
     if (not re.search(r"/noodlebox-test\.nosync/production/pack(?:-dec27)? JAR ", text.splitlines()[0])
@@ -109,6 +127,7 @@ def run(n, minutes, interfaces, extended=False):
         stream.seek(0, os.SEEK_END)
 
         def request(line, evidence=None, control=False):
+            require_guard(log)
             if cmd.exists() or log.with_suffix(".control").exists():
                 raise RuntimeError("Probe channel busy")
             tmp = log.with_suffix(".pending")
@@ -119,6 +138,7 @@ def run(n, minutes, interfaces, extended=False):
             deadline = time.monotonic() + 180
             buf = ""
             while time.monotonic() < deadline:
+                require_guard(log)
                 buf += stream.read()
                 if re.search(r"Stopping!|failed assertion|Metal command (?:buffer )?failed|OpenGL dispatch on a Metal window|Game crashed!|"
                              r"OutOfMemoryError|Crash report saved|FATAL ERROR in native|"
