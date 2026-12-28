@@ -826,3 +826,7 @@ Build number only, no game launch. An exhaustive scratch test of the production 
 ### 158 — actual reload handle check
 
 The isolated renderer kept the writable 8192×4096 atlas on both real reloads. The private counters observed 1516 and 1527 MiB device allocations before the large submissions. First reload and rejoin restored the seven powered belt segments. Pressure on the second reload still failed acceptance despite footprint 396 MiB below the 157 peak. Both saves completed. Private manifest now records bbe52ec0 with 0feff545. No release claim.
+
+### 159–160 — wet scene, dimensions and string sharing
+
+Fixed-exposure film controls passed across three surface patches in 159. The guard accepted the dimension route including Nether, End and the factory return, plus rejoin. Zero pending work at the rejoin baseline. No enduring DH allocation increase observed there. In 160 the Java 17 string-sharing candidate lowered post-disconnect heap usage, but system compression still crossed the guard in the second factory reload. Both clients saved twice and exited 0. The pressure result overrides readiness for release.
