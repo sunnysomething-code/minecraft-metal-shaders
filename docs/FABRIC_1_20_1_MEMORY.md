@@ -46,3 +46,26 @@ Runs 133–135 used the production pool and validation. 134 saved at the sustain
 The guard tracks each integrated server start and each matching save, clears the previous saved flag on a new world and drains the final log tail in chunks. A shutdown without the expected number of saves is incomplete. The route driver checks for a recent guard pulse and a healthy journal before issuing commands and while waiting. Journals include file-backed and inactive pages to put low free-page counts in context. These categories can overlap. Never add them to the free count to estimate available memory.
 
 137 rose from 6710 to 8722 MiB footprint during an active reload. Compressor occupancy rose from 2940 to 4149 MiB, reaching the three-sample cutoff. Pressure stayed normal and swap remained 530 MiB. The last available JVM pair showed commitment 3868 → 5568 MiB, used 3046 → 3610, direct 56 → 48 and device 1087 → 1084. Sample times differ. This is consistent with a large JVM contribution and does not isolate every byte. After save and exit, system compressor usage dropped to 2352 MiB. Run 118 had 6144 MiB committed in 719 samples with a peak sampled 5358 MiB used. Keep the 6 GiB ceiling and test commitment policy separately.
+
+### Run 139 diagnostic endpoints
+
+80dcd344, selected packs and Grand Teleport, 1080p Auto 8 / 64, validation off, -Xms1G -Xmx6G, diagnostic G1 minimum/maximum free ratios 15/30, local empty Ad Astra station directory. This is not a player preset. Diagnostic collections were requested at the isolated JVM only, after unassisted observations. They took 292–325 ms. No forced GPU drain.
+
+| Stage | Used heap before → after diagnostic collection, MiB | Committed after, MiB | Weak server count before → after | Open ZIP streams |
+|---|---:|---:|---:|---:|
+| Active reload 1 | 3997 → 2176 | 3160 | 1 → 1 | 5 |
+| Factory rejoin 1 | 2976 → 2423 | 3500 | 2 → 1 | 5 |
+| Active reload 2 | 3159 → 2258 | 3264 | 1 → 1 | 5 |
+| Factory rejoin 2 | 3585 → 2430 | 3516 | 2 → 1 | 5 |
+
+The prior server ceased to be weakly observable after collection at both rejoined endpoints. This does not settle ownership at title or establish a trend over hours. Cached decompressors were 478 then 494 after reload, with a largest open count of four in one archive. The five open streams were attributed to AmbientSounds and Cristel Lib. Final rejoin after workshop exploration recorded one server and 685 DH owners without another diagnostic collection. The device peak of 1930 MiB during reload 2 had fallen to 1097 MiB with zero pending and deferred work by the first settled capture. The 64 MiB terrain reservation increase after travel was visible separately.
+
+System compressor occupancy reached 4127 MiB at the last rejoin. Guard stopped at 330.48 s on the third consecutive warning. Four starts, four saves, exit 0. Peak footprint 8062 MiB, RSS 5545 MiB, monitor 13 MiB, kernel level 1 throughout, thermal state 0, swap 530 → 514 MiB without new swap-outs. Compressor use was 1848 MiB at the post-exit check. This was a useful diagnostic, not a clean stability pass.
+
+For a finished test run use `python3 -B tools/backport/checks/pack/lifecycle_report.py --guarded PATH_TO_LOG`. It cross-checks the guard journal, world count, final save, pressure sample gaps and process identity. A guard stop is an incomplete run even when the Minecraft exit code is zero. Keep G1 logging enabled for diagnostic comparisons so explicit GC requests can be identified. A clean short report alone does not certify active duration or identify the owner of retained objects.
+
+### Run 140 without diagnostic collections
+
+Same 6 GiB cap and diagnostic ratios as 139, with -XX:GCTimeRatio=6. The launcher still used the local radio list. Two automatic resource reloads and two factory rejoins passed. The application invoked its own System.gc() at disconnect. No external collection, no timing claim. Guard 59 samples, maximum footprint 8168 MiB, RSS 5444, compressor 3906, swap 514, pressure level 1, zero warnings and three matched saves. The compressor was only 26 MiB below the development warning limit. Do not relax the threshold.
+
+Peak committed heap in the first two reload intervals was 4052/4236 MiB vs 4492/4560 in 139. The first reload had 73 young pauses totalling 604 ms vs 52 totalling 530 ms. The second had 66 pauses totalling 648 ms vs 50 totalling 524 ms. Prior manual collections in 139 confound the second comparison. Startup through first belt check had 178 young pauses vs 93. No demonstrated process footprint reduction overall. Keep this experiment out of player instructions. Normal graphics and the 6 GiB heap cap are unchanged.

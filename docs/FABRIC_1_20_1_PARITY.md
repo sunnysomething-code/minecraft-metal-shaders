@@ -33,6 +33,16 @@ Run 68 enumerated 168 options on 12 pages. A control appearing on screen counts 
 | Hardware-dependent | Display EDR and sustained performance under thermal pressure. |
 | Version-specific | The 1.20.1 settings screen, compact vertex decoder, LOD hooks and compatibility adapters differ from the reference. Do not infer a MetalFX requirement from tooltip text alone. |
 
+## Remaining visual evidence
+
+| Area | Gap type | Decision |
+|---|---|---|
+| Light and shadow | Verification | The 135 corner controls, 124 indirect-light controls and 103 coloured-shadow tests isolate real responses. Run 139 verified the ice workshop lights and moving gear groups after the new DH lighting changes. Prioritize visible failures over new lighting algorithms. |
+| Ocean and atmosphere | Corrected defect with a remaining measurement issue | 126 treated distant surfaces as sky in the volumetric pass. 135–136 show the corrected surface path. Two of the raw checks include strong localized reflection gradients. The measured response spanning three quarters of the boundary stayed below five levels in both captures. Retain the raw warnings. Check motion across the surface transition and high-altitude visibility at the short radius. |
+| PBR, water and temporal effects | Verification | Hold exposure and cloud lighting fixed. Compare specular strength on/off/on with normals and emission held constant. Inspect disocclusion behind glass and moving water. The current pack has no matching terrain PBR maps. A synthetic map only tests the implementation. |
+| Display HDR | Hardware | Scene-linear rendering and the SDR companion image are testable here. Physical output above reference white is unverified at the observed display headroom. |
+| Native acceleration | Platform and version | Preserve the measured shared-index and shader-stage improvements. Hardware-specific options remain conditional. No independent MetalFX requirement was found. |
+
 ## Compatibility and release holds
 
 * The 132-entry installation inventory distinguishes unchanged files, adapters, version updates, replacements and holds. Loading a mod does not certify every rendering branch.

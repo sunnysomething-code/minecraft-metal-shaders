@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import io
+from contextlib import redirect_stdout
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from frame_report import memory_window
 from active_route import require_guard
+from lifecycle_report import guard_summary
 from memory_guard import classify, shutdown, telemetry
 
 
@@ -100,6 +102,28 @@ class MemoryPolicy(unittest.TestCase):
         self.assertTrue(telemetry(tail, data))
         self.assertFalse(telemetry(tail, data))
         self.assertEqual((data['worlds'], data['saves'], data['saved']), (2, 2, True))
+
+    def test_lifecycle_requires_continuous_pressure_and_every_save(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
+            path = Path(folder) / '1.memory.jsonl'
+            rows = [dict(self.initial, elapsed=t, wall=t, pid=7, footprint=6490, rss=5100,
+                         monitor=10, state='ok') for t in (1, 4, 7, 10)]
+            end = dict(pid=7, exit=0, reason='', probe=dict(worlds=2, saves=2, saved=True, stopping=True))
+
+            def check(samples, final):
+                path.write_text(''.join(json.dumps(r) + '\n' for r in [*samples, final]))
+                return guard_summary(path, 3000, 11000, 2)
+
+            self.assertEqual(check(rows, end)['footprint'], 6490)
+            for final in (dict(end, reason='memory headroom'), dict(end, pid=8),
+                          dict(end, probe=dict(end['probe'], saves=1))):
+                with self.assertRaises(ValueError):
+                    check(rows, final)
+            with self.assertRaises(ValueError):
+                check(rows[::3], end)
+            rows[1]['state'] = 'warn'
+            with self.assertRaises(ValueError):
+                check(rows, end)
 
 
 if __name__ == '__main__':
