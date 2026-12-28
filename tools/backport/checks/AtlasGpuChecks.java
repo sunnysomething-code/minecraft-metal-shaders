@@ -108,14 +108,25 @@ public final class AtlasGpuChecks {
 	private static void check(MetalSubmission frames, long own, boolean swap) {
 		try (var targets = new MetalTargets(frames)) {
 			var image = targets.image(targets.newImage());
-			image.allocate(0x1908, 32, 32, 2);
 			var pixels = MemoryUtil.memCalloc(32 * 32 * 4);
 			try {
 				long ptr = MemoryUtil.memAddress(pixels);
+				// Change size and reload before submitting the original uploads.
+				// The new texture must be distinct, then survive configuration
+				// without a second allocation to enable compute writes.
+				image.allocate(0x1908, 16, 16, 1);
+				image.upload(0, 0, 0, 16, 16, 0x1908, 0x1401, ptr, targets.unpack);
+				image.upload(1, 0, 0, 8, 8, 0x1908, 0x1401, ptr, targets.unpack);
+				image.animated(frames.encoder(), own != 0, swap, true);
+				long original = image.handle();
+				image.allocate(0x1908, 32, 32, 2);
+				long replacement = image.handle();
+				CoreChecks.check(original != replacement, "in-flight atlas reused");
 				int[][] expected = {new int[1024], new int[256], new int[64]};
 				for (int mip = 0; mip < 3; mip++)
 					image.upload(mip, 0, 0, 32 >> mip, 32 >> mip, 0x1908, 0x1401, ptr, targets.unpack);
 				image.animated(frames.encoder(), own != 0, swap, true);
+				CoreChecks.check(replacement == image.handle(), "extra atlas allocation during reload");
 				for (int tick = 0; tick < 6; tick++) {
 					long old = image.handle();
 					image.beginAnimation();

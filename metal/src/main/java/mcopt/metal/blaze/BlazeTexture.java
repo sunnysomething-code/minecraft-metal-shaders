@@ -27,9 +27,15 @@ public final class BlazeTexture implements AutoCloseable {
 			throw new IllegalArgumentException("Invalid texture size or mip count");
 		int count = TexturePixels.channels(format);
 		int metalFormat = switch (count) { case 1 -> 10; case 2 -> 30; default -> 70; };
-		long next = newStorage(metalFormat, w, h, lastMip + 1, renderTarget);
+		// An existing compute atlas already told us its required usage. On
+		// reload upload straight into fresh writable storage, avoiding a
+		// second full mip chain and copy. Never overwrite the in-flight atlas.
+		boolean preferWritable = writable && updates != null && !renderTarget && count == 4;
+		long next = preferWritable ? MetalCalls.mc_texture_new(context, metalFormat, w, h, 1, lastMip + 1, 3, 0) : 0;
+		boolean allocatedWritable = next != 0;
+		if (!allocatedWritable) next = newStorage(metalFormat, w, h, lastMip + 1, renderTarget);
 		releaseUpdates();
-		writable = false;
+		writable = allocatedWritable;
 		MetalCalls.mc_release(texture);
 		MetalCalls.mc_release(spare);
 		spare = 0;
@@ -49,7 +55,7 @@ public final class BlazeTexture implements AutoCloseable {
 	/** Called after the initial upload so the spare starts with the same static sprites. */
 	public void animated(long encoder, boolean compute, boolean alternating, boolean resident) {
 		if (channels != 4 || texture == 0 || updates != null) return;
-		if (compute) {
+		if (compute && !writable) {
 			long next = MetalCalls.mc_texture_new(context, metalFormat, width, height, 1, levels, 3, 0);
 			if (next != 0) {
 				copyAtlas(encoder, next);
@@ -58,6 +64,8 @@ public final class BlazeTexture implements AutoCloseable {
 				writable = true;
 			}
 		}
+		// The previous pack's usage hint cannot select a different update path.
+		writable &= compute;
 		residentAtlas = resident;
 		updates = new AtlasUpdates(context, resident);
 		if (AtlasAudit.ENABLED) audit = new AtlasAudit(this, frames, levels);
