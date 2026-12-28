@@ -822,3 +822,7 @@ Build number only, no game launch. An exhaustive scratch test of the production 
 ### 157 and build 158 — avoid a second full animated atlas allocation on reload
 
 157 improved the first reload but the second reached a compressor warning. See memory report. The pack reported compute animation enabled on 12 cores and an 8192×4096 block atlas with four mip levels. The old upload prepared a read-only image then copied into another writable chain. When replacing a known live compute atlas use new writable storage up front, retaining the existing allocation fallback, initial upload, ordinary non-compute paths, residency and ownership. Do not write into the old resource. API validation with a pending 16² → 32² resize checked that configuration kept the replacement handle and animation readback matched all mips with and without the spare texture. Guarded atlas158 build bbe52ec0 passed the GPU tests and 864 bytecode checks. Actual reload savings still need measurement.
+
+### 158 — actual reload handle check
+
+The isolated renderer kept the writable 8192×4096 atlas on both real reloads. The private counters observed 1516 and 1527 MiB device allocations before the large submissions. First reload and rejoin restored the seven powered belt segments. Pressure on the second reload still failed acceptance despite footprint 396 MiB below the 157 peak. Both saves completed. Private manifest now records bbe52ec0 with 0feff545. No release claim.
