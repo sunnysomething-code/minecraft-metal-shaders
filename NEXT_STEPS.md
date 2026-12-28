@@ -8,6 +8,14 @@
 * Use `.gradle/backport-local/launch.nosync` for logs, commands and settled images. The isolated launchers in `.gradle/backport-local/noodlebox-test.nosync/production` include pack96.py for the full pack, pack100.py for Create alone (use beltcheck, the fixture already exists) and pack93.py for uninstrumented lighting with UI checks. Use the pack argument for the combined copy, create for the focused profile and fresh run numbers. Do not time runs with validation, export or tracing enabled.
 * Follow docs/FABRIC_1_20_1_READINESS.md. Keep the run 118 duration pass scoped to those builds. Reassess memory trends, settings and performance on changed builds. Keep 89–90 as historical results. Use Astra High for remaining rendering and native work.
 
+## Current recovery after 149
+
+No client, active route or outstanding save. Standard helper and HUD restored. Read the memory report before any heavy task. Stock reloads failed under guard. Do not loop. 149 verified the rotating structure through reload with diagnostic ratios. Preserve train, bearing, 118 duration and terrain evidence.
+
+1. Use the private 149 JFR and the new ReloadProfile report. Measure model JSON key and provider overlap between ModelManager and Porting Lib. Check the parser buffer costs offline before considering changes. Keep pack ordering, errors and ownership. Only reattempt guarded stock verification after a material change.
+2. Remaining visual work includes custom entity layer controls, temporal resets and the coastal warning review. Retain 148 observations. Use the finite local checks in the readiness document.
+3. Hold packaging and final pacing comparison pending memory and visual checks. The old release and experimental pack147 HUD are excluded. No multiplayer or personal installation changes.
+
 ## Recovery on December 26
 
 103 ended on request and 104 completed with a normal save. See BACKPORT_STATUS.md for shader reuse, the ModernFix owners and the corrected Nether pose. The 104 handover archive, saved hashes and 103 partial journal are local evidence.
@@ -72,7 +80,7 @@ Guarded run 133 uses aerial133-build.nosync c6f85cfe, guard128 and the same star
 
 142 saved and stopped. Edited and reloaded a private CPM project including fresh editor reopen. The old probe only sent mouse-down and held a spinner. 143 uses guard143-probe with paired press/release for the same test. Same 80dcd344, original selected packs, diagnostic G1 flags and local station list, 240 s hard limit, 120 s idle. Confirm stable numeric edit after one click, undo/redo and fresh reopen. Restore guard128-probe.jar to production/pack-dec27/mods/probe.jar only after the test. No shipping changes.
 
-## Latest recovery point — December 28 after 143
+## Historical recovery point — December 28 after 143
 
 No active client, build or route. Read docs/FABRIC_1_20_1_MEMORY.md before any heavy job. Use memory_guard.py preflight and exclusive guard, never a raw pack launcher. Keep 6 GiB maximum, no simultaneous heavy work. The tested renderer is transmit134-build.nosync/libs/metal-2.0.1-alpha+mc1.20.1.dev.jar (80dcd344). The private revision-dec27/COMPATIBILITY.md has the checked mod and resource hashes. Standard guard128 restored, optional guard143 adds paired clicks and local CPM project requests. 141 cleaned up, 142 and 143 saved and stopped. The Ad Astra offline station override and G1 flags in 140–143 are diagnostics. Do not distribute them. No new archive or personal testing yet.
 
@@ -99,3 +107,5 @@ Guard stopped 144 on reload after a successful rejoin. Pending shot archived, no
 148 — visual diagnostic only. Guard 360 s / idle 135, 146 clone, original 80dcd344 / 5e61a215, normal radio, same diagnostic G1 ratios as 146, 1080p Auto with DH, no validation or reload. Guard148 helper in pack148. Stationary and yaw-stepped six-frame bursts at most 48 MiB after settling. Site -8 191 -54, snow platform, creative motor, bearing, glazed 17 × 5 × 3 assembly with ten diamond Copycat blocks, five chests and five lights. New rail bend from 50 190 -30 to 38 190 -18 using track properties and smoothing, compare client and server endpoints. Stop and save on warning, restore guard128.
 
 148 saved both sessions, standard helper restored. New track endpoint and large rotating structure persist in MetalRail-146. Run 148 controls and source are in ignored pack148. Use -16 196 -72 -24 11 outside the bearing sweep. No need to build either structure again. Test one diagnostic reload at this site with a capped GC and allocation recording. Never interpret a pass using the 140 ratios as stock verification.
+
+149 — one diagnostic resource reload while the 17-block contraption runs in MetalRail-146. 1080p Auto 8/64, 80dcd344 and original 5e61a215, guard148, same ratios as 140/148, validation off, no station override, no manual GC. 16 MiB JFR ring with GC heap summaries and sampled allocations, bounded GC logging. Guard 170 s / idle 95. Require good headroom before the one reload. Check angles, lighting, Copycats, block entities, command retirement and final save. Stop on warning. Analyze recording only after exit. Not stock sign-off.
