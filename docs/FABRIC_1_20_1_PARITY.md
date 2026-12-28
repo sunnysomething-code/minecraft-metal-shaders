@@ -65,3 +65,9 @@ Readiness preceded each six-frame sequence. The moving 17-block bearing and the 
 Coast at 430 146 -531, yaw 110 pitch 24, time 12000. Auto and Native 31–32 and Auto motion 4317 showed the localized sunlight gradient without a continuous bright stripe. Rain 33 retained the wet surface and reduced visibility. No threshold was changed. At 24 210 -89, yaw 125 pitch 13, 64 → 32 → 64 chunks in 34–36 moved the visible rounded cutoff closer and removed distant islands, then restored them. A noticeable high-altitude short-distance limit remains. This is consistent with finite coverage. No new evidence of missing geometry inside the radius. Keep the original warning measurements and avoid adding fog to conceal this limit.
 
 149 verified matching lit moving materials and shadow orientation across the reload at the same 129.6° bearing angle. See BACKPORT_STATUS.md. Diagnostic GC ratios exclude timing comparisons.
+
+### 150 — history and entity layers
+
+Guard150 observed the fourth component of the TAA blend vector at its write site without changing it. Native and Auto target changes cut history at resolve 11316 and 14575. The coast teleport and both dimension transitions also cut at 14875, 17069 and 22444. Each of those five cuts was followed by a resolve with history enabled again. Grand Teleport remained installed. Settled 9–11 showed the ice coast, Nether and Overworld with no prior scene carried through. This complements 148's consecutive motion checks.
+
+The selected packs contain no dedicated custom pig geometry or entity emission overlay. A temporary head fin and cyan stripes loaded through EMF and ETF at both scales. At night the stripes remained luminous while unmasked skin became dark. This is a loader control, separate from the actual supplied pack content in 146.
