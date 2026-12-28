@@ -361,7 +361,8 @@ public final class ShadeOptions {
 			toggle("mcopt.shade.wetAll", "Todo se moja", "Everything gets wet", "Con lluvia, todo el suelo al aire libre se moja (no solo los charcos).",
 				"In rain all open ground gets wet (not just puddles).", true),
 			toggle("mcopt.shade.wetWalls", "Paredes mojadas", "Wet walls", "Las paredes también se oscurecen con la lluvia.", "Walls darken in the rain too.", true),
-			pctOf("mcopt.shade.wetDark", "Oscurecer mojado", "Wet darkening", "Qué tanto se oscurece lo mojado.", "How much wet things darken.", 0, 250, () -> 100, 0.002f),
+			// pctOf divides by 100. The base is the full-strength ShadeWeather film exponent.
+			pctOf("mcopt.shade.wetDark", "Oscurecer mojado", "Wet darkening", "Qué tanto se oscurece lo mojado.", "How much wet things darken.", 0, 250, () -> 100, 0.2f),
 			pctOf("mcopt.shade.weatherTime", "Secado", "Drying speed", "Qué tan rápido se moja y se seca todo.",
 				"How fast things get wet and dry.", 10, 1000, () -> 100, 1f),
 			toggle("mcopt.shade.rainSlant", "Lluvia inclinada", "Slanted rain", "La lluvia se inclina con el viento.", "Rain leans with the wind.", true),

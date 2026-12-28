@@ -810,3 +810,11 @@ Only TextureUploads and DhAtlas class entries differed in the 683-entry producti
 ### 154 — stock expansion attribution
 
 The packed renderer passed the startup, belt, texture and shutdown checks with Grand Teleport. The remaining compressor margin was smaller than the measured reload transient, so the route stopped voluntarily before reload. No warning, all dimensions saved. Standard helper restored. GC 41 expanded by 1996 MiB on pause ratios despite a 651 MiB post-collection sample. Later G1 minimum free decisions added 1688 MiB across two remarks. See memory report and the log parser. Diagnostics cannot substitute for stock acceptance.
+
+### 155 — free-space-only diagnostic rejected
+
+Changing just the two free ratios from 154, with ordinary G1 pause policy, did not meet memory requirements. A 1600 MiB increase during reload included 1536 MiB attributed to G1 pause ratios. The packed Metal transient receded within the next sample, but the system compressor remained over the warning limit. Guard saved all dimensions and stopped, exit 0. No further game launch. Standard helper and manifest restored. See the memory report for early allocation windows.
+
+### Build 156 — wet film option and persistence
+
+Build number only, no game launch. An exhaustive scratch test of the production options found wetDark lost 200 of 251 slider positions. Its initial 100% property was 0.002 while the default shader exponent was 0.2. Corrected the input to pctOf. The existing raw override remains literal until edited or reset. No change to shader source or existing configuration files. Before fix the test failed at position 1. The new production JAR f80a7edb passed all four tier transitions, packed uniform checks and the 864 production bytecode checks. Only ShadeOptions.class differs from b73ff01d. See the parity matrix for scope.
