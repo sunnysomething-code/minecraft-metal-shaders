@@ -115,3 +115,7 @@ Guard stopped 144 on reload after a successful rejoin. Pending shot archived, no
 ### December 29 after 150
 
 Run 150 saved and exited. Extra pack archived in pack150. Stock probe, eleven packs and isolated options restored. All Porting Lib keys and providers matched at startup. Target model-only reader allocations, preserve stream closure, default error handling and all distinct lookups. Use 149 as the recorded allocation baseline. Check the pig in MetalRail-146 without the synthetic overlay. Grand Teleport may be omitted or its animation disabled for targeted tests. Keep it for final combined testing.
+
+151 — candidate HUD 0feff545 for model JSON construction only. 80dcd344 factory 1080p Auto 8/64, guard145, eleven normal packs, Grand Teleport, stock -Xms1G -Xmx6G, no extra JVM ergonomics or station override, validation off. Same launcher as 145. 285 s / idle 125. No automatic retries. Compare belt and settled endpoints, one active reload and rejoin, second pair only with good headroom. Old and candidate HUD JARs in pack151. Restore guard128 after exit. Offline reader checks passed including synthetic boundaries, errors, nested opening and independent thread. Matched Create and Steam/Rails JSON scan allocations 91.44 → 40.56 and 335.56 → 144.50 MB/scan. This excludes actual parsing, world loading and JIT variation.
+
+151 stopped and saved on compressor warnings during the first stock reload. No stock retries pending new evidence. Both baseline JARs restored.

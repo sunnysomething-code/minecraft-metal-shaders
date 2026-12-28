@@ -38,6 +38,7 @@ public final class HudPlugin implements IMixinConfigPlugin {
 			mcopt.compat.hud.CatnipStencil.apply(target);
 			return;
 		}
+		if (mixin.endsWith(".ModelOpenMixin") || mixin.endsWith(".ReaderBufferMixin")) return;
 		if (mixin.endsWith(".ResourceStackMixin") || mixin.endsWith(".CreateLightingMixin") || mixin.endsWith(".ModelReaderMixin")
 				|| mixin.endsWith(".SlotReaderMixin") || mixin.endsWith(".ObjReaderMixin")) return;
 		if (mixin.endsWith(".CreateBufferMixin")) {
@@ -83,7 +84,8 @@ public final class HudPlugin implements IMixinConfigPlugin {
 		if (mixin.endsWith(".SlotReaderMixin"))
 			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("trinkets")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("3.7.2")).orElse(false);
-		if (mixin.endsWith(".ModelReaderMixin"))
+		if (mixin.endsWith(".ModelReaderMixin") || (mixin.endsWith(".ModelOpenMixin")
+				&& !name.equals("net.minecraft.class_1092")))
 			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("porting_lib_models")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("2.3.13+1.20.1")).orElse(false);
 		if (name.equals("io.wispforest.owo.shader.BlurProgram"))
