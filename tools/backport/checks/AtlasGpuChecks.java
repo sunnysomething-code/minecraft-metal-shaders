@@ -1,13 +1,93 @@
 // SPDX-License-Identifier: Apache-2.0
 import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
 import mcopt.metal.MetalBackend;
 import mcopt.metal.bindings.MetalCalls;
 import mcopt.metal.blaze.MetalSubmission;
 import mcopt.metal.blaze.MetalTargets;
+import mcopt.metal.blaze.TexturePixels;
+import mcopt.metal.compat.dh.DhAtlas;
 import org.lwjgl.system.MemoryUtil;
 
 /** Standalone native scratch-to-atlas copies. No client, display or world. */
 public final class AtlasGpuChecks {
+	private static void checkDhUploads(MetalSubmission frames) {
+		try (var atlas = new DhAtlas(frames.context(), frames.encoder())) {
+			atlas.tryCreateOrResize(32, 16);
+			atlas.beforeWriteToTexture();
+			for (int i = 0; i < 2; i++) {
+				ByteBuffer tile = i == 0 ? ByteBuffer.allocate(1027) : ByteBuffer.allocateDirect(1027);
+				tile.position(3);
+				while (tile.hasRemaining()) tile.put((byte)(i == 0 ? 64 : 201));
+				tile.position(3);
+				atlas.writeToTexture(tile, 16 * i, 0, 16, 16);
+				CoreChecks.check(tile.position() == 3 && tile.remaining() == 1024, "DH consumed input");
+			}
+			atlas.afterWriteToTexture();
+			long buffer = MetalCalls.mcl_shared_tracked_buffer(frames.context(), 4096);
+			CoreChecks.check(buffer != 0, "DH readback buffer");
+			try {
+				for (int mip = 0; mip <= 4; mip++) {
+					int side = 16 >> mip;
+					MetalCalls.mc_blit_texture_to_buffer(frames.encoder(), atlas.texture(), mip, 0, 0, 2 * side, side, buffer, 0, 256);
+					frames.drain();
+					long src = MetalCalls.mc_buffer_contents(buffer);
+					for (int y = 0; y < side; y++) for (int x = 0; x < 8 * side; x++)
+						if (MemoryUtil.memGetByte(src + y * 256L + x) != (byte)(x < 4 * side ? 64 : 201))
+							throw new AssertionError("DH mip " + mip + " at " + x + "," + y);
+				}
+			} finally { MetalCalls.mcl_release(buffer); }
+		}
+	}
+
+	private static void checkUploads(MetalSubmission frames) {
+		try (var targets = new MetalTargets(frames)) {
+			var pixels = MemoryUtil.memAlloc(512 * 512 * 4);
+			try {
+				long ptr = MemoryUtil.memAddress(pixels);
+				targets.unpack.alignment(1);
+				targets.pack.alignment(1);
+				// Mix odd byte counts on one page. Source rows have skips and
+				// padding, destination storage expands RGB8 to RGBA8.
+				for (int format : new int[]{0x1903, 0x8227, 0x1907, 0x1908}) {
+					int n = TexturePixels.channels(format);
+					var image = targets.image(targets.newImage());
+					image.allocate(format, 7, 5, 0);
+					targets.unpack.rowLength(11);
+					targets.unpack.skipPixels(2);
+					targets.unpack.skipRows(1);
+					for (int i = 0; i < 66 * n; i++) pixels.put(i, (byte)(i * 37));
+					image.upload(0, 0, 0, 7, 5, format, 0x1401, ptr, targets.unpack);
+					MemoryUtil.memSet(ptr, 0, 66 * n);
+					image.read(frames.encoder(), frames::drain, 0, ptr, format, 0x1401, targets.pack);
+					for (int y = 0; y < 5; y++) for (int x = 0; x < 7 * n; x++)
+						if (pixels.get(y * 7 * n + x) != (byte)(((13 + 11 * y) * n + x) * 37))
+							throw new AssertionError("upload layout " + n + " at " + x + "," + y);
+				}
+				targets.unpack.rowLength(0);
+				targets.unpack.skipPixels(0);
+				targets.unpack.skipRows(0);
+				var atlas = targets.image(targets.newImage());
+				atlas.allocate(0x1908, 512, 512, 3);
+				long before = MetalCalls.mc_device_allocated(frames.context());
+				for (int i = 0; i < 1024; i++) for (int level = 0; level < 4; level++) {
+					int side = 16 >> level;
+					for (int k = 0; k < side * side; k++) pixels.putInt(4 * k, 0x81000000 | level << 20 | i);
+					atlas.upload(level, (i % 32) * side, (i / 32) * side, side, side, 0x1908, 0x1401, ptr, targets.unpack);
+				}
+				long delta = MetalCalls.mc_device_allocated(frames.context()) - before;
+				System.out.println("1024 sprite uploads, four mip levels, device allocation delta " + delta);
+				for (int level = 0; level < 4; level++) {
+					int width = 512 >> level, side = 16 >> level;
+					atlas.read(frames.encoder(), frames::drain, level, ptr, 0x1908, 0x1401, targets.pack);
+					for (int y = 0; y < width; y++) for (int x = 0; x < width; x++)
+						if (pixels.getInt(4 * (y * width + x)) != (0x81000000 | level << 20 | y / side * 32 + x / side))
+							throw new AssertionError("packed mip " + level + " at " + x + "," + y);
+				}
+			} finally { MemoryUtil.memFree(pixels); }
+		}
+	}
+
 	private static long kernels(long context) throws Exception {
 		try (var resource = AtlasGpuChecks.class.getResourceAsStream("/mcopt/own/terrain.metal")) {
 			var source = MemoryUtil.memUTF8("#define OWN_EXACT_POS 1\n#define OWN_QREC 1\n" +
@@ -102,6 +182,8 @@ public final class AtlasGpuChecks {
 		long context = MetalBackend.context();
 		long own = kernels(context);
 		try (var frames = new MetalSubmission(context, 2)) {
+			checkUploads(frames);
+			checkDhUploads(frames);
 			for (long backend : new long[]{0, own}) for (boolean swap : new boolean[]{false, true}) check(frames, backend, swap);
 			checkPages(frames, 0);
 			checkPages(frames, own);

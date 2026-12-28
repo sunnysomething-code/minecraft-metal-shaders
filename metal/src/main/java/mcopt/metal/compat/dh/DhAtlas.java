@@ -66,9 +66,9 @@ public final class DhAtlas implements IDhApiBlockTextureAtlas, AutoCloseable {
 		if (!batch) throw new IllegalStateException("DH atlas batch is not open");
 		if (x < 0 || y < 0 || w < 1 || h < 1 || w > width - x || h > height - y)
 			throw new IllegalArgumentException("DH tile outside atlas");
-		int row = w * 4;
-		if (pixels.remaining() != Math.multiplyExact(row, h)) throw new IllegalArgumentException("Incorrect DH RGBA tile size");
-		int pitch = (row + 255) & ~255, bytes = Math.multiplyExact(pitch, h);
+		// Tiles already contain complete, tightly packed RGBA8 rows.
+		int row = w * 4, bytes = Math.multiplyExact(row, h);
+		if (pixels.remaining() != bytes) throw new IllegalArgumentException("Incorrect DH RGBA tile size");
 		if (bytes > capacity - used) {
 			releasePage();
 			capacity = Math.max(STAGING_PAGE, bytes);
@@ -77,14 +77,9 @@ public final class DhAtlas implements IDhApiBlockTextureAtlas, AutoCloseable {
 			address = MetalCalls.mc_buffer_contents(staging);
 		}
 		long dst = address + used;
-		if (pixels.isDirect()) {
-			long src = MemoryUtil.memAddress(pixels);
-			for (int i = 0; i < h; i++) MemoryUtil.memCopy(src + (long)i * row, dst + (long)i * pitch, row);
-		} else {
-			for (int i = 0; i < h; i++) MemoryUtil.memByteBuffer(dst + (long)i * pitch, row)
-				.put(pixels.slice(pixels.position() + i * row, row));
-		}
-		MetalCalls.mc_blit_buffer_to_texture(encoder, staging, used, pitch, bytes, texture, 0, 0, x, y, w, h);
+		if (pixels.isDirect()) MemoryUtil.memCopy(MemoryUtil.memAddress(pixels), dst, bytes);
+		else MemoryUtil.memByteBuffer(dst, bytes).put(pixels.duplicate());
+		MetalCalls.mc_blit_buffer_to_texture(encoder, staging, used, row, 0, texture, 0, 0, x, y, w, h);
 		used += bytes;
 	}
 

@@ -796,3 +796,9 @@ Matched 149, changing only adapter to 0feff545 and output identifiers. Same 140 
 ### Coastal review after 152
 
 Tracked the same water strip over the 148 Auto and Native pans. The original 124 and 126 edge is strongly localized at the boundary. The 127 reference passes. The 135, 136 and 148 raw warnings remain, with a much lower localized response and no comparable visible straight edge. See the parity report. Do not reduce reflection strength or change the acceptance threshold. No new client launch.
+
+### Packed texture blits
+
+For R8, RG8 and RGBA8 2D blits keep each source offset four-byte aligned, use whole pixel rows and zero image stride. RGB conversion, source pixel skips, mip selection, asynchronous page retirement and atlas animation ownership unchanged. Bulk copy already contiguous rows. DH RGBA uploads preserve buffer position for both heap and direct buffers.
+
+Standalone AtlasGpuChecks on the M6 with Metal API validation enabled. Same 1024 tiled sprites, 16/8/4/2 mip chain. Device allocation delta with a partially used shared page already available went from 7340032 to 1048576 bytes before readback. Every pixel matched across all four levels. Odd 7×5 rows and nontrivial skips checked for four source formats. Native DH readback passed five levels including both input modes. Existing compute, alternating storage and multi-page animation checks passed. Production b73ff01d passed 864 intermediary checks across 122 targets plus 266 guarded GL and three indirect JNI calls. No claim about stock heap sizing.
