@@ -2,6 +2,7 @@
 
 This development series targets Minecraft 1.20.1, Fabric Loader 0.19.5, ARM64 Java 17 and Apple Silicon. Install the renderer and matching adapters together in the isolated test profile.
 
+* Submit large sprite atlas uploads in ordered batches so Metal can retire staging pages during resource loading. Retain packed mip rows and writable replacement storage.
 * Drain temporary Cocoa objects on return from game rendering. This addresses severe process memory growth observed with Metal API validation enabled. Development tests now monitor macOS pressure and process footprint and request an orderly save on sustained warnings.
 * Corrected camera-relative lighting and duplicate directional shading in Create. Restored per-batch light sampling for contraptions using Create Better FPS 1.1.2. Kept the standard Flywheel rendering path.
 * Kept the 16-byte terrain vertex and added reclamation for unused exact coordinates. The dictionary supports 25,088 simultaneously owned custom coordinates.

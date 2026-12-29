@@ -834,3 +834,7 @@ Fixed-exposure film controls passed across three surface patches in 159. The gua
 161 completed two full reload/reopen pairs on Java 25, peak 7097 MiB footprint with zero warnings. Unsupported LWJGL JNI table and two weak server observations after the second reopen preclude adopting that combination. See memory report. Java 17 remains the production target.
 
 162 lowered ZIP cache counts with fewer workers, without a heap advantage. Saved before the next high-pressure stage. Production acceptance remains open.
+
+### 163–165 — reduce retained atlas staging during resource loading
+
+Rejected the lower waste threshold and narrower free band as standalone solutions. Run 165 applied ordered batches to the actual pack. Identical 143961-write total, 128.78 MiB less peak device allocation at measured large submission boundaries compared to 158. Standalone validated A/B 49 → 25 MiB, both mips byte-exact. Frame observer, retirement and ordinary animation paths remain active. Guarded startup, first reload, moving belt and rejoin passed. Standard helper restored. No second reload with insufficient compressor margin. The 7205.6 s duration result still applies to run 118. Current memory, pacing and packaging remain open. See the memory report and NEXT_STEPS.md.

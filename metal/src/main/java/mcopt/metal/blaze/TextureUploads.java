@@ -7,13 +7,32 @@ import org.lwjgl.system.MemoryUtil;
 /** Sequential sub-allocations in shared, tracked MTLBuffers. Encoded blits retain each page through GPU completion. */
 public final class TextureUploads implements AutoCloseable {
 	private static final int PAGE_BYTES = 1 << 20;
+	private static final int ATLAS_BATCH_BYTES = 16 * PAGE_BYTES;
 	private final long device, encoder;
+	private MetalSubmission atlas;
+	private long batchBytes;
 	private long page, base;
 	private int used, capacity;
 
 	public TextureUploads(long device, long encoder) { this.device = device; this.encoder = encoder; }
 
 	long encoder() { return encoder; }
+
+	// Only TextureAtlas.upload runs at this resource-loading boundary. Do not
+	// split normal render passes, per-tick animation or framebuffer transfers.
+	void loadAtlas(MetalSubmission frames, Runnable load) {
+		if (atlas != null) {
+			load.run();
+			return;
+		}
+		atlas = frames;
+		try {
+			load.run();
+		} finally {
+			atlas = null;
+			batchBytes = 0;
+		}
+	}
 
 	public void upload(long texture, int level, int x, int y, int w, int h, long source, long srcPitch,
 			int srcComponents, int destBytes, int destChannels) {
@@ -26,11 +45,19 @@ public final class TextureUploads implements AutoCloseable {
 		used = (used + 3) & ~3;
 		if (bytes > capacity - used) {
 			close();
-			long next = MetalCalls.mcl_shared_tracked_buffer(device, Math.max(PAGE_BYTES, bytes));
+			int size = Math.max(PAGE_BYTES, bytes);
+			// Encoded blits retain even closed pages. Split only at page
+			// boundaries and leave the tail ordered with subsequent draws.
+			if (atlas != null && batchBytes != 0 && batchBytes + size > ATLAS_BATCH_BYTES) {
+				atlas.submitAtlasBatch();
+				batchBytes = 0;
+			}
+			long next = MetalCalls.mcl_shared_tracked_buffer(device, size);
 			if (next == 0) throw new OutOfMemoryError("Cannot allocate Metal texture staging buffer");
+			if (atlas != null) batchBytes += size;
 			page = next;
 			base = MetalCalls.mc_buffer_contents(next);
-			capacity = Math.max(PAGE_BYTES, bytes);
+			capacity = size;
 		}
 		if (srcPitch == pitch && srcComponents == destBytes && srcComponents == destChannels) {
 			MemoryUtil.memCopy(source, base + used, bytes);

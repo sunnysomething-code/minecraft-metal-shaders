@@ -65,6 +65,9 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 	public long recordingIndex() { return submitted + 1; }
 	public long completedIndex() { return completed; }
 
+	/** Keep at most one earlier atlas batch in flight while the CPU fills the next. */
+	void submitAtlasBatch() { submit(0, Math.min(1, commands.length - 1)); }
+
 	public long encoder() {
 		if (encoder == 0) throw new IllegalStateException("Metal encoder is closed");
 		return encoder;

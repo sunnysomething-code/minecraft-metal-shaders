@@ -19,6 +19,12 @@ public abstract class AtlasDoubleMixin {
 	@Shadow private List<?> animatedTextures;
 	@Unique private BlazeTexture mcopt$animated;
 
+	@WrapMethod(method = "upload")
+	private void mcopt$loadAtlas(SpriteLoader.Preparations preparations, Operation<Void> original) {
+		if (MetalBackend.active()) MetalBackend.targets().loadAtlas(() -> original.call(preparations));
+		else original.call(preparations);
+	}
+
 	@Inject(method = "upload", at = @At("RETURN"))
 	private void mcopt$uploaded(SpriteLoader.Preparations preparations, CallbackInfo ci) {
 		TextureAtlas atlas = (TextureAtlas)(Object)this;

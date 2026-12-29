@@ -40,6 +40,55 @@ public final class AtlasGpuChecks {
 		}
 	}
 
+	private static void checkAtlasBatches(MetalSubmission frames, boolean batch) {
+		frames.drain();
+		try (var targets = new MetalTargets(frames)) {
+			var image = targets.image(targets.newImage());
+			image.allocate(0x1908, 512, 512, 1);
+			var pixels = MemoryUtil.memAlloc(1 << 20);
+			try {
+				long ptr = MemoryUtil.memAddress(pixels);
+				long start = frames.recordingIndex(), before = MetalCalls.mc_device_allocated(frames.context());
+				long[] peak = {0};
+				Runnable writes = () -> {
+					for (int i = 0; i < 48; i++) {
+						MemoryUtil.memSet(ptr, i, pixels.capacity());
+						image.upload(0, 0, 0, 512, 512, 0x1908, 0x1401, ptr, targets.unpack);
+						peak[0] = Math.max(peak[0], MetalCalls.mc_device_allocated(frames.context()) - before);
+					}
+				};
+				// Keep an early mip alive across the automatic submission boundaries.
+				Runnable load = () -> {
+					MemoryUtil.memSet(ptr, 73, pixels.capacity());
+					image.upload(1, 0, 0, 256, 256, 0x1908, 0x1401, ptr, targets.unpack);
+					if (batch) targets.loadAtlas(writes);
+					else writes.run();
+				};
+				if (batch) {
+					targets.loadAtlas(load);
+					CoreChecks.check(frames.completedIndex() >= start, "no staging retirement during atlas load");
+					CoreChecks.check(frames.recordingIndex() == start + 3, "unexpected atlas batch count");
+				} else {
+					var failure = new IllegalArgumentException("failed preparation");
+					try {
+						targets.loadAtlas(() -> { throw failure; });
+						throw new AssertionError("swallowed preparation failure");
+					}
+					catch (IllegalArgumentException e) { if (e != failure) throw e; }
+					load.run();
+					CoreChecks.check(frames.recordingIndex() == start, "split outside atlas scope");
+				}
+				System.out.println("Atlas batch=" + batch + " peak device allocation delta " + peak[0]);
+				for (int mip = 0; mip <= 1; mip++) {
+					MemoryUtil.memSet(ptr, 0, pixels.capacity());
+					image.read(frames.encoder(), frames::drain, mip, ptr, 0x1908, 0x1401, targets.pack);
+					for (int i = 0; i < pixels.capacity() >> (2 * mip); i++)
+						if (pixels.get(i) != (mip == 0 ? 47 : 73)) throw new AssertionError("batch mip " + mip + " byte " + i);
+				}
+			} finally { MemoryUtil.memFree(pixels); }
+		}
+	}
+
 	private static void checkUploads(MetalSubmission frames) {
 		try (var targets = new MetalTargets(frames)) {
 			var pixels = MemoryUtil.memAlloc(512 * 512 * 4);
@@ -194,6 +243,8 @@ public final class AtlasGpuChecks {
 		long own = kernels(context);
 		try (var frames = new MetalSubmission(context, 2)) {
 			checkUploads(frames);
+			checkAtlasBatches(frames, false);
+			checkAtlasBatches(frames, true);
 			checkDhUploads(frames);
 			for (long backend : new long[]{0, own}) for (boolean swap : new boolean[]{false, true}) check(frames, backend, swap);
 			checkPages(frames, 0);

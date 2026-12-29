@@ -89,3 +89,7 @@ Run tools/backport/checks/pack/options/check_options.py with the JDK 17 bin dire
 ### 159 — verified wet darkening in game
 
 Factory pose 20.5 102.62 -76.5 yaw −146 pitch 20, fixed exposure. Enabled rain in the disposable save, accelerated wetting with the existing weatherTime control for 14 seconds, then restored 100% before capturing. Original setting, off, maximum, default, off and default in 159-3 through 8. WetFilmChecks measures trimmed mean channel intensity at three disjoint floor patches. Minimum response steps 2.84, 2.25, 3.00 with repeat spreads 0.50, 0.34, 0.36. Substituting the initial 100% frame for 250% failed as expected. Reset to 100% matched the original wet appearance. Automatic exposure, normal drying and clear weather restored. The Nether lava cavern, End towers and Overworld return settled after Grand Teleport. Images 9 and 10 showed the expected skies, geometry and lighting. The 159 weather control closes the build 156 visual check.
+
+### 165 — atlas loading regression check
+
+After the batched reload and Grand Teleport reopen, settled views 165-4 and 165-7 showed the expected factory materials, Create motor, cogs, trees, clouds and distant snow compared with 160-1. All three belt checks passed. GPU tests verified the first mip survived later submissions and the final base level matched every byte. The existing compute animation, alternating storage and fallback blit checks passed. This change concerns resource loading only.

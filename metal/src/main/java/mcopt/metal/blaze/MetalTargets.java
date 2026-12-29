@@ -270,6 +270,7 @@ public final class MetalTargets implements AutoCloseable {
 		}
 	}
 
+	public void loadAtlas(Runnable load) { uploads.loadAtlas(frames, load); }
 	public void endUploads() { uploads.close(); }
 
 	public void activeTexture(int unit) {

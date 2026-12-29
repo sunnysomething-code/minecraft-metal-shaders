@@ -33,13 +33,13 @@
 * **Third-party issues.** Exposure recipe registration and the Ad Astra online station directory have independent failure paths. Keep diagnostics out of the player configuration.
 * **Multiplayer acceptance.** The historical LWJGL abort is unassigned. Check server-specific content and live transitions only with separate approval. Single-player evidence cannot resolve that incident.
 
-## Local sign-off checks through 160
+## Local sign-off checks through 165
 
 Close each row on the stated evidence. Preserve completed checks across unrelated changes.
 
 | Gate | Current evidence and remaining acceptance test |
 |---|---|
-| Normal memory • Failed | 144 steady native comparison improved but reload stopped. 151 stopped during stock reload. 153 verified packed uploads under diagnostic settings. 154 passed stock startup with too little headroom to reload. 155 failed with diagnostic free ratios only. 157–158 and 160 reached compressor warnings in the second reload. The 159 dimension trip and rejoin passed. Require two normal factory reloads and rejoins, no forced collections or guard event, comparable settled heap, footprint, GPU and retirement counts without progressive retention, every world saved and clean exit. Duration already verified separately. |
+| Normal memory • Failed | 144 steady native comparison improved but reload stopped. 151 stopped during stock reload. 153 verified packed uploads under diagnostic settings. 154 passed stock startup with too little headroom to reload. 155 failed with diagnostic free ratios only. 157–158 and 160 reached compressor warnings in the second reload. The 159 dimension trip and rejoin passed. Java 25 completed two pairs in 161 but has a JNI compatibility warning. 162–165 stopped safely after one pair with too little margin for another. 165 reduced atlas staging and passed guarded first reload and rejoin. Require two normal factory reloads and rejoins, no forced collections or guard event, comparable settled heap, footprint, GPU and retirement counts without progressive retention, every world saved and clean exit. Duration already verified separately. |
 | Trains • Verified | 146 passed assembly, actual movement, curve after rejoin, lit transparent bodies, bogeys, persistence and station interaction. 148 rendered both ends on a newly placed connection before rejoin. A six-frame camera pan followed actual train movement on the curve. Cab driving and schedules are outside this rendering check. |
 | Large Create motion • Verified | 148 verified the 17-block assembly, lights, glass, chests and diamond Copycats after rejoin. 149 passed reload at matched angles with continued motion. No persistent stall observed. Timing remains in the final build check. |
 | Entity layers • Verified | CPM project round trip and 146 day/night equipment, holiday textures, conductor, jumping slime and spider eyes passed selected views. No custom entity emissive maps or CEM definitions in the eleven file packs. 150 verified custom EMF geometry and ETF emission. 152 confirmed removal in daylight and darkness after reload, with no unsupported dispatch. Scope is the selected packs and representative controls. |

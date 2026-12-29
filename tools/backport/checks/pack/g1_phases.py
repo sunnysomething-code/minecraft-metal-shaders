@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Group Java 17 unified GC log pauses by diagnostic command and readiness.
+"""Group Java 17 and 25 unified G1 log pauses by command and readiness.
 
 Keep log order. World disconnects include Minecraft-requested System.gc().
 Post-collection observations include objects outside that collection's scope.
+Mixed is a subset of young pauses. A pinned region is not a failed allocation.
 Use lifecycle_report.py --guarded separately for safety and save checks.
 """
 import argparse
@@ -39,7 +40,8 @@ def phases(lines):
 
 
 def report(log):
-    print(log.name, 'phase count p95_ms max_ms sum_ms full post_young_min_MiB peak_commit_MiB')
+    print(log.name, 'phase count p95_ms max_ms sum_ms full post_young_min_MiB peak_commit_MiB'
+          ' post_young_max_MiB mixed pinned')
     count = 0
     with log.open(errors='replace') as source:
         for label, group in phases(source):
@@ -49,8 +51,11 @@ def report(log):
             times = sorted(row[3] for row in group)
             young = [row[1] for row in group if row[0].startswith('Young')]
             full = sum(row[0].startswith('Full') for row in group)
+            mixed = sum(row[0].startswith('Young (Mixed)') for row in group)
+            pinned = sum('Evacuation Failure: Pinned' in row[0] for row in group)
             print(label, len(group), times[ceil(.95 * len(group)) - 1], max(times),
-                  round(sum(times), 2), full, min(young, default='-'), max(row[2] for row in group))
+                  round(sum(times), 2), full, min(young, default='-'), max(row[2] for row in group),
+                  max(young, default='-'), mixed, pinned)
     if not count:
         raise ValueError(f'{log.name}: no GC pause records')
 
