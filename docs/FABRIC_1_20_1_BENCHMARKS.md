@@ -114,3 +114,14 @@ Production Fabric, renderer 3e18c828, 131 mod JARs, 6 GiB heap, all selected res
 Thermal state peaked at nominal. Both windows began and ended at 195 DH draws and 4,489,132 vertices. Auto accumulated 64 background uploads, Native zero. Retain this distinction for comparisons. No claim of a speedup against different profiles, older versions or the forthcoming volumetric change.
 
 For subsequent comparisons, keep the memory guard enabled across warmup, sampling and shutdown. Report kernel pressure, compressor size, swap and the process physical footprint alongside frame times and RSS. Never add heap, GPU and physical footprint together. A guarded interruption invalidates the sample. Do not run vmmap during a timed window. See [system diagnostics](FABRIC_1_20_1_MEMORY.md) for the separate validation-on investigation.
+
+## Run 173 — Java 17 production memory configuration
+
+December 29, renderer da22b88c, ModernFix on-demand models and G1 settings in the memory report. Same 1080p pose, eleven packs, Balanced, 12/64 distances, cap and VSync as 125. No Metal validation or GC tracing. Completed a reload before measuring. Both 60 s windows followed readiness and ten seconds of warmup. Raw intervals, sampler and guard checked by frame_report.py.
+
+| Scale | Frames | Mean / median / 1% low FPS | Frame ms p50 / p95 / p99 / max | >16.67 ms | CPU / GPU | RSS mean / peak MiB | Metal start / end MiB |
+|---|---:|---|---|---:|---|---|---|
+| Auto 1536×864 | 11151 | 185.84 / 189.09 / 100.22 | 5.288 / 7.823 / 8.480 / 19.018 | 2 | 106.1% / 99.7% | 3691 / 4236 | 1242 / 1242 |
+| Native 1920×1080 | 9462 | 157.70 / 159.83 / 100.50 | 6.256 / 8.755 / 9.261 / 17.780 | 1 | 98.8% / 100.0% | 3425 / 3444 | 1275 / 1275 |
+
+Thermal peak nominal, process CPU in core equivalents (100% per core). Both windows held 574 visible sections and 195 DH draws at endpoints. 63 and 24 background DH uploads. Mean FPS fell 2.05% and 1.46% against 125. Low FPS fell 7.33% and 0.31%. Both pass the predefined pacing margins. GPU activity differed from 125, particularly Auto. These comparisons cover the complete configuration and cannot isolate the cost of any single change. No updated matched Mellow comparison.

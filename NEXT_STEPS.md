@@ -8,7 +8,25 @@
 * Use `.gradle/backport-local/launch.nosync` for logs, commands and settled images. The isolated launchers in `.gradle/backport-local/noodlebox-test.nosync/production` include pack96.py for the full pack, pack100.py for Create alone (use beltcheck, the fixture already exists) and pack93.py for uninstrumented lighting with UI checks. Use the pack argument for the combined copy, create for the focused profile and fresh run numbers. Do not time runs with validation, export or tracing enabled.
 * Follow docs/FABRIC_1_20_1_READINESS.md. Keep the run 118 duration pass scoped to those builds. Reassess memory trends, settings and performance on changed builds. Keep 89–90 as historical results. Use Astra High for remaining rendering and native work.
 
-## Current recovery after 165
+## Current recovery — December 29 after 173
+
+Use the guarded procedure below and the memory report before any heavy operation. No raw launcher, automatic retry, forced GC or overlapping workloads. All experiments through 167 are historical. Preserve 165 atlas batching, 168 on-demand models and 171 subclass cleanup. The target renderer is rail171-build.nosync, SHA-256 da22b88cbee5114e897556f018ea368c8299af0e16e377f8a7b343ada5458f3b. Keep the three tested adapters. Preserve 118 duration evidence independently.
+
+Java 17 ARM64 with default G1 and ModernFix 5.25.2 on this isolated pack, per instance only
+
+```
+-Xms1G -Xmx6G -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20 -XX:GCTimeRatio=4 -XX:+UseStringDeduplication -Dmodernfix.config.mixin.perf.dynamic_resources=true
+```
+
+Keep the normal macOS launcher first-thread option. Do not carry over diagnostic ZIP opens, allocator overrides, tracing, probes or Java 25. Recheck models if changing pack versions.
+
+173 passed both pacing gates. Auto restored, all dimensions saved, guard128 restored, no active client or sampler. See 168–173 in the memory report. Do not repeat the duration or broad compatibility runs. Personal testing remains blocked pending the final package.
+
+1. Review installation instructions and changelog against this exact per-instance configuration. Use the refreshed private revision-dec27/COMPATIBILITY.md (130 runtime hashes). Stage the three adapter JARs from metal-build.nosync/libs into rail171-build.nosync/libs only after byte comparison with isolated production/pack-dec27/mods. Keep all diagnostics outside the package.
+2. From a clean tracked checkpoint run tools/backport/package-candidate.py with --build-dir .gradle/backport-local/rail171-build.nosync, --tested-mods pointing to that isolated mods directory, --manifest pointing to the refreshed manifest and a new ignored output ZIP. Compare two assemblies, independently extract, check SHA256SUMS and compare all four files.
+3. Document bounded run 174 before launch. Adapt private pack173.py to install only the four extracted first-party JARs into the isolated copy and verify their hashes. Use memory_guard.py exclusive launcher, guard128, validation and timing off, no manual GC. Check ready factory, belt, reload and rejoin only with headroom. Save, check exit, report package hash and evidence. No retries after a warning.
+
+## Historical recovery after 165
 
 No active client or build. Two worlds saved, exit 0, guard128 restored. The isolated pack-dec27 renderer matches batch165-build.nosync SHA-256 8afacd0bc92fdb0722cb730aa3caca38f5c4939db3f17fa316061077de6996fd. The private revision-dec27 manifest was regenerated. This is a development binary. No current production archive. See the memory report through 165 and local sign-off table. The newer evidence supersedes older stock-only instructions.
 

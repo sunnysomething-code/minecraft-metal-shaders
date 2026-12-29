@@ -852,3 +852,7 @@ Immediate jemalloc release saved some footprint but had inadequate system margin
 ### 172 — stopped conductor server retention control
 
 Five consecutive MetalRail-146 reopens on the 171 renderer with the 168 ModernFix/G1 configuration. The conductor remained present. All six settled observations had one server, five streams, 677 DH owners and 1051 MiB Metal with no pending submissions or deferred resources. Footprint 5124 → 5053 MiB. The last two post-disconnect heap measurements differed by 5 MiB. Six saves, clean exit, no pressure warning or swap increase. This closes the specific repeatable stopped-server regression from 170. Retain the original 7205.6 s run as separate duration evidence.
+
+### 173 — production memory and pacing checks passed
+
+The scoped Java 17 profile in the memory report passed both 1080p controls after reload. Auto 185.84 FPS (100.22 low), Native 157.70 (100.50 low). Guard peak footprint 5651 MiB, stable swap, 98 samples without warnings, clean save and shutdown. Raw frame checks passed. Regenerated the private compatibility manifest with 130 runtime hashes including da22b88c. Remaining local gate is current package assembly and extracted validation. No personal installation or multiplayer testing.

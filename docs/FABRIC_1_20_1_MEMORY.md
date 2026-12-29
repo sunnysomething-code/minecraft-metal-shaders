@@ -237,3 +237,17 @@ Remap da22b88c passed 867 bytecode checks across 122 targets and 329 Java/native
 ### 172 — repeated rail-world control passed
 
 Five consecutive rejoins with the same save, pose and waiting policy. No intervening travel or reload. All six settled baselines had one weak server observation, five streams, 677 DH owners, 1051 MiB Metal, zero pending and zero deferred. Six conductor queries returned the same position. Adjacent process footprint in MiB 5124 / 4913 / 5040 / 5111 / 5094 / 5053. Direct buffers settled at 46–48 MiB. Application-requested disconnect collections before each reopening left 1342 / 1493 / 1530 / 1555 / 1560 MiB. The step attenuated and settled footprint did not grow progressively. Peak process 5503 MiB, compressor 2307, swap 335 unchanged, 66 normal samples, six saves and exit 0. No manual collections. Together 168–172 satisfy the targeted memory and lifecycle checks. Validate pacing before recommending the configuration. Preserve 118 as the duration test on its original binaries.
+
+### 173 — guarded pacing passed, targeted production memory gate verified
+
+For the December 27 isolated pack on this 16 GiB Mac use ARM64 Java 17 with default G1, ModernFix 5.25.2 and the following per-instance arguments.
+
+```
+-Xms1G -Xmx6G -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20 -XX:GCTimeRatio=4 -XX:+UseStringDeduplication -Dmodernfix.config.mixin.perf.dynamic_resources=true
+```
+
+On-demand model loading was the effective change against 166. Keep the normal launcher first-thread support. Omit diagnostic ZIP opens, allocator overrides and validation. No heap increase or manual collection. Recheck models when changing pack versions.
+
+On 171 binaries, after reload, the two 60 s controls passed against 125 (see benchmarks). Guard peak footprint 5651 MiB, RSS 4254, compressor 2784. Swap steady 335, pressure level 1, zero warnings in 98 samples. 236 collections and 831 ms aggregate collection time over 260.1 s of sampled endpoints including transitions. Individual pause tails are available from 168 only for this comparison. Restored Auto, saved all dimensions, exit 0. No Java or sampler process left.
+
+Accept the scoped configuration on 168–173 evidence including 172's identical reopens. Continue guarding all subsequent tests. 118 remains the separate duration evidence on earlier binaries. Targeted validation exercised the changed model lifetime, conductor shutdown and upload paths. No progressive footprint trend requiring a new two-hour test was observed. The extracted archive still needs its own guarded smoke test.

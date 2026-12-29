@@ -93,3 +93,7 @@ Factory pose 20.5 102.62 -76.5 yaw −146 pitch 20, fixed exposure. Enabled rain
 ### 165 — atlas loading regression check
 
 After the batched reload and Grand Teleport reopen, settled views 165-4 and 165-7 showed the expected factory materials, Create motor, cogs, trees, clouds and distant snow compared with 160-1. All three belt checks passed. GPU tests verified the first mip survived later submissions and the final base level matched every byte. The existing compute animation, alternating storage and fallback blit checks passed. This change concerns resource loading only.
+
+### 173 — scale control with on-demand models
+
+Inspected settled post-reload 173-3 Auto and 173-4 Native at the same pose. Tree canopies, slopes, water, cloud field and distant skyline remained aligned. No obvious missing geometry in these views. This check does not extend the earlier high-altitude ocean or EDR conclusions.
