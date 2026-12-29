@@ -844,3 +844,7 @@ Rejected the lower waste threshold and narrower free band as standalone solution
 ### 167–168 — Java 17 repeated factory reloads passed
 
 Immediate jemalloc release saved some footprint but had inadequate system margin. A separate ModernFix 5.25.2 on-demand model loading trial passed four factory reloads and three reopens with no validation, forced GC, swap growth or warning. Initial reload 9.551 s vs 18.218 s on 166. No source change to the renderer, packs or adapters required. Keep this as a candidate subject to moving mod geometry, dimension, DH and pacing checks. No package yet.
+
+### 169–171 — dimension route passed and rail server leak fixed
+
+169 passed the guarded Nether, End, ice coast, factory and rejoin route. 170 proved that directly constructed Railways conductor fake players retained both stopped servers via two advancement triggers. Extended the existing Fabric-version-gated cleanup to weakly tracked subclass advancement listeners on server stop. Remapped da22b88c passed 867 production checks. 171 observed exactly one server after each of three Railways reopens, versus three after two before. Persistent conductor, moving contraption, train and DH captures inspected. See memory report for ownership evidence, guard results and limitations.

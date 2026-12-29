@@ -33,13 +33,13 @@
 * **Third-party issues.** Exposure recipe registration and the Ad Astra online station directory have independent failure paths. Keep diagnostics out of the player configuration.
 * **Multiplayer acceptance.** The historical LWJGL abort is unassigned. Check server-specific content and live transitions only with separate approval. Single-player evidence cannot resolve that incident.
 
-## Local sign-off checks through 168
+## Local sign-off checks through 171
 
 Close each row on the stated evidence. Preserve completed checks across unrelated changes.
 
 | Gate | Current evidence and remaining acceptance test |
 |---|---|
-| Normal memory • Partially verified | Stock reloads failed. Run 168 passed four reloads and three reopens on Java 17 with on-demand models. No guard warnings, forced GC or swap increase. Verify the same configuration through dimensions, DH exploration and large moving models. Require stable owners, acceptable pauses, no missing models and a clean guarded exit. Check both 60 s pacing controls against 125 per the memory report before adoption. |
+| Normal memory • Partially verified | Stock reloads failed. Run 168 passed four reloads and three reopens on Java 17 with on-demand models. No guard warnings, forced GC or swap increase. 169 passed dimensions and coastal exploration. 170 exposed Railways listener retention. 171 corrected the server count through three reopens. Check remaining footprint trend in an identical sequence. Require stable owners, acceptable pauses, no missing models and a clean guarded exit. Check both 60 s pacing controls against 125 per the memory report before adoption. |
 | Trains • Verified | 146 passed assembly, actual movement, curve after rejoin, lit transparent bodies, bogeys, persistence and station interaction. 148 rendered both ends on a newly placed connection before rejoin. A six-frame camera pan followed actual train movement on the curve. Cab driving and schedules are outside this rendering check. |
 | Large Create motion • Verified | 148 verified the 17-block assembly, lights, glass, chests and diamond Copycats after rejoin. 149 passed reload at matched angles with continued motion. No persistent stall observed. Timing remains in the final build check. |
 | Entity layers • Verified | CPM project round trip and 146 day/night equipment, holiday textures, conductor, jumping slime and spider eyes passed selected views. No custom entity emissive maps or CEM definitions in the eleven file packs. 150 verified custom EMF geometry and ETF emission. 152 confirmed removal in daylight and darkness after reload, with no unsupported dispatch. Scope is the selected packs and representative controls. |
