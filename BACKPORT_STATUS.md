@@ -856,3 +856,7 @@ Five consecutive MetalRail-146 reopens on the 171 renderer with the 168 ModernFi
 ### 173 — production memory and pacing checks passed
 
 The scoped Java 17 profile in the memory report passed both 1080p controls after reload. Auto 185.84 FPS (100.22 low), Native 157.70 (100.50 low). Guard peak footprint 5651 MiB, stable swap, 98 samples without warnings, clean save and shutdown. Raw frame checks passed. Regenerated the private compatibility manifest with 130 runtime hashes including da22b88c. Remaining local gate is current package assembly and extracted validation. No personal installation or multiplayer testing.
+
+### RC1 assembly preparation
+
+Rechecked all 143 source inventory hashes without writing to the original profile. All four production binaries match their tested copies. The renderer includes two nested LWJGL bindings and two external ARM64 shader libraries. Portable packaging now omits their binary payloads and reconstructs the exact remapped renderer using the four local Maven artifacts. The offline round trip matched da22b88c byte for byte. Changed core and absent library inputs failed closed. Keep the complete local installation separate from the portable ZIP. Run 174 is the extraction check.

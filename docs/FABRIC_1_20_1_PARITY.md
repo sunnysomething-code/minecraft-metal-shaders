@@ -1,6 +1,6 @@
 # Fabric 1.20.1 rendering evidence
 
-**Internal candidate.** This record separates behavior observed in settled images or device tests from code that has only been ported. Runs are local single-player tests on an Apple M6. Capture numbers identify private test records. No world data is bundled.
+**Single-player release candidate.** This record separates behavior observed in settled images or device tests from code that has only been ported. Runs are local single-player tests on an Apple M6. Capture numbers identify private test records. No world data is bundled.
 
 ## Reference and scope
 
@@ -20,7 +20,7 @@ Run 68 enumerated 168 options on 12 pages. A control appearing on screen counts 
 | Materials | The supplied packs contained no matching maps. A temporary LabPBR fixture in 82 loaded one normal and one specular map. The PBR, emission and normal controls changed the corresponding test patterns. | 141 isolated specular strength at Auto and Native. Minimum response 56.07 levels, maximum drift 0.40. Master-off control below 0.16. Entity emissive textures remain separate. |
 | Temporal reconstruction | Native and reduced world targets, adaptive scaling and full-size UI exercised. Run 81 progressed from 854×480 to 1920×1080 with a 1536×864 world. | Quantify disocclusion, ghosting and motion blur. The reference compares scales to MetalFX in help text. No MTLFX implementation was found in its Metal module. |
 | DH 3.4.0 | Native indexed opaque and translucent draws, fade callbacks, fog and water observed. Runs 68 and 79 compare 32 Performance and 64 Balanced. Run 81 crosses dimensions. | Run 86 reduced the median near ocean step by over 85% at both radii. Run 102 removed a dark line where water extends past the seabed at both radii. Run 121 measured the radial fade at 64 and 32 chunks. Angular spread fell to 0.006–0.007 and 0.024–0.031 of the radius respectively. A finite edge remains visible from altitude, especially at 32 chunks. Check sustained generation, distant shadows, additional radii and seam motion. Newer DH releases have no established advantage in these tests and are unverified. |
-| Performance controls | The companion benchmark report records different internal sizes and effective DH distances, with validation off during timing. | Runs 89–90 compare the haze fix with a same-session control. Repeat on final binaries and check sustained thermal behavior. |
+| Performance controls | The companion benchmark report records different internal sizes and effective DH distances, with validation off during timing. | Runs 89–90 compare the haze fix with a same-session control. Run 173 verified both scales on the candidate. Longer thermal behavior remains unmeasured on this build. |
 
 ## Implementation status against the reference
 
@@ -28,7 +28,7 @@ Run 68 enumerated 168 options on 12 pages. A control appearing on screen counts 
 |---|---|
 | Implemented and verified in the stated checks | Menu enumeration, selected preset persistence, normal-space correction, separate SSR and reflection strength changes, and the exposure response measured above. |
 | Implemented and partially verified | All broader visual categories above. Most still lack matched comparisons for every control. |
-| Incomplete | High-altitude LOD boundary blending and the long-distance coverage tests. |
+| Minor visual limitations | High-altitude finite coverage and localized sunset reflection gradients. See the later motion and radius checks below. |
 | Missing | No additional missing upstream effect has been established by this audit. Untested settings remain open. |
 | Hardware-dependent | Display EDR and sustained performance under thermal pressure. |
 | Version-specific | The 1.20.1 settings screen, compact vertex decoder, LOD hooks and compatibility adapters differ from the reference. Do not infer a MetalFX requirement from tooltip text alone. |

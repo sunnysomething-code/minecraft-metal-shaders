@@ -1,16 +1,34 @@
 # Metal Shaders for Fabric 1.20.1
 
-This is a client-side test build for Apple Silicon. Its native shader suite is built in. Keep the supplied licences and notices with the binaries. The renderer retains its original alpha development version in Fabric metadata. This bundle is for a separate profile while compatibility testing continues.
+This client-side release candidate targets the December 27 NoodleBox 4 inventory on Apple Silicon. Its native shader suite is built in. Keep the supplied licences and notices with the binaries. The renderer retains its original alpha development version in Fabric metadata. This bundle is for a separate profile while compatibility testing continues.
 
-Read `READINESS.md` for open release checks, `CHANGELOG.md` for recent fixes, `PARITY.md` for visual evidence and `COMPATIBILITY.md` for the mod inventory. `REVISION.txt` identifies the packaging checkpoint. Use `SHA256SUMS` to identify the binaries, since the development filenames can recur across builds. Previous performance results in `BENCHMARKS.md` describe specific test runs.
+Read `PROFILE.md` for JVM settings and memory precautions, `READINESS.md` for the validation scope, `CHANGELOG.md` for recent fixes, `PARITY.md` for visual evidence and `COMPATIBILITY.md` for the mod inventory. `REVISION.txt` identifies the packaging checkpoint. Use `SHA256SUMS` to identify the binaries, since the development filenames can recur across builds. Previous performance results in `BENCHMARKS.md` describe specific test runs.
+
+## Verify and prepare the renderer
+
+The ready-to-copy local installation has the complete JAR directly under `renderer/`. Use that file and the three matching adapters for the combined pack. **Never put the file under `renderer/core/` into mods.** It contains remapped code without the external shader libraries.
+
+The portable ZIP excludes third-party binary payloads. Extract it to a new directory. From that directory verify `shasum -a 256 -c SHA256SUMS`. If the complete renderer is absent, supply these four original Maven artifacts from org.lwjgl, version 3.3.1, in one directory. You can also point the script to the `org.lwjgl` directory under an existing Gradle modules cache.
+
+* `lwjgl-shaderc-3.3.1.jar` and `lwjgl-shaderc-3.3.1-natives-macos-arm64.jar`
+* `lwjgl-spvc-3.3.1.jar` and `lwjgl-spvc-3.3.1-natives-macos-arm64.jar`
+
+Run the following from the extracted directory. Skip the Python command if the renderer is already assembled.
+
+```sh
+python3 -B tools/assemble_renderer.py "/path/to/local/libraries"
+(cd renderer && shasum -a 256 -c SHA256SUMS)
+```
+
+The tool works offline and verifies the exact dependency and final JAR hashes. If assembly or verification fails, stop and check the library versions and extraction. A different compression implementation may produce a different hash. Use the verified local copy on the test Mac.
 
 ## Install in a separate instance
 
 1. Create a new Minecraft 1.20.1 instance on macOS 15 or later. Select ARM64 Java 17 and Fabric Loader 0.19.5. Keep a separate game directory, saves and configuration.
-2. Extract the archive. From the extracted directory run `shasum -a 256 -c SHA256SUMS`. Install Fabric API 0.92.13+1.20.1 from its publisher. Copy the renderer from `renderer/` to the new instance's `mods/` directory.
+2. Install Fabric API 0.92.13+1.20.1 from its publisher. Copy the renderer from `renderer/` to the new instance's `mods/` directory.
 3. For distant terrain install Distant Horizons 3.4.0 for Fabric 1.20.1. The integration targets that version's Metal interfaces. Use the shader settings to select the DH preset. Balanced sets an effective 64-chunk LOD distance, independent of the larger distance displayed in the saved DH configuration.
-4. For the tested NoodleBox combination start from separate copies. Follow the per-mod compatibility manifest and the adapter table below. Supply the mods yourself. The archive omits third-party mod JARs and resource packs.
-5. Launch the new profile into a disposable single-player world. Check the client log for Metal initialization and the expected TAA and DH settings. After a teleport, let the first-person camera return and wait for section queues, distant terrain and exposure to settle. Reload resources with F3+T and check moving objects against their bases.
+4. For the tested NoodleBox combination start from separate copies. Use all three adapters below. Match the runtime hashes and resource priority in COMPATIBILITY.md. Set the per-instance Java 17 arguments in PROFILE.md before launching. Supply the mods yourself. The archive omits third-party mod JARs and resource packs.
+5. Keep the original profile closed. Launch the new profile into a disposable single-player world. Check the client log for Metal initialization and the expected TAA and DH settings. After a teleport, let the first-person camera return and wait for section queues, distant terrain and exposure to settle. Reload resources with F3+T and check moving objects against their bases.
 6. Start with the Balanced preset. The resolution control selects the internal world scale. The output control determines the image handed to the display. For a fixed one-to-one test use Native for both and verify the framebuffer size. Restart after changing a setting marked for restart.
 
 ## Renderer conflicts and optional adapters

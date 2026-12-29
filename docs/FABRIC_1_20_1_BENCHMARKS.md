@@ -1,5 +1,9 @@
 # Fabric 1.20.1 on the M6 Mac mini
 
+For the final combined configuration, see **Run 173** below. The earlier OpenGL controls used a different pack.
+
+## Historical baseline
+
 Measured on 14 December 2026 with renderer revision 8c905f6, ARM64 Java 17, Fabric Loader 0.19.5, Fabric API 0.92.13 and a 6 GiB heap limit. These are local results from a controlled single-player scene. Keep the separate 1024×600 baseline in BACKPORT_STATUS.md for regression comparisons.
 
 ## 1920×1080 results

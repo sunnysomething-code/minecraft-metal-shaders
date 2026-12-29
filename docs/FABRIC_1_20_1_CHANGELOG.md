@@ -2,11 +2,15 @@
 
 This development series targets Minecraft 1.20.1, Fabric Loader 0.19.5, ARM64 Java 17 and Apple Silicon. Install the renderer and matching adapters together in the isolated test profile.
 
+* Release conductor fake-player advancement listeners when the integrated server stops. Active conductor behavior is unchanged. Five consecutive rail-world reopens retained one observed server each time.
+* Select on-demand model loading with ModernFix for this pack. The 6 GiB Java 17 configuration passed four factory reloads and three reopens. See PROFILE.md.
+* Correct the Wet darkening percentage base and verify the slider and reset in game.
+* Separate third-party shader libraries from the portable archive. Local assembly verifies the original remapped JAR byte for byte.
 * Submit large sprite atlas uploads in ordered batches so Metal can retire staging pages during resource loading. Retain packed mip rows and writable replacement storage.
 * Drain temporary Cocoa objects on return from game rendering. This addresses severe process memory growth observed with Metal API validation enabled. Development tests now monitor macOS pressure and process footprint and request an orderly save on sustained warnings.
 * Corrected camera-relative lighting and duplicate directional shading in Create. Restored per-batch light sampling for contraptions using Create Better FPS 1.1.2. Kept the standard Flywheel rendering path.
 * Kept the 16-byte terrain vertex and added reclamation for unused exact coordinates. The dictionary supports 25,088 simultaneously owned custom coordinates.
-* Matched near atmospheric haze to Distant Horizons coverage in the final shader. Corrected double darkening at partially transparent LOD water edges. Changed the square outer fade to a horizontal radius. Short-distance ocean cutoffs remain under investigation.
+* Matched near atmospheric haze to Distant Horizons coverage in the final shader. Corrected double darkening at partially transparent LOD water edges. Changed the square outer fade to a horizontal radius. A finite edge remains visible at altitude, especially with 32 chunks.
 * Use DH surface depth when lighting mist and resolving light shafts. Match aerial sunlight transmission over near and distant wet surfaces.
 * Reuse one Metal index buffer for standard DH quads while preserving custom index data. Reduced first Nether device allocations by about 274 MiB in the matched updated-pack test.
 * Preserved radiant armor blending, Moonlight map mipmaps and image export. Added RGB float framebuffer transfers for Custom Player Models.

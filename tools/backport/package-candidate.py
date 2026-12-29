@@ -2,12 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """Package only verified production binaries, installation material and local overlay tools."""
 import argparse
+from base64 import b64encode
 from hashlib import sha256
+from io import BytesIO
 import json
+import struct
 from pathlib import Path
 import subprocess
 import sys
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+
+from assemble_renderer import assemble, digest, library
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "tools/backport"
@@ -46,11 +51,57 @@ def check_jar(path, mod, source):
                     check(config["plugin"].replace(".", "/") + ".class" in names, f"Missing plug-in {mod}")
 
 
+def encoded(data):
+    return b64encode(data).decode("ascii")
+
+
+def layout(raw):
+    # Retain only ZIP framing. No compressed file contents go into the recipe.
+    entries, end = [], 0
+    with ZipFile(BytesIO(raw)) as jar:
+        for info in sorted(jar.infolist(), key=lambda item: item.header_offset):
+            offset = info.header_offset
+            check(info.compress_type in (0, 8) and end <= offset, "Unsupported ZIP layout")
+            start = offset + 30 + sum(struct.unpack_from("<HH", raw, offset + 26))
+            entries.append((info.filename, info.compress_type, encoded(raw[end:start])))
+            end = start + info.compress_size
+    return dict(entries=entries, directory=encoded(raw[end:]), sha256=digest(raw))
+
+
+def split_renderer(renderer, libraries):
+    raw = renderer.read_bytes()
+    core = BytesIO()
+    excluded = {}
+    with ZipFile(BytesIO(raw)) as jar, ZipFile(core, "w", ZIP_DEFLATED) as output:
+        for name in jar.namelist():
+            if name.startswith("META-INF/jars/") and name.endswith(".jar"):
+                data = jar.read(name)
+                with ZipFile(BytesIO(data)) as nested:
+                    info = dict(file=Path(name).name, layout=layout(data),
+                                metadata=encoded(nested.read("fabric.mod.json")))
+            elif name.startswith("macos/arm64/org/lwjgl/") and name.endswith(".dylib"):
+                info = dict(file=f"lwjgl-{Path(name).parent.name}-3.3.1-natives-macos-arm64.jar")
+            else:
+                check(not name.endswith((".jar", ".so", ".dll", ".dylib")) or
+                      name == "natives/libmcmetal.dylib", "Unexpected binary " + name)
+                output.writestr(ZipInfo(name), jar.read(name), compress_type=ZIP_DEFLATED)
+                continue
+            info["sha256"] = digest(library(libraries, info["file"]))
+            excluded[name] = info
+    check(len(excluded) == 4, "Expected the four LWJGL components")
+    recipe = dict(name=renderer.name, core=digest(core.getvalue()), renderer=layout(raw), libraries=excluded)
+    check(assemble(recipe, core.getvalue(), libraries) == raw, "Local assembly changed renderer")
+    return {"renderer/core/" + renderer.name: core.getvalue(),
+            "renderer/layout.json": json.dumps(recipe, separators=(",", ":")).encode(),
+            "renderer/SHA256SUMS": f"{digest(raw)}  {renderer.name}\n".encode()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=ROOT / "metal/build")
     parser.add_argument("--tested-mods", type=Path, required=True, help="Isolated production mods directory")
     parser.add_argument("--manifest", type=Path, required=True, help="Reviewed compatibility Markdown")
+    parser.add_argument("--libraries", type=Path, default=ROOT / ".gradle/backport-gradle/caches/modules-2/files-2.1/org.lwjgl")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     # Record the packaging checkpoint. Equality with the actually launched binaries
@@ -59,6 +110,7 @@ def main():
     check(not dirty, "Commit tracked source and documentation changes before packaging")
     revision = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT)
     files = {"INSTALL.md": ROOT / "docs/FABRIC_1_20_1.md", "COMPATIBILITY.md": args.manifest,
+             "PROFILE.md": ROOT / "docs/FABRIC_1_20_1_PROFILE.md",
              "READINESS.md": ROOT / "docs/FABRIC_1_20_1_READINESS.md",
              "CHANGELOG.md": ROOT / "docs/FABRIC_1_20_1_CHANGELOG.md",
              "GL_AUDIT.md": ROOT / "docs/FABRIC_1_20_1_GL_AUDIT.md",
@@ -67,7 +119,7 @@ def main():
              "LICENSE": ROOT / "LICENSE", "NOTICE": ROOT / "NOTICE"}
     for path in (ROOT / "LICENSES").glob("*.txt"):
         files["LICENSES/" + path.name] = path
-    for name in ("prepare-copycats.py", "prepare-low-fire.py"):
+    for name in ("assemble_renderer.py", "prepare-copycats.py", "prepare-low-fire.py"):
         files["tools/" + name] = TOOLS / name
     libs = args.build_dir / "libs"
     renderer, = (p for p in libs.glob("metal-*+mc1.20.1*.jar") if not p.name.endswith("-sources.jar"))
@@ -82,10 +134,29 @@ def main():
         check_jar(binary, mod, TOOLS / folder if folder else None)
         check(binary.read_bytes() == (args.tested_mods / binary.name).read_bytes(),
               f"JAR differs from isolated production copy {binary.name}")
-        files[("adapters/" if folder else "renderer/") + binary.name] = binary
+        with ZipFile(binary) as jar:
+            version = json.loads(jar.read("fabric.mod.json"))["version"]
+        record = f"| {mod} | {version} | {digest(binary.read_bytes())} |"
+        check(args.manifest.read_text().splitlines().count(record) == 1, f"Stale manifest for {mod}")
+        if folder:
+            files["adapters/" + binary.name] = binary
+    # Compare the complete isolated runtime to the inventory, omitting only the private probe.
+    hashes = args.manifest.read_text().split("## Isolated runtime hashes", 1)[1].split("## ZIP hashes", 1)[0]
+    expected = sorted(line for line in hashes.splitlines() if line.startswith("| ") and "SHA-256" not in line)
+    actual = []
+    for binary in args.tested_mods.glob("*.jar"):
+        with ZipFile(binary) as jar:
+            meta = json.loads(jar.read("fabric.mod.json"), strict=False)
+        if meta["id"] == "metal-test-probe" and binary.name == "probe.jar":
+            continue
+        actual.append(f'| {meta["id"]} | {meta["version"]} | {digest(binary.read_bytes())} |')
+    check(sorted(actual) == expected, "Isolated runtime does not match the manifest")
     payload = {name: path.read_bytes() for name, path in sorted(files.items())}
+    payload.update(split_renderer(renderer, args.libraries))
     payload["REVISION.txt"] = revision
-    check(b"/Users/" not in payload["COMPATIBILITY.md"], "Remove private paths before packaging")
+    for name, data in payload.items():
+        if name.endswith((".md", ".txt", ".py")):
+            check(b"/Users/" not in data, "Private path in " + name)
     payload["SHA256SUMS"] = "".join(f"{sha256(data).hexdigest()}  {name}\n"
                                      for name, data in payload.items()).encode()
     args.output.parent.mkdir(parents=True, exist_ok=True)
