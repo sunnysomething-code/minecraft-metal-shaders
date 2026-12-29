@@ -848,3 +848,7 @@ Immediate jemalloc release saved some footprint but had inadequate system margin
 ### 169–171 — dimension route passed and rail server leak fixed
 
 169 passed the guarded Nether, End, ice coast, factory and rejoin route. 170 proved that directly constructed Railways conductor fake players retained both stopped servers via two advancement triggers. Extended the existing Fabric-version-gated cleanup to weakly tracked subclass advancement listeners on server stop. Remapped da22b88c passed 867 production checks. 171 observed exactly one server after each of three Railways reopens, versus three after two before. Persistent conductor, moving contraption, train and DH captures inspected. See memory report for ownership evidence, guard results and limitations.
+
+### 172 — stopped conductor server retention control
+
+Five consecutive MetalRail-146 reopens on the 171 renderer with the 168 ModernFix/G1 configuration. The conductor remained present. All six settled observations had one server, five streams, 677 DH owners and 1051 MiB Metal with no pending submissions or deferred resources. Footprint 5124 → 5053 MiB. The last two post-disconnect heap measurements differed by 5 MiB. Six saves, clean exit, no pressure warning or swap increase. This closes the specific repeatable stopped-server regression from 170. Retain the original 7205.6 s run as separate duration evidence.
