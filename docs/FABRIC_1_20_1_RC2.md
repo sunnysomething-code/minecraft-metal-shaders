@@ -17,3 +17,20 @@ Java 17 and the RC1 memory profile. Same disposable forest overlook, 1920 × 108
 177 used separate diagnostic GPU timers. At the settled view, cloud shadow, march, resolve and dome together cost about 0.6 ms, light shafts about 0.35 ms, near shadow and tint about 0.42 ms combined. These partial timings exclude other render work and overlap is possible. After the initial 8.49 s camera transition, geometry quiet took another 2.90 s. Switching to the 96 preset at 120 FPS went from 195 draws and 4.47 M vertices to 398 and 8.89 M. The probe recorded 2,144 uploads and 6.95 s until geometry quiet. Returning to 64 uncapped recorded 1,215 uploads and 5.70 s. These are separate transitions with different workloads.
 
 178 loaded Mellow 3.5 with Iris 1.7.6, Sodium 0.5.13 and Indium 1.0.36. DH reported generic rendering unsupported on Mac and dereferenced a null shader in GlGenericObjectRenderer.preRender. No steady DH sample. The guard saved and exited at idle.
+
+## Stationary comparison • runs 180 and 181
+
+179 showed continued world generation with upload bursts. Excluded two aborted samples and one aborted warmup. Both comparison instances started from independent copies of the same closed 179 world with a byte-compared DH database. Used PRE_EXISTING_ONLY during timing to isolate rendering from further world generation. 180 disabled only the unsupported Mac DH generic-object path in the OpenGL copy. Its shader pack loaded, the probe observed stable nonempty DH render lists and the screenshot showed distant terrain. No numeric GL queue or vertex counts available. The Metal probe reported 195 draws, 4,483,148 vertices and an empty near queue. Those counts are not directly comparable to GL list lengths.
+
+Each row measures 40 seconds after readiness and ten seconds of warmup. Open means the unlimited setting. The cap is requested FPS. The 1% low is the reciprocal of the mean of the slowest 1% of frame intervals. CPU uses 100% per core. GPU utilisation and IOReport Energy Model estimates include all processes. Power uses duration-weighted GPU energy deltas entirely inside the sample. No reliable GPU junction temperature, system watts or measured DRAM traffic available. The thermal state reported by the Metal probe is a pressure classification. Do not infer temperature from it. The isolated GL probe supplied no Metal lifecycle counters. Its guard journal, process exit, world save, activity samples and raw intervals are independently checked.
+
+| Stack | Cap | FPS | 1% low | p50 / p95 / p99 / max ms | CPU % | GPU % | GPU W | Peak footprint MiB |
+|---|---|---:|---:|---|---:|---:|---:|---:|
+| Mellow 3.5 | Open | 227.07 | 107.31 | 4.168 / 7.542 / 8.587 / 15.521 | 133.7 | 98.3 | 9.83 | 4844 |
+| Mellow 3.5 | 120 | 109.70 | 77.04 | 9.037 / 10.893 / 11.244 / 20.200 | 103.2 | 55.8 | 5.07 | 4992 |
+| Metal 75% | Open | 198.77 | 121.10 | 4.983 / 7.413 / 7.996 / 9.589 | 98.9 | 100.0 | 15.02 | 4746 |
+| Metal 75% | 120 | 120.00 | 96.23 | 8.338 / 9.983 / 10.276 / 10.784 | 61.1 | 62.9 | 9.25 | 4725 |
+| Metal native | Open | 159.35 | 107.13 | 6.237 / 8.518 / 9.062 / 10.448 | 76.6 | 100.0 | 16.03 | 4817 |
+| Metal native | 120 | 120.00 | 95.29 | 8.325 / 10.103 / 10.315 / 10.952 | 61.1 | 75.3 | 12.27 | 4803 |
+
+GPU demand falls with the cap and rises with pixel count. Uncapped, the Metal 75% to native change adds about 1.24 ms per frame and the process CPU cost remains roughly 5 ms of aggregate thread time per frame. Device energy per frame is about 43 mJ on Mellow, 76 mJ on Metal 75% and 101 mJ on Metal native. These are workload observations. Clouds, atmospheric rendering, shadowing and grading visibly differ. The cap measures demand and pacing, with no change to shipped frame limits or quality. All four Metal windows stayed below 16.67 ms per frame and thermal pressure peaked at nominal. No memory guard warnings, swap unchanged. Further samples are needed for small differences.

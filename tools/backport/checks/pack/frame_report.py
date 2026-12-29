@@ -43,11 +43,36 @@ def memory_window(journal, start, end):
             f'swap {rows[0]["swap"]}/{rows[-1]["swap"]} MiB start/end')
 
 
-def report(log):
+def energy_window(log, start, end):
+    """Device energy rates in nJ/s, including only intervals wholly inside the frame window."""
+    path = log.with_name(log.stem + "-Energy Model.jsonl")
+    if not path.exists():
+        return
+    begin, finish = int(start["wall"]) * 1000000, int(end["wall"]) * 1000000
+    prev = None
+    seconds = joules = 0.0
+    with path.open() as stream:
+        for line in stream:
+            stamp, rates = json.loads(line)
+            if prev is not None and begin <= prev < stamp <= finish:
+                dt = (stamp - prev) / 1e9
+                rate = rates.get("GPU Energy;nJ", 0)
+                if rate > 0 and dt <= 2:
+                    seconds += dt
+                    joules += dt * rate / 1e9
+            prev = stamp
+    if seconds >= .9 * (finish - begin) / 1e9:
+        print(f"Device GPU energy model {joules/seconds:.2f} W over {seconds:.1f} s")
+    else:
+        print("Insufficient GPU energy coverage")
+
+
+def report(log, *, separate_streaming=False):
     data = log.read_text(errors="replace")
     require("Probe timing, validation off" in data and "Metal API Validation Enabled" not in data,
             "Expected a timing launch with Metal API validation off")
     require("Metal command failed" not in data, "Metal command failure")
+    require("Unexpected Renderer error" not in data, "DH renderer failure")
     starts, ends, timings, cpus = [], [], [], []
     phase = "idle"
     for line in data.splitlines():
@@ -55,8 +80,13 @@ def report(log):
             require(phase == "idle", "Overlapping timing requests")
             phase = "warmup"
         elif "PROBE INVALID" in line:
-            # A DH upload can cancel the ten-second warmup before any frame
-            # intervals are recorded. Never discard an already started sample.
+            # Keep strict session checks by default. In a mixed streaming run
+            # the probe aborts the whole sample without writing any intervals.
+            if separate_streaming and phase == "active" and line.endswith("PROBE INVALID timing DH upload burst"):
+                interrupted = starts.pop()
+                print(log.name, "excluded interrupted DH streaming window at", interrupted["wall"])
+                phase = "idle"
+                continue
             require(phase == "warmup" and "PROBE INVALID timing DH upload burst" in line,
                     "Invalid timing session")
             print(log.name, "excluded warmup interrupted by DH uploads")
@@ -82,7 +112,8 @@ def report(log):
     with log.with_name(log.stem + "-activity.csv").open(newline="") as f:
         activity = list(csv.DictReader(f))
     for path, start, end, logged, cpu in zip(files, starts, ends, timings, cpus):
-        for key in ("pid", "framebuffer", "worldSize"):
+        gl = start.get("renderer") == "GL"
+        for key in ("pid", "framebuffer", "renderer" if gl else "worldSize"):
             require(start[key] == end[key], "Window changed " + key)
         dt = json.loads(path.read_text())
         n = len(dt)
@@ -104,16 +135,20 @@ def report(log):
         gpu = mean(float(r["Device Utilization %"]) for r in rows)
         quarters = [round(1e9 / mean(dt[i*n//4:(i+1)*n//4])) for i in range(4)]
         print(memory_window(log.with_suffix(".memory.jsonl"), start, end))
-        print(path.name, start["framebuffer"], start["worldSize"], n, "frames",
+        print(path.name, start["framebuffer"], "GL" if gl else start["worldSize"], n, "frames",
               *(f"{k}={v:.2f}" for k, v in values.items()))
         print("p50/p95/p99/max ms", *(f"{t:.3f}" for t in tails))
         print(f'CPU {cpu:.1f}% GPU {gpu:.1f}% RSS {mean(rss):.0f}/{max(rss):.0f} MiB',
-              f'Metal {start["gpuMiB"]}/{end["gpuMiB"]} MiB thermal peak {end["thermalPeak"]}',
+              "GL" if gl else f'Metal {start["gpuMiB"]}/{end["gpuMiB"]} MiB thermal peak {end["thermalPeak"]}',
               "quarters", quarters, "over 1/60 s", sum(t > 1e9 / 60 for t in dt))
+        energy_window(log, start, end)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--separate-streaming", action="store_true",
+                        help="Report aborted DH upload windows separately from complete stationary windows")
     parser.add_argument("logs", type=Path, nargs="+")
-    for log in parser.parse_args().logs:
-        report(log)
+    args = parser.parse_args()
+    for log in args.logs:
+        report(log, separate_streaming=args.separate_streaming)
