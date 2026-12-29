@@ -198,3 +198,26 @@ Two servers weakly observable after returning became one by capture 8 following 
 ### Standalone LWJGL allocator control
 
 The supplied ARM64 3.3.1 jemalloc library exposes 48 arenas, dirty decay 10000 ms and no detailed stats. Eight threads touched 256 native 64 KiB blocks each and freed all of them before waiting. At 1.0 and 3.6 s from process start, RSS 212896 KiB default vs 49072 KiB with only JE_MALLOC_CONF=dirty_decay_ms:0. Both exited 0. This is a short standalone estimate of temporarily retained pages. Different allocators can have different release behaviour under load. An earlier combined diagnostic with a background thread, four arenas and 500 ms decay produced an unsupported option warning and SIGSEGV inside libjemalloc at teardown. The failed standalone process and its harness were stopped. Do not enable that combination. Private crash report in pack167. No game was running. No conclusion about the historical multiplayer crash.
+
+### 167 — LWJGL synchronous release, partial improvement only
+
+Isolated child JE_MALLOC_CONF=dirty_decay_ms:0, no other change from 166. Same three endpoints gave 5571 / 6475 / 5935 MiB footprint, 2816 / 3588 / 3064 committed and 1081 / 1100 / 1099 Metal. The rejoined footprint was 318 MiB below 166 with 80 MiB lower commitment. Guard peaks 6553 footprint, 3260 compressor, swap unchanged at 335. Reload ready 17.710 s, maximum reload pause 26.705 ms, game-requested disconnect left 1970 MiB in 307 ms. Three belt checks, one server, five streams on return. No warnings and two saves. After additional play compressor reached 3208, less margin than first reload growth. Voluntary stop. No production recommendation. Initial host occupancy differs, so the control does not establish an improvement of fixed size.
+
+### Bounded loader selection prototype, offline only
+
+Porting Lib checks porting_lib:loader and loader on the root JSON object. A private prototype streamed past unrelated values, falling back to fresh full Gson decoding for custom loaders, documents over 8191 characters and ambiguous syntax. No mutable objects reused. A scan of 63186 model entries from the isolated mod archives with thirteen additional malformed, large and special inputs matched loader selection and custom documents. Allocated Java bytes dropped from 389 to 250 MiB across all inputs. This isolated saving is small relative to the 149/152/153 cumulative traffic and says little about overlapping live models. No shipping change.
+
+### 168 — repeated factory gate passed on Java 17
+
+Matched 166 with one new per-process property, -Dmodernfix.config.mixin.perf.dynamic_resources=true. ModernFix 5.25.2 logged the override. No JE_MALLOC_CONF or experimental JVM options. Unchanged renderer 8afacd0b, adapter 0feff545, all packs, 1080p Auto 8/64. Heap 1–6 GiB, G1 time ratio 4, free 10/20, string deduplication. Configuration file byte-identical after exit. This opts into on-demand loading and changes when mod models are baked. It requires an affected model compatibility check. The legacy Fabric ModelLoadingRegistryImpl LoaderInstance mixin reported no target. Hybrid Aquatic's two missing message_in_a_bottle variants are also missing on the control. Do not suppress errors.
+
+Normal startup, two complete reload/rejoin pairs, two more consecutive reloads without disconnect and a third rejoin. Grand Teleport reached the intended factory camera on every entry. All eight readiness and moving belt checks passed, four saves and exit 0, no warnings in 78 samples. Pressure normal throughout, swap 335 MiB unchanged. Peak footprint 6093 MiB and compressor 3193. Elapsed about 233 s. Reload readiness 9.551 / 9.929 / 9.869 / 9.661 s. Initial reload committed peak 2820 vs 3576 in 166 and 43 pauses totalling 230 ms. Maximum over all reload pauses 22.389 ms. No allocation or evacuation failure. The only full pauses were requested by the game on disconnect. Post-disconnect 1267 / 1334 / 1364 MiB before opening again, vs 1981 in 166 for first disconnect. No forced collections.
+
+| Factory baseline | Footprint | Committed | Heap used | Direct | Metal | System compressor |
+| --- | --- | --- | --- | --- | --- | --- |
+| Initial | 5353 | 2604 | 2026 | 61 | 1082 | 2259 |
+| First reopen | 5903 | 2812 | 2248 | 54 | 1102 | 2947 |
+| Second reopen | 5778 | 2500 | 2047 | 50 | 1102 | 2806 |
+| Third reopen | 6033 | 2592 | 2082 | 53 | 1102 | 2776 |
+
+All MiB. Each baseline had one observed server, five ZIP streams, 685 DH owners, zero pending and zero deferred. No progressive increase in equivalent settled heap or device observations. The post-disconnect growth warrants comparison on the representative route. This is an on-demand model loading result. It does not certify all mod workflows or determine steady-state performance.
