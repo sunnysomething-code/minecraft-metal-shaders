@@ -97,3 +97,7 @@ After the batched reload and Grand Teleport reopen, settled views 165-4 and 165-
 ### 173 — scale control with on-demand models
 
 Inspected settled post-reload 173-3 Auto and 173-4 Native at the same pose. Tree canopies, slopes, water, cloud field and distant skyline remained aligned. No obvious missing geometry in these views. This check does not extend the earlier high-altitude ocean or EDR conclusions.
+
+### 175 — release extraction
+
+Inspected the settled 1080p factory captures 175-2, 175-3 and 175-6. Before reload, after reload and after reopening, the shafts and rotating cogs aligned with the mounted assembly, textured test blocks and ground. Distant snow and the cloud field remained present. Matching camera and 201 DH draws in all three views. No new material or alignment defect found here. Preserve the raw sunset warnings and physical EDR limitation above.

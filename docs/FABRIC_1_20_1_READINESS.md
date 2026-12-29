@@ -1,6 +1,6 @@
 # Fabric 1.20.1 release checklist
 
-**Pre-extraction record.** Use only a candidate with a matching external verification record confirming the final archive hash and saved single-player launch. Verified means that the specific check described here passed. It does not certify untested modes. Run numbers refer to local M6 test records.
+**Controlled single-player testing recommended.** All essential local gates passed. See the [RC1 verification record](FABRIC_1_20_1_RC1.md) for the precise scope and hashes. Earlier records inside the immutable ZIP predate its launch test.
 
 | Requirement | Status | Evidence or next condition |
 |---|---|---|
@@ -16,16 +16,16 @@
 | CPM editor project round trip | Verified | 143 checked paired input, undo, redo, asynchronous save, independent archive contents and fresh-editor reload. 141–142 exercised the preview panels. OS picker and export outside this check. |
 | Exposure recipe integration | Failed | Exposure 1.9.24 calls a missing Fabric method during JEI registration. Both the Fabric implementation and Create developing helper contain only constructors. Check a compatible upstream correction before changing gameplay. |
 | Native abort investigation | Partially verified | Run 91's Catnip failure is fixed. Run 94 intercepted unsupported dispatch before and after rejoin. The caller in the separate multiplayer report remains unknown. |
-| Memory and resource retirement | Verified | See runs 168–173 in the memory profile (PROFILE.md in the package). Scoped to the tested configuration. Historical low-swap incidents and mandatory safeguards remain documented. |
-| System memory safety | Verified | See runs 168–173 in the memory profile (PROFILE.md in the package). Scoped to the tested configuration. Historical low-swap incidents and mandatory safeguards remain documented. |
+| Memory and resource retirement | Verified | See runs 168–173 in the [memory profile](FABRIC_1_20_1_PROFILE.md). Scoped to the tested configuration. Historical low-swap incidents and mandatory safeguards remain documented. |
+| System memory safety | Verified | See runs 168–173 in the [memory profile](FABRIC_1_20_1_PROFILE.md). Scoped to the tested configuration. Historical low-swap incidents and mandatory safeguards remain documented. |
 | Two hours of active gameplay | Verified | Run 118 completed 25 cycles in 7205.6 active seconds with 40fb09a2 and HUD 7d9a1e74 on the updated pack. Saved and exited cleanly. Duration only. System pressure was not recorded. Targeted guarded evidence is recorded separately for 168–173. |
 | Performance | Verified | Run 173 passed both 60 s pacing controls against 125. Additional cross-renderer comparisons remain optional. |
-| Private ZIP assembly | Verified | Run 99 launched all four extracted production binaries from 5226a3e after two identical assemblies, extraction, checksum verification and byte comparison against the tested JARs. This checks assembly from fixed inputs. Reproducible compilation from a fresh checkout remains unverified. |
+| Private ZIP assembly | Verified | RC1 reproduced twice from fixed inputs. The restored JAR hash equals the 171 renderer tested in 173 and 175. Clean-room recompilation is outside this result. |
 | Multiplayer interoperability | Blocked | Requires separate permission. Local rejoin and tutorial checks do not test server content. |
 
 ## Release decisions after the December 28 regressions
 
-* **Essential stability and packaging.** Keep 118 as evidence for active duration. Its pressure history cannot be reconstructed. Check system pressure through normal production reloads and repeated rejoins without forced collection, then confirm the selected memory settings on the final binary. Verify current production checksums, repeat assembly, extract independently and launch from the extraction. Run 99 covers an earlier binary.
+* **Essential stability and packaging.** Run 118 established duration on the earlier build. Runs 168–173 covered changed lifetimes, system pressure and pacing. Run 175 passed on the independently extracted candidate.
 * **Rendering.** Runs 148–153 covered moving glass and water, temporal cuts, custom entity layers and production atlas uploads. The coastal raw warning persists. Preserve the failed observations and the localized-gradient review. No missing upstream lighting algorithm has been established.
 * **Important compatibility.** Larger moving Create assemblies and two-car Railways trains passed the defined workflows. CPM project persistence, equipped previews and selected entity materials passed. Fresh Xaero caches were exercised. Migrated caches remain a separate compatibility check.
 * **Minor or conditional.** Track short-radius visibility from high above water separately from a discontinuity at normal gameplay altitude. A finite draw radius is expected. Physical EDR headroom above 1.0 requires suitable hardware.
@@ -33,7 +33,7 @@
 * **Third-party issues.** Exposure recipe registration and the Ad Astra online station directory have independent failure paths. Keep diagnostics out of the player configuration.
 * **Multiplayer acceptance.** The historical LWJGL abort is unassigned. Check server-specific content and live transitions only with separate approval. Single-player evidence cannot resolve that incident.
 
-## Local sign-off checks through 173
+## Local sign-off checks through 175
 
 Close each row on the stated evidence. Preserve completed checks across unrelated changes.
 
@@ -43,7 +43,7 @@ Close each row on the stated evidence. Preserve completed checks across unrelate
 | Trains • Verified | 146 passed assembly, actual movement, curve after rejoin, lit transparent bodies, bogeys, persistence and station interaction. 148 rendered both ends on a newly placed connection before rejoin. A six-frame camera pan followed actual train movement on the curve. Cab driving and schedules are outside this rendering check. |
 | Large Create motion • Verified | 148 verified the 17-block assembly, lights, glass, chests and diamond Copycats after rejoin. 149 passed reload at matched angles with continued motion. No persistent stall observed. 171 confirmed moving materials with on-demand models. |
 | Entity layers • Verified | CPM project round trip and 146 day/night equipment, holiday textures, conductor, jumping slime and spider eyes passed selected views. No custom entity emissive maps or CEM definitions in the eleven file packs. 150 verified custom EMF geometry and ETF emission. 152 confirmed removal in daylight and darkness after reload, with no unsupported dispatch. Scope is the selected packs and representative controls. |
-| Temporal and DH • Partially verified | PBR, GI and near seams have positive controls. 148 exercised motion across layered glass, the coast, ice and finite 32/64 coverage. Short-distance cutoff follows the radius. 150 verified TAA cut and recovery on scale changes, teleports and dimension changes. Settled views and consecutive pans show no conspicuous straight seam, sustained trails, missing in-radius coverage or stale history in these scenes. Raw reflection test still fails on 135-4, 136-3 and the Auto pan. Classified as a minor limitation on the evidence in the parity report. Retain as regression coverage. |
-| Final build • Pending extraction at assembly time | Assemble current production JARs twice, compare, independently extract and verify hashes. Launch extracted files with the intended adapters and pack, check reload, reopening, normal pressure, saves and clean exit. 99 covers older binaries only. |
+| Temporal and DH • Verified for the stated gameplay scenes | PBR, GI and near seams have positive controls. 148 exercised motion across layered glass, the coast, ice and finite 32/64 coverage. Short-distance cutoff follows the radius. 150 verified TAA cut and recovery on scale changes, teleports and dimension changes. Settled views and consecutive pans show no conspicuous straight seam, sustained trails, missing in-radius coverage or stale history in these scenes. Raw reflection test still fails on 135-4, 136-3 and the Auto pan. Classified as a minor limitation on the evidence in the parity report. Retain as regression coverage. |
+| Final build • Verified | Two byte-identical assemblies at e1a1171. Two independent extraction methods, identical production hashes, and a successful guarded run 175 with all four extracted files, reload, rejoin, two saves and exit 0. |
 
 Only multiplayer interoperability and reproduction of the reported server abort need eventual separately approved server access. Keep them open outside local sign-off. Native Flywheel, MetalFX, alternate DH versions and additional performance tuning are optional. The finite LOD distance itself is expected. Exposure JEI registration and the Ad Astra directory dependency are separate upstream issues.

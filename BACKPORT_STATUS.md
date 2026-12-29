@@ -860,3 +860,11 @@ The scoped Java 17 profile in the memory report passed both 1080p controls after
 ### RC1 assembly preparation
 
 Rechecked all 143 source inventory hashes without writing to the original profile. All four production binaries match their tested copies. The renderer includes two nested LWJGL bindings and two external ARM64 shader libraries. Portable packaging now omits their binary payloads and reconstructs the exact remapped renderer using the four local Maven artifacts. The offline round trip matched da22b88c byte for byte. Changed core and absent library inputs failed closed. Keep the complete local installation separate from the portable ZIP. Run 174 is the extraction check.
+
+### 174–175 — RC1 approved for controlled single-player acceptance
+
+See [RC1 verification](docs/FABRIC_1_20_1_RC1.md). Packaging revision e1a1171 produced two identical ZIPs. The portable ZIP omits third-party library payloads. Two independent extractions and offline local assembly reproduced all four production JARs byte for byte. The full local folder in build/Metal-Shaders-1.20.1-M6-RC1 contains the assembled renderer, adapters, installation material and checksums.
+
+174 exposed a missing private probe module opening, saved and exited 255. Restored only the helper permission in 175. Apple M6, native shaders and DH active. All three settled views and moving belt checks passed. Reload to readiness 9.448 s, both entries with Grand Teleport, one server and five streams at each world baseline, zero outstanding or deferred GPU work at those endpoints. Peak footprint 5874 MiB, compressor 2655, swap 335 unchanged. Guard 32 samples without warnings, two saves, exit 0. A version-check timeout was the only new error text against 168. No game or sampler left running. No change to the personal installation and no multiplayer test.
+
+All essential local gates closed for the specified profile. Preserve the finite-radius and local reflection limitations, separate third-party issues and unresolved multiplayer abort. No recommendation for unrestricted multiplayer use.

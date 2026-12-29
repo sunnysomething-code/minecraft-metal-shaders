@@ -1,6 +1,16 @@
 # Fabric 1.20.1 continuation
 
-**Personal testing is blocked.** Keep the current backport branch, isolated profiles and disposable worlds. No multiplayer. The original NoodleBox profile is read-only for mod, pack and relevant settings comparisons.
+**RC1 is ready for controlled single-player acceptance in a separate instance.** Keep the current backport branch, isolated profiles and disposable worlds. No multiplayer. The original NoodleBox profile is read-only for mod, pack and relevant settings comparisons.
+
+## Current recovery — December 29 after 175
+
+No active client or diagnostic job. All local gates passed. See [RC1 verification](docs/FABRIC_1_20_1_RC1.md) and [the Java profile](docs/FABRIC_1_20_1_PROFILE.md). The records below are chronological history. Do not repeat the old launch plans.
+
+* Local installation files in build/Metal-Shaders-1.20.1-M6-RC1/. Portable ZIP alongside it. The ZIP at e1a1171 uses offline local assembly and requires the external verification record. Preserve the exact checked archive and RC1 hashes. Do not rebuild from later documentation commits and claim an identical package.
+* 174 saved then failed in the private ZIP stream counter. 175 restored its helper-only module opening and passed the checked route from the same extracted binaries. See ignored launch.nosync logs, journals, private crash report and images 175-2, 3 and 6. No runtime change. Guard128 remains in the isolated test instance only.
+* Next action is controlled acceptance in a clone, with fresh saves and map cache. No automated profile changes, multiplayer or unrestricted launch. If a reproducible regression appears, record the specific scene and use the exclusive memory guard for targeted reproduction. No repeated broad or two-hour run without new evidence.
+
+## Earlier development history
 
 * Runs 91–94 fixed the Catnip blit abort, stencil masks and owo blur. Ponder UI and the supported GL dispatch checks passed. The separate multiplayer caller remains unknown. See the GL audit and BACKPORT_STATUS.md.
 * Runs 96–98 isolated a stale light cache in Create Better FPS 1.1.2. The per-batch fix passed 27,288 comparisons including reload. Preserve zero light from adjacent opaque blocks. Both disposable fixtures are restored.
@@ -8,7 +18,7 @@
 * Use `.gradle/backport-local/launch.nosync` for logs, commands and settled images. The isolated launchers in `.gradle/backport-local/noodlebox-test.nosync/production` include pack96.py for the full pack, pack100.py for Create alone (use beltcheck, the fixture already exists) and pack93.py for uninstrumented lighting with UI checks. Use the pack argument for the combined copy, create for the focused profile and fresh run numbers. Do not time runs with validation, export or tracing enabled.
 * Follow docs/FABRIC_1_20_1_READINESS.md. Keep the run 118 duration pass scoped to those builds. Reassess memory trends, settings and performance on changed builds. Keep 89–90 as historical results. Use Astra High for remaining rendering and native work.
 
-## Current recovery — December 29 after 173
+## Historical recovery — December 29 after 173
 
 Use the guarded procedure below and the memory report before any heavy operation. No raw launcher, automatic retry, forced GC or overlapping workloads. All experiments through 167 are historical. Preserve 165 atlas batching, 168 on-demand models and 171 subclass cleanup. The target renderer is rail171-build.nosync, SHA-256 da22b88cbee5114e897556f018ea368c8299af0e16e377f8a7b343ada5458f3b. Keep the three tested adapters. Preserve 118 duration evidence independently.
 
@@ -213,3 +223,5 @@ Same batch165 renderer, standard 130-JAR isolated runtime plus guard145, product
 Current read-only inventory matches all 132 source mod JARs and eleven resource packs. The archive carries a remapped core and adapters. Restore the four LWJGL components offline with tools/assemble_renderer.py from the org.lwjgl Gradle cache. Verify the resulting da22b88c renderer and all three adapter hashes before launch. Reproduce from two fresh ZIPs and independently check the extraction. Never stage the incomplete core in mods.
 
 174 uses a fresh exclusive memory_guard.py run with 270 s maximum and 105 s idle cutoff, guard128, 1080p Auto, Balanced 8/64, Java 17 profile above, Grand Teleport, eleven packs, no validation, timing, external GC or extra sampler. Replace only the four isolated first-party files from extraction. Require Metal, model property, settled camera, belt motion, one F3+T equivalent reload and rejoin with headroom, saved worlds and exit 0. Stop on warning. Retain private diagnostics outside the release. Write the external verification record only after these checks.
+
+174 reached settled Metal gameplay then failed in the private probe.LiveResources.read at the first screenshot. Removing the helper-only ZIP module opening prevented reflection. All dimensions saved, exit 255, no pressure warnings. Preserve 174.log, journal and crash report. Run 175 uses the identical 174 extraction, guard128, same settings and route, 270 s / 105 s idle. Restore the private --add-opens from 173 for the counter only. No release JAR contains that access. Stop on warning.
