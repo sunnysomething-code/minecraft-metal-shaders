@@ -188,3 +188,13 @@ Use tools/backport/checks/pack/reopen_memory.py with private numbered logs. It r
 | 165 | 5515 → 6197 | 2772 → 3060 | 1074 → 1094 | 2202 → 3061 |
 
 Across 158 and 160–165 the first pair added 444–866 MiB of footprint. In 165 RSS rose by 69 MiB, direct fell by 9 and heap used rose by 219. Do not assign a leak by subtracting overlapping charges. On the two earlier complete routes shown above, the second footprint step was only 29 and 87 MiB. Different builds and VMs prevent pooling these as a single trend. This prioritises comparing first-use native reservations, dirty pages and cached state across the first reopen, with a second matched endpoint when safe. The updated Java 17 build still needs that evidence.
+
+### 166 — private memory maps at the first factory pair
+
+Batch165 and guard145 with GC region logging. Fresh normal pressure, 1418 MiB system compressor before launch. No forced GC or Metal validation. At the factory, after the 18.218 s reload and after reopening, adjacent guard samples had 5457 / 6681 / 6253 MiB footprint, 2736 / 3576 / 3144 committed, 1073 / 1084 / 1090 device. vmmap summaries show 373.3 / 380.3 / 387.5 MiB allocated across malloc zones. Graphics dirty plus swapped stayed near 361–365 MiB. Untagged dirty plus swapped moved from about 3.5 to 4.7 to 4.3 GiB. This broad category includes the JVM and other mappings, so attributing the entire increase to malloc, Java or Metal is unjustified.
+
+Two servers weakly observable after returning became one by capture 8 following a normal G1 marking cycle. Five streams throughout. Active belt at all four checks. Two saves and exit 0. Peak sampled footprint 6787, compressor 3379, zero warnings, swap 335 unchanged. Stopped before second pair with insufficient headroom. This is not a memory acceptance pass.
+
+### Standalone LWJGL allocator control
+
+The supplied ARM64 3.3.1 jemalloc library exposes 48 arenas, dirty decay 10000 ms and no detailed stats. Eight threads touched 256 native 64 KiB blocks each and freed all of them before waiting. At 1.0 and 3.6 s from process start, RSS 212896 KiB default vs 49072 KiB with only JE_MALLOC_CONF=dirty_decay_ms:0. Both exited 0. This is a short standalone estimate of temporarily retained pages. Different allocators can have different release behaviour under load. An earlier combined diagnostic with a background thread, four arenas and 500 ms decay produced an unsupported option warning and SIGSEGV inside libjemalloc at teardown. The failed standalone process and its harness were stopped. Do not enable that combination. Private crash report in pack167. No game was running. No conclusion about the historical multiplayer crash.

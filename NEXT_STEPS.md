@@ -169,3 +169,9 @@ Packed blits passed standalone Metal API validation (atlas-before.log, atlas-aft
 165 remapped renderer 8afacd0b passed guarded build, atlas GPU readback (same writes, 49 vs 25 MiB device delta), 865 production checks. pack165 uses the 160 Java 17 flags with 158 per-submission and handle instrumentation. Verify real atlas bytes, GPU allocations and moving belt after reload and rejoin. 1080p Auto factory 8/64, eleven packs, validation off, 1–6 GiB, 300/105 guard, no forced GC, second pair only with headroom, stop on warnings. Restore guard128 after exit.
 
 Offline comparison saved in launch.nosync/165-reopen.txt and the memory report. Reproduce with tools/backport/checks/pack/reopen_memory.py on 140, 158 and 160–165. The second footprint increment was much smaller on 140 and 161. Check the first-use reservation hypothesis before treating it as progressive retention.
+
+### Run 166 — isolate the first footprint step
+
+Same batch165 renderer, standard 130-JAR isolated runtime plus guard145, production Java 17, 1–6 GiB G1 time ratio 4, free 10/20 and string deduplication. Add region counts and compare lightweight vmmap summaries before reload, after readiness and after rejoin. No validation or manual GC. All eleven packs, normal station, Dynamic FPS and Grand Teleport, 1080p Auto factory 8/64. Guard 360 s and idle 105 s. Two reload/reopen pairs with adequate headroom. Stop on warnings. No automatic retries. Compare dirty and compressed VM categories separately, align the snapshots to lifecycle counts, then restore guard128.
+
+166 saved, guard128 restored. 167 compares 166 with only JE_MALLOC_CONF=dirty_decay_ms:0 inside the isolated Java child. Eight-thread standalone difference 160 MiB RSS after free. No background thread option. Same guard145, 360/105 limits, VM summaries, validation off, 1080p Auto 8/64, two pairs if healthy. Compare total pressure, reload duration and revisit pacing before any adoption. No automatic retries.
