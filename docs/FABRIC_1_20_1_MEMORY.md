@@ -175,3 +175,16 @@ Guarded offline build batch165 passed 865 intermediary checks across 122 mixin t
 Run 165 used Java 17, 1–6 GiB, GCTimeRatio 4, minimum/maximum free 10/20, string deduplication, no validation, factory 8/64 Auto 1080p, eleven packs and guard158 instrumentation. No external GC. Between the first reload command and readiness, sum the probe records with over 300 writes. 158 and 165 matched in write count, packed bytes and hypothetical padded bytes (428108032). There were nine such records vs one. Highest device allocation at those submission boundaries fell from 1589460992 to 1454424064 bytes (128.78 MiB). The writable block atlas stayed on its new handle. The last record still included 53570352 bytes across multiple upload sources. This is a measured device improvement, not a 128.78 MiB promise for process footprint. 158 did not have string deduplication.
 
 Ready in 18.084 s. Peak footprint 6947, RSS 5098, compressor 3281, swap 351 unchanged. No warnings across 38 guard samples. Committed peak on reload 3588 and after reopening 3060 MiB. Maximum reload pause 24.683 ms. Application-requested disconnect collection left 1979 MiB in 317 ms. First and rejoined baselines had zero pending or deferred work. Reopened with one observed server, five streams and 685 DH owners. Three belt checks, two saves, exit 0. The first compressor rise (2202 → 3281) exceeded the remaining margin after reopening (3074 MiB in use), so stopped before the second reload. Production memory acceptance is still open.
+
+### Matched factory endpoints through 165
+
+Use tools/backport/checks/pack/reopen_memory.py with private numbered logs. It requires a guard sample within two seconds and zero pending and deferred at baseline. Check the entire journal separately via lifecycle_report.py --guarded. Baselines in a failed run can precede a warning. Reopen means a reload followed by closing and reopening the world. Samples use MiB and are observations at readiness, not forced live sets.
+
+| Run | Process footprint, initial → reopen → next | Heap committed | Device | System compressor |
+| --- | --- | --- | --- | --- |
+| 140 | 6116 → 6931 → 6960 | 3276 → 3776 → 3692 | 1094 → 1105 → 1105 | 2039 → 2684 → 2955 |
+| 160 | 5507 → 6193 | 2812 → 3068 | 1090 → 1102 | 2177 → 3246 |
+| 161 | 5255 → 5993 → 6080 | 2512 → 2824 → 2876 | 1082 → 1102 → 1102 | 2127 → 2803 → 3180 |
+| 165 | 5515 → 6197 | 2772 → 3060 | 1074 → 1094 | 2202 → 3061 |
+
+Across 158 and 160–165 the first pair added 444–866 MiB of footprint. In 165 RSS rose by 69 MiB, direct fell by 9 and heap used rose by 219. Do not assign a leak by subtracting overlapping charges. On the two earlier complete routes shown above, the second footprint step was only 29 and 87 MiB. Different builds and VMs prevent pooling these as a single trend. This prioritises comparing first-use native reservations, dirty pages and cached state across the first reopen, with a second matched endpoint when safe. The updated Java 17 build still needs that evidence.
