@@ -23,7 +23,7 @@ struct DhFrag {        // DH's "fragUniformBlock"
 
 struct DhIn {
 	float3 p [[user(locn0)]];
-	float3 cell [[user(locn1)]];
+	float2 faceCoord [[user(locn1)]];
 	half4 color [[user(locn2)]];
 	uint pk [[user(locn3), flat]]; // (FT2.8) light nibbles, face, tile: dh_terrain.vs
 };
@@ -41,19 +41,11 @@ static inline half3 dhNormal(uint face) {
 }
 
 // where in its 16x16 texture tile a face point falls (upright on the sides, as the block's own texture is drawn)
-static inline float2 dhTileUv(float3 cell, uint face) {
-	float3 q = fract(cell);
-	float2 uv = face <= 1u ? q.xz : face <= 3u ? float2(q.x, 1.0 - q.y) : float2(q.z, 1.0 - q.y);
-	if (face == 0u) uv.y = 1.0 - uv.y;
+static inline float2 dhTileUv(float2 faceCoord, uint face) {
+	float2 uv = fract(faceCoord);
+	if (face != 1u) uv.y = 1.0 - uv.y;
 	if (face == 2u || face == 5u) uv.x = 1.0 - uv.x;
 	return uv;
-}
-
-// (FT2.8, audit idx 107) dhTileUv's axes without the wrap: the tile sample's mip gradients (implicit ones jump by a whole
-// tile across every block edge, so the 2x2 quads there took mip ~4, the tile's flat mean: a 1-px grid along the block edges
-// of the nearer LODs that crawled with the TAAU jitter)
-static inline float2 dhFaceCoord(float3 cell, uint face) {
-	return face <= 1u ? cell.xz : face <= 3u ? cell.xy : cell.zy;
 }
 
 // 4x4 ordered threshold (0..15 / 16), for the dithered hand-over to the game's own chunks
@@ -116,7 +108,7 @@ fragment float4 main0(DhIn in [[stage_in]], constant DhFrag &u [[buffer(MCOPT_SL
 	float d = length(p);
 	// the tile's mip gradients, before any discard (the whole 2x2 quad takes part), as at native resolution under TAAU
 	// (cameraBlock.w: the render scale, mip bias log2(scale), like Sodium's terrain)
-	float2 fc = dhFaceCoord(in.cell, face);
+	float2 fc = in.faceCoord; // unwrapped gradients avoid a mip jump at each tile boundary
 	float mipScale = (sf.cameraBlock.w > 0.0 ? sf.cameraBlock.w : 1.0) * 16.0;
 	float2 tdx = dfdx(fc) * mipScale, tdy = dfdy(fc) * mipScale;
 #ifdef SHADE_DH_TRANSLUCENT
@@ -137,7 +129,7 @@ fragment float4 main0(DhIn in [[stage_in]], constant DhFrag &u [[buffer(MCOPT_SL
 	if (tile != 0u) {
 		float2 cellOrigin = float2(float(tile & 255u), float(tile >> 8)) * 16.0;
 		float2 asz = float2(atlas.get_width(), atlas.get_height());
-		float4 t = atlas.sample(atlasSmplr, (cellOrigin + dhTileUv(in.cell, face) * 16.0) / asz, gradient2d(tdx / asz, tdy / asz));
+		float4 t = atlas.sample(atlasSmplr, (cellOrigin + dhTileUv(fc, face) * 16.0) / asz, gradient2d(tdx / asz, tdy / asz));
 		srgb = mix(srgb, saturate(srgb * half3(t.rgb) * 2.0h), half(t.a));
 	}
 	// not lit by the shade model (Nether / End without the dims module's light, the setup fallback's vanilla frames): the

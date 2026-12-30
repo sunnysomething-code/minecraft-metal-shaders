@@ -39,7 +39,7 @@ struct DhIn {
 struct DhOut {
 	float4 position [[position]];
 	float3 p [[user(locn0)]];          // camera-relative world position (blocks)
-	float3 cell [[user(locn1)]];       // position in the buffer's block grid: the texture tile's coordinates
+	float2 faceCoord [[user(locn1)]];  // unwrapped tile axes in the buffer's block grid
 	half4 color [[user(locn2)]];       // block colour (sRGB)
 	// (FT2.8, audit idx 111) one flat word instead of 7 flat components (light, lightmap, face, tile: ~70 % of the LOD
 	// fragment time went to the vertex stage, its outputs per vertex on a very dense mesh): bits 0-7 the light nibbles (DH's
@@ -77,8 +77,11 @@ vertex DhOut main0(DhIn in [[stage_in]], constant DhShared &u [[buffer(MCOPT_SLO
 	o.position.xy += float2(sf.jitter.x, -sf.jitter.y) * clip.w;
 #endif
 	o.p = p;
-	o.cell = cell;
+	// All vertices of a DH quad share a face. Select its two axes before
+	// interpolation. Wrap and mirror only after taking the pixel gradients.
+	uint face = in.face & 7u;
+	o.faceCoord = face <= 1u ? cell.xz : face <= 3u ? cell.xy : cell.zy;
 	o.color = u.whiteWorld != 0u ? half4(1.0h) : half4(in.color);
-	o.pk = (in.tile << 11) | ((in.face & 7u) << 8) | (in.meta & 0xFFu);
+	o.pk = (in.tile << 11) | (face << 8) | (in.meta & 0xFFu);
 	return o;
 }

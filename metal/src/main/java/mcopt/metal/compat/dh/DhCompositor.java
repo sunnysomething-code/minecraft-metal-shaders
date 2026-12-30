@@ -159,7 +159,11 @@ public final class DhCompositor implements IDhApiMetaRenderer, IDhApiFarFadeRend
 		long pso = pipelines.computeIfAbsent(p, this::create);
 		long enc = frames.encoder();
 		try (var stack = MemoryStack.stackPush()) {
-			Native.renderBegin(enc, 1, MemoryUtil.memAddress(stack.longs(dest.color)), MemoryUtil.memAddress(stack.callocFloat(5)),
+			// FAR covers its private target with a fullscreen triangle, including empty pixels.
+			// No blending or discard there. COPY and VANILLA still need the underlying scene.
+			var load = stack.callocFloat(5);
+			if (pass == Pass.FAR) load.put(0, 2f); // mc_render_begin: MTLLoadActionDontCare
+			Native.renderBegin(enc, 1, MemoryUtil.memAddress(stack.longs(dest.color)), MemoryUtil.memAddress(load),
 				0, 0, 0, dest.width, dest.height);
 			MetalCalls.mc_blaze_viewport(enc, 0, 0, dest.width, dest.height);
 			Native.scissor(enc, 0, 0, dest.width, dest.height);

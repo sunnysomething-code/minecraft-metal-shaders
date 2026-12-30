@@ -34,3 +34,18 @@ Each row measures 40 seconds after readiness and ten seconds of warmup. Open mea
 | Metal native | 120 | 120.00 | 95.29 | 8.325 / 10.103 / 10.315 / 10.952 | 61.1 | 75.3 | 12.27 | 4803 |
 
 GPU demand falls with the cap and rises with pixel count. Uncapped, the Metal 75% to native change adds about 1.24 ms per frame and the process CPU cost remains roughly 5 ms of aggregate thread time per frame. Device energy per frame is about 43 mJ on Mellow, 76 mJ on Metal 75% and 101 mJ on Metal native. These are workload observations. Clouds, atmospheric rendering, shadowing and grading visibly differ. The cap measures demand and pacing, with no change to shipped frame limits or quality. All four Metal windows stayed below 16.67 ms per frame and thermal pressure peaked at nominal. No memory guard warnings, swap unchanged. Further samples are needed for small differences.
+
+## DH candidate dh183
+
+Runs 182 and 183 compare RC1 and dh183 over 100 traced submissions each. The private far fade changed from load to dontCare. The shader writes all channels with a fullscreen triangle and has no discard, blending or depth test. The subsequent copy and vanilla fade still read the underlying scene. At 1440 × 810 the avoided logical load is 4,665,600 bytes per frame. Physical DRAM traffic depends on tiling, compression and caching. The projected texture coordinates remove one FP32 varying per DH vertex. The original vertex storage, normals, UV precision and interpolation, coverage and texture gradients are preserved.
+
+The standalone Metal readback compares the production projection and UV function to RC1, including flipped axes, 6 faces, 2 projection cases and 5 gradient scales. All 1,966,080 pixels matched for UVs, gradients and trilinear results on the M6 with validation. Reproduce from the repository root with the client stopped and a healthy guard preflight.
+
+```sh
+xcrun clang -O1 -Wall -Wextra -fobjc-arc -framework Foundation -framework Metal tools/backport/checks/dh-face-readback.m -o .gradle/backport-local/launch.nosync/rc2/face-check
+MTL_DEBUG_LAYER=1 .gradle/backport-local/launch.nosync/rc2/face-check
+```
+
+The paired traces averaged 6.868 ms and 6.849 ms per submission with instrumentation. The small difference and variable encoder boundaries prevent a reliable speedup claim. Settled captures showed intact distant terrain. No quality setting was changed. The remapped test renderer had SHA-256 `686362b10fbf86785a40c8a7be88dbdbd9e538140c888955e57eebd1ccf3c7c4`. It passed 867 bytecode checks, six DH pipelines, the atlas mip readback and existing native checks.
+
+Across the three run 176 pans, compensating for yaw reduced central image differences compared with the unregistered frames. Adjacent p99 red-channel deltas after compensation were 16, 16 and 22 of 255. The control for the first pan without compensation was 95. Geometry edges and motion remain confounders. Test lateral translation separately.
