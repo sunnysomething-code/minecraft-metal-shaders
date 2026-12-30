@@ -4,6 +4,7 @@ package mcopt.metal.blaze;
 import java.util.ArrayDeque;
 import java.util.Objects;
 import mcopt.metal.MetalResourceOwner;
+import mcopt.metal.WaitStats;
 import mcopt.metal.bindings.MetalCalls;
 
 /** Single-render-thread, ordered retirement of upstream Metal command buffers and acquired drawables. */
@@ -94,14 +95,16 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 		count++;
 		submitted++;
 		if (observer != null) completions[tail] = observer.committed(command);
-		while (count > limit) retire();
+		while (count > limit) retire(WaitStats.INFLIGHT);
 	}
 
-	private void retire() {
+	private void retire(int site) {
 		long command = commands[first];
 		Runnable completion = completions[first];
 		completions[first] = null;
+		long start = WaitStats.ON ? System.nanoTime() : 0;
 		MetalCalls.mc_cmd_wait(command);
+		if (WaitStats.ON) WaitStats.wait(site, System.nanoTime() - start, submitted - (completed + 1));
 		MetalCalls.mc_release(drawables[first]);
 		drawables[first] = 0;
 		commands[first] = 0;
@@ -127,14 +130,14 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 				long left = timeoutNanos - (System.nanoTime() - start);
 				if (left <= 0) return false;
 				java.util.concurrent.locks.LockSupport.parkNanos(Math.min(left, 100_000));
-			} else retire();
+			} else retire(WaitStats.FENCE);
 		}
 		return true;
 	}
 
 	public void drain() {
 		if (!retirements.isEmpty() || MetalCalls.mc_enc_empty(encoder()) == 0) submit(0, commands.length - 1);
-		while (count > 0) retire();
+		while (count > 0) retire(WaitStats.DRAIN);
 	}
 
 	@Override
@@ -145,7 +148,7 @@ public final class MetalSubmission implements MetalResourceOwner, AutoCloseable 
 		} finally {
 			// Release every retained command and drawable even if an earlier submission failed.
 			while (count > 0) {
-				try { retire(); }
+				try { retire(WaitStats.DRAIN); }
 				catch (RuntimeException error) { System.err.println("[mcopt] Metal queue teardown: " + error); }
 			}
 			MetalCalls.mc_blaze_encoder_free(encoder);

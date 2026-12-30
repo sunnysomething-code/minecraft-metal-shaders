@@ -8,11 +8,11 @@ import java.util.Map;
  * there, how often, and for frame retires which frame it waited for (lag = the submit being recorded minus the frame waited on);
  * fence waits by their caller outside the backend. Render thread only; nothing is allocated on the hot path unless a fence blocks.
  */
-final class WaitStats {
+public final class WaitStats {
 	static final boolean PRINT = Boolean.getBoolean("mcopt.metal.waitStats");
 	/** The hooks run for the once-a-second print and for FrameLog's per-frame rows. */
-	static final boolean ON = PRINT || FrameLog.ON;
-	static final int INFLIGHT = 0, FENCE = 1, DRAWABLE = 2, PACE = 3, DRAIN = 4;
+	public static final boolean ON = PRINT || FrameLog.ON;
+	public static final int INFLIGHT = 0, FENCE = 1, DRAWABLE = 2, PACE = 3, DRAIN = 4;
 	private static final String[] NAMES = {"in-flight limit", "fence", "nextDrawable", "pacer", "drain"};
 	private static final long[] nanos = new long[5], counts = new long[5];
 	private static final long[][] lagNanos = new long[5][6];
@@ -22,7 +22,7 @@ final class WaitStats {
 	private WaitStats() {
 	}
 
-	static void wait(int site, long ns, long lag) {
+	public static void wait(int site, long ns, long lag) {
 		if (FrameLog.ON) FrameLog.waited(site, ns);
 		nanos[site] += ns;
 		counts[site]++;

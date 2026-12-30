@@ -890,3 +890,7 @@ clip190 passed the guarded offline build, 867 production bytecode checks and nat
 ## RC2 stop checkpoint • 191
 
 Completed three clean guarded timing windows, all dimensions saved and client and both samplers exited zero. Native 165.10 FPS / 107.18 low, 75% 204.80 / 118.79. Native 120 averaged 11.81 W estimated GPU power. No memory warnings or swap growth. See RC2 report and RC2-specific holds at the top of the readiness checklist. No release issued.
+
+## RC2 pacing investigation • 192
+
+Restored opt-in frame logging on the 1.20.1 swap path. Guarded build passed 867 production checks and the native GPU checks. Four frame report tests passed. Run 192 collected 12,584 rows, saved all dimensions and exited normally, 5,223 MiB peak footprint, no guard warnings. The [RC2 report](docs/FABRIC_1_20_1_RC2.md) separates the original pre-swap timing from the interval including blocking on prior submissions. Personal test latest.log remains dated 09:01 on December 30.

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Cross-check completed combined-pack timings with raw frame intervals and device samples."""
 import argparse
+from bisect import bisect_right
 import csv
 import json
 from math import ceil
@@ -67,7 +68,15 @@ def energy_window(log, start, end):
         print("Insufficient GPU energy coverage")
 
 
-def report(log, *, separate_streaming=False):
+def pacing(ordered):
+    """Use the probe's upper median and reciprocal mean of the slowest ceil(N/1000) intervals."""
+    n = len(ordered)
+    require(n and ordered[0] > 0, "Empty or nonpositive frame intervals")
+    over = [n - bisect_right(ordered, t) for t in (5560000, 6940000, 8330000, 16670000)]
+    return 1e9 / mean(ordered[-ceil(n / 1000):]), ordered[999*n//1000] / 1e6, over
+
+
+def report(log, *, separate_streaming=False, show_pacing=False):
     data = log.read_text(errors="replace")
     require("Probe timing, validation off" in data and "Metal API Validation Enabled" not in data,
             "Expected a timing launch with Metal API validation off")
@@ -142,13 +151,18 @@ def report(log, *, separate_streaming=False):
               "GL" if gl else f'Metal {start["gpuMiB"]}/{end["gpuMiB"]} MiB thermal peak {end["thermalPeak"]}',
               "quarters", quarters, "over 1/60 s", sum(t > 1e9 / 60 for t in dt))
         energy_window(log, start, end)
+        if show_pacing:
+            low, tail, over = pacing(ordered)
+            print(f"0.1% low {low:.2f} FPS ({ceil(n/1000)} frames), p99.9 {tail:.3f} ms, "
+                  "over 5.56/6.94/8.33/16.67 ms", *(f"{k/n:.2%}" for k in over))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pacing", action="store_true", help="Include 0.1%% low and frame budget misses")
     parser.add_argument("--separate-streaming", action="store_true",
                         help="Report aborted DH upload windows separately from complete stationary windows")
     parser.add_argument("logs", type=Path, nargs="+")
     args = parser.parse_args()
     for log in args.logs:
-        report(log, separate_streaming=args.separate_streaming)
+        report(log, separate_streaming=args.separate_streaming, show_pacing=args.pacing)

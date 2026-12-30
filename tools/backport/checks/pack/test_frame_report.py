@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from frame_report import energy_window, report
+from frame_report import energy_window, pacing, report
 
 
 class TimingChecks(unittest.TestCase):
@@ -14,6 +14,15 @@ class TimingChecks(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.log = Path(tmp.name) / "1.log"
+
+    def test_pacing_strict_budgets_and_tail_rounding(self):
+        budgets = [5560000, 6940000, 8330000, 16670000]
+        self.assertEqual(pacing(budgets)[2], [3, 2, 1, 0])
+        self.assertEqual(pacing([x + 1 for x in budgets])[2], [4, 3, 2, 1])
+        low, tail, over = pacing([5000000] * 999 + [8000000, 12000000])
+        self.assertEqual((low, tail, over), (100, 8, [2, 2, 1, 0]))
+        with self.assertRaises(ValueError):
+            pacing([])
 
     def test_whole_intervals_and_time_weighting(self):
         path = self.log.with_name("1-Energy Model.jsonl")

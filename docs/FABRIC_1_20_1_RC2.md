@@ -107,3 +107,17 @@ Same schedule as 185, no encoder trace or Metal validation. Three 40 s windows. 
 Against RC1 run 181 the open averages rose 3.0% and 3.6% respectively. Against 185 the differences were +10.6% and +10.0%. Different compression and clocks can influence these single windows. Native capped estimated GPU power was 3.7% below 181 and 4.9% below 185, with one 19.431 ms outlier. Native open power was essentially unchanged from 181. No consistent improvement in 1% lows across controls. Averages remain 9.8% and 27.3% below Mellow 180, which omitted the unsupported DH generic-object pass. No temperature in degrees was available. Thermal state stayed nominal. Guard peak compression 2,095 MiB, swap unchanged at 221 MiB, no warnings. All dimensions saved.
 
 Tested renderer SHA-256 `2523575729163eb750e3357b7faa7fa8a02c287d99ee92db48602e03e8b00018`, HUD `532b6adef1d203b07b48e01278d29d938dfbcbdcb4826d89d2212cbc38df0f63`. Axiom and maps unchanged. No release approval or final package.
+
+## 180 Hz frame budget
+
+Reprocessed the original untraced 40 s samples with `frame_report.py --pacing`. Each low uses the reciprocal of the mean duration of the slowest rounded-up fraction. The 0.1% figures depend on just 5–10 frames per window. Percentiles use the same zero-based floor index as the probe. Strict decimal thresholds differ slightly from exact refresh periods. An exact 120 FPS interval exceeds 8.33 ms. The probe samples the return from GameRenderer.render before swap and limiter waits. These are rendered intervals and cannot establish how many unique frames reached the panel.
+
+| Open 1080p output | 0.1% low FPS | p99.9 ms | >5.56 ms | >6.94 ms | >8.33 ms | >16.67 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Mellow 180 | 82.12 | 10.142 | 14.68% | 8.64% | 1.49% | 0.00% |
+| RC1 181 75% | 109.93 | 8.762 | 14.48% | 9.37% | 0.26% | 0.00% |
+| RC1 181 native | 100.18 | 9.745 | 87.28% | 15.52% | 7.50% | 0.00% |
+| RC2 191 75% | 101.32 | 8.855 | 12.94% | 7.98% | 0.40% | 0.00% |
+| RC2 191 native | 86.63 | 9.543 | 86.45% | 13.52% | 5.12% | 0.00% |
+
+The slowest 5% at 75% in 191 averaged 7.69 ms, followed by 2.44 ms. Native showed 8.71 then 3.73 ms. Many slow intervals were 50 ms apart. To separate client work from queue waits, 192 restored the optional per-frame logging at MetalSurface.swap with the zero-based encoder index. A separate 20 s slice at each scale included 400 ticks. At 75% the tick averaged 2.53 ms including 1.22 ms for texture ticking. Average in-flight waits shortened from 4.21 ms on ordinary frames to 1.50 ms on tick frames. End-of-submit intervals were 5.19 versus 5.21 ms. Native showed 6.41 versus 6.52 ms. Only 20 of 193 and 21 of 156 slowest post-submit intervals contained a tick. The slowest 75% interval coincided with a collection. The largest native interval (18.58 ms) did not. Preserve separate pre-swap, submission and display metrics. No throughput comparison from this instrumented run.

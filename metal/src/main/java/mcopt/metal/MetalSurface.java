@@ -125,7 +125,9 @@ final class MetalSurface implements AutoCloseable {
 			if (!direct && "acquire".equals(PRESENT_MODE)) {
 				Native.presentQueuedAcquire(encoder(), layer, texture, -1);
 			} else {
+				long start = WaitStats.ON ? System.nanoTime() : 0;
 				drawable = MetalCalls.mc_layer_next(layer);
+				if (WaitStats.ON) WaitStats.wait(WaitStats.DRAWABLE, System.nanoTime() - start, 0);
 				if (drawable != 0) {
 					if (!direct && QUEUED) Native.presentQueued(encoder(), drawable, texture);
 					else Native.present(encoder(), drawable, texture);
@@ -136,6 +138,9 @@ final class MetalSurface implements AutoCloseable {
 		int limit = direct && VSYNC_IN_FLIGHT >= 0 ? Math.min(MAX_IN_FLIGHT, VSYNC_IN_FLIGHT) : MAX_IN_FLIGHT;
 		frames.submit(drawable, limit);
 		if (direct) FrameWait.paceVsync();
+		// FrameLog and encoder samples use zero-based submission indices. A frame
+		// can issue extra submits for readback or uploads before its final swap.
+		if (WaitStats.ON) WaitStats.frame(frames.recordingIndex() - 2);
 	}
 
 	@Override
