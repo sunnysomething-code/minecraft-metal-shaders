@@ -111,7 +111,7 @@
   "warm +": "暖 +",
   "cool ": "冷 ",
   "Night blue tint": "夜间蓝调",
-  "At night dark areas turn a little blue, as the eye sees them.": "夜间暗处略微偏蓝，与人眼所见一致。",
+  "Dark areas lose colour and shift towards blue. Lower this to keep more colour at night. 0% removes the shift. 100% is the original look.": "暗处会褪色并偏蓝。调低此值可以在夜间保留更多色彩。0% 关闭这种效果，100% 为原始效果。",
   "Exposure": "曝光",
   "Automatic: the eye adapts to the light, like a camera. Fixed: it doesn't change.": "自动：人眼像相机一样适应光线。固定：不变化。",
   "Automatic": "自动",

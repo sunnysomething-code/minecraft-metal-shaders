@@ -20,6 +20,11 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	}
 
 	public void postApply(String name, ClassNode target, String mixin, IMixinInfo info) {
+		if (name.equals(mcopt.compat.hud.LeafTint.TARGET)) {
+			if (mcopt.compat.hud.LeafTint.directFallback(target))
+				System.out.println("[mcopt] VanillaBackport dry foliage uses the original tint function directly");
+			return;
+		}
 		if (name.equals("net.minecraft.class_1948")) {
 			mcopt.compat.hud.WorldScratch.consumeSpawnArguments(target);
 			return;
@@ -66,6 +71,9 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	public void preApply(String name, ClassNode target, String mixin, IMixinInfo info) {}
 	public String getRefMapperConfig() { return null; }
 	public boolean shouldApplyMixin(String name, String mixin) {
+		if (name.equals(mcopt.compat.hud.LeafTint.TARGET))
+			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("vanillabackport")
+				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("1.2.2")).orElse(false);
 		if (name.equals("net.minecraft.class_1948"))
 			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("porting_lib_entity")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("2.3.15+1.20.1")).orElse(false);

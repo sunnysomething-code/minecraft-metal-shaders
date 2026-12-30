@@ -878,3 +878,7 @@ See [RC2 investigation](docs/FABRIC_1_20_1_RC2.md). Reproduced the appearance of
 ## RC2 DH work • 182–184
 
 Confirmed the private DH far-fade target no longer loads previous contents and reduced the texture coordinate varying by one full float. 1,966,080 synthetic GPU comparisons passed. See [RC2 investigation](docs/FABRIC_1_20_1_RC2.md). The 184 test renderer saved normally with a peak footprint of 4,827 MiB and no guard warning. Its Balanced and native results were lower than 181. Compare against 185 under current conditions before drawing performance conclusions. No personal release yet.
+
+## RC2 pack-side work • 185–188
+
+Matched fresh RC1 timing confirms neutral throughput for the two DH changes. Isolated lateral camera, colour and light shaft evidence is in the RC2 report. Preserved original colour defaults and clarified the night control. The optional 1.2.2 VanillaBackport HUD hook removes a one-use cache in the dry leaf fallback. Bytecode checks and the isolated runtime passed. The affected allocation path disappeared from the DH worker profile. The follow-up resource reload settled successfully. Both worlds saved. 187 and 188 had no guard warnings.

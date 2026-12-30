@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 	"net.minecraft.class_310",
 	"net.minecraft.class_757",
 	"net.minecraft.class_1043",
+	"com.blackgear.vanillabackport.client.api.modules.falling_leaves.LeafColors",
 	"net.mehvahdjukaar.moonlight.api.client.texture_renderer.FrameBufferBackedDynamicTexture",
 	"com.tom.cpm.client.Panel3dImpl",
 	"com.moulberry.axiom.core_rendering.AxiomRenderer",
