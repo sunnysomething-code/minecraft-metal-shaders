@@ -63,6 +63,7 @@ final class MetalSurface implements AutoCloseable {
 	}
 	private static final String PRESENT_MODE = System.getProperty("mcopt.metal.presentQueue", "");
 	private static final boolean QUEUED = "true".equals(PRESENT_MODE) || "acquire".equals(PRESENT_MODE);
+	private static final boolean GPU_TIMES = Boolean.getBoolean("mcopt.metal.gpuTimes");
 	private static final int MAX_IN_FLIGHT = Integer.getInteger("mcopt.metal.inFlight", 2);
 	private static final int VSYNC_IN_FLIGHT = Integer.getInteger("mcopt.metal.vsyncInFlight", -1);
 
@@ -120,17 +121,25 @@ final class MetalSurface implements AutoCloseable {
 				loggedDisplay = display;
 			}
 		}
+		// Use the same zero-based index as GpuTimes.submit, including extra submits between frames.
+		long index = frames.recordingIndex() - 1;
 		long drawable = 0;
 		if (texture != 0 && (!paced || MetalCalls.mc_pace(PACE_MARGIN_S) != 0)) {
 			if (!direct && "acquire".equals(PRESENT_MODE)) {
-				Native.presentQueuedAcquire(encoder(), layer, texture, -1);
+				int queued = Native.presentQueuedAcquire(encoder(), layer, texture, GPU_TIMES && index < Integer.MAX_VALUE ? index : -1);
+				if (GPU_TIMES && queued != 0) GpuTimes.presentQueued(index);
 			} else {
 				long start = WaitStats.ON ? System.nanoTime() : 0;
 				drawable = MetalCalls.mc_layer_next(layer);
 				if (WaitStats.ON) WaitStats.wait(WaitStats.DRAWABLE, System.nanoTime() - start, 0);
 				if (drawable != 0) {
-					if (!direct && QUEUED) Native.presentQueued(encoder(), drawable, texture);
-					else Native.present(encoder(), drawable, texture);
+					if (!direct && QUEUED) {
+						int queued = Native.presentQueued(encoder(), drawable, texture);
+						if (GPU_TIMES && queued != 0) GpuTimes.present(index, drawable);
+					} else {
+						if (GPU_TIMES) GpuTimes.present(index, drawable);
+						Native.present(encoder(), drawable, texture);
+					}
 					if (direct) FrameWait.markPresentedVsync(true);
 				}
 			}
@@ -140,7 +149,7 @@ final class MetalSurface implements AutoCloseable {
 		if (direct) FrameWait.paceVsync();
 		// FrameLog and encoder samples use zero-based submission indices. A frame
 		// can issue extra submits for readback or uploads before its final swap.
-		if (WaitStats.ON) WaitStats.frame(frames.recordingIndex() - 2);
+		if (WaitStats.ON) WaitStats.frame(index);
 	}
 
 	@Override

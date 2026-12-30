@@ -121,3 +121,40 @@ Reprocessed the original untraced 40 s samples with `frame_report.py --pacing`. 
 | RC2 191 native | 86.63 | 9.543 | 86.45% | 13.52% | 5.12% | 0.00% |
 
 The slowest 5% at 75% in 191 averaged 7.69 ms, followed by 2.44 ms. Native showed 8.71 then 3.73 ms. Many slow intervals were 50 ms apart. To separate client work from queue waits, 192 restored the optional per-frame logging at MetalSurface.swap with the zero-based encoder index. A separate 20 s slice at each scale included 400 ticks. At 75% the tick averaged 2.53 ms including 1.22 ms for texture ticking. Average in-flight waits shortened from 4.21 ms on ordinary frames to 1.50 ms on tick frames. End-of-submit intervals were 5.19 versus 5.21 ms. Native showed 6.41 versus 6.52 ms. Only 20 of 193 and 21 of 156 slowest post-submit intervals contained a tick. The slowest 75% interval coincided with a collection. The largest native interval (18.58 ms) did not. Preserve separate pre-swap, submission and display metrics. No throughput comparison from this instrumented run.
+
+## Near fade and retirement • 193 and 194
+
+Compared leaf188 and clip190 with identical HUD adapter, native resolution, 8 near chunks and DH 64. Each client completed four Grand Teleport transitions, two 32-block steps towards the ridge and a return. The settled near section counts matched at 280, 299, 356 and 280. Both recorded 195, 185, 198 and 195 DH draws. Vertex counts differed by up to 0.25%. Visual comparison showed continuous terrain through the near transition in the sampled poses. This was a sequence of settled views, not an every-frame moving comparison.
+
+The 194 reload returned to 195 draws and 4,476,628 vertices in 9.763 s. One fewer near section was visible after reload, with no missing chunks, no queued builds and no visible gap. Device allocation was 1,231,224,832 bytes and pending and deferred counts were zero at both matching endpoints before readback. Further snapshots showed two in flight while completion advanced from 9,848 to 11,398. Deferred counts of 12 and 14 were associated with these active frames. Both worlds saved normally. 194 peaked at 5,935 MiB footprint and 3,131 MiB compressor, zero swap and no warnings.
+
+## Where the 180 cap loses time • 195
+
+Enabled the original GPU timing recorder on the 1.20.1 presentation path. The diagnostic used 17-second slices beginning one second after each settled screenshot. Timestamp slots for 14,572 submissions were exported without overflow. Metal returned zero for every sampled displayed time. Handler arrivals can measure callback delivery only. Keep comparisons to GPU command completion separate from both display refresh and the clean GameRenderer benchmark.
+
+At 75% uncapped, the 1% low was 118.36 at submission and 169.11 at GPU completion. No completion interval in that slice exceeded 7 ms. At the 180 cap, 340 of 3,059 intervals exceeded 7 ms. Completion intervals averaged 7.85 ms on tick frames versus 5.27 ms otherwise. Corresponding GPU spans were 4.96 and 4.89 ms. This points to a submission timing problem under the software cap. The post-swap limiter waits before the next client tick, so periodically the tick runs after the wait budget has already been spent. Native uncapped remained GPU limited, with 129 of 2,775 completion intervals above 7 ms. A separate 21 s flight recording after the timing export identified texture atlas animation in 81 of 235 sampled client tick stacks.
+
+## Clockwork, panes and sunset motion • 196
+
+The isolated lantern row in frames 5–7 disappeared when just the three Chipped big soul lanterns were removed. Thin pane lines remained. Replacing the lanterns restored all three shapes in the same locations. A single hand and then unpowered assembly attempts returned Running 0 despite client interaction success. With two separately glued hands and restored motor power, the server reported Running 1, speed −16 and hour/minute angles −120°/0°, −30°/90°, then −120°/0° at the original time. Settled images 17–19 show those rotations with a stable centre and the same separate lanterns. The temporary access platform was removed. No detached hand geometry was reproduced. This is evidence for the observed fixture, not an exhaustive identification of every object around the personal tower.
+
+Revisited the last 0.65 block of the earlier lateral sunset sweep in five 0.13-block steps. The red means on the backlit face were 56, 56, 56, 55, 50, 38. The reverse pass starting after a fresh settle gave 23, 24, 26, 31, 36, 40. Disabling only shafts for a control gave six readings of 9. Reinstated the original strength. There is a spatial gradient and also direction or history dependence. Different starting history, clouds and exposure prohibit attributing this to one shader operation. Preserve the report as open.
+
+## High-rate cap candidate • 197
+
+The candidate puts the software wait after client ticks, before mouse rotation and rendering. It checks that the previous frame actually requested the same high cap. Low caps, direct VSync and menu waits keep their old behaviour. The experimental comparison switch is `-Dmcopt.metal.afterTickLimit=false`. The implementation uses the existing precise timer and preserves event polling and original graphics settings.
+
+Paired 17-second instrumented slices from 195 and 197, 75% internal at 1080p, with 3,059 intervals each at 180. GPU completion p99 fell from 8.427 to 6.255 ms. The GPU completion 1% low rose from 115.46 to 149.24 FPS and counts above 7 ms fell from 340 to 7. Tick versus ordinary completion means moved from 7.850 / 5.268 to 5.802 / 5.525 ms. Uncapped control completion lows measured 169.11 and 170.10. No panel timestamp was available. These are diagnostic results, separate from clean gameplay. The 120 cap also held its requested mean. No measurements from the 21 s CPU profile enter these slices.
+
+## Clean cadence comparisons from 198 onwards
+
+Java 17 with the unchanged RC1 memory profile, 1920 × 1080 output, 1440 × 810 internal, clear midday, 8 chunks plus 64 DH, VSync off. No internal frame logger, GPU callbacks, Metal validation or flight recorder. External counters include other GPU work. CPU % is for the game process with 100% per core. Power is a device estimate. Each sample includes every interval in the 40 seconds after readiness and warmup. See the frame budget section for interval definitions. The percentages are independent strict thresholds in order.
+
+The travel control moves a spectator out 165.6 blocks and back through cached terrain, at 4.3, 5.6, 10.8 and 10.35 blocks/s with yaw sweeps and a 145° turn over two seconds each way. Keep streaming and turns inside the sample. It does not measure first generation, server latency, dense machinery or walking physics. After motion, a delayed DH update invalidated one **stationary** attempt in 198. The report retained the complete travel window. 199 completed all four windows and saved on the command idle cutoff. Exclude 199 from accepted results under the existing session rule.
+
+| Run | Cap | Scene | FPS | 1% low | 0.1% low | p95 / p99 / p99.9 / max ms | >5.56 / 6.94 / 8.33 / 16.67 ms | CPU % | GPU % | GPU W | Peak MiB |
+|---|---|---|---:|---:|---:|---|---|---:|---:|---:|---:|
+| 198 | 180 | still | 179.86 | 126.72 | 115.46 | 7.299 / 7.672 / 8.144 / 9.782 | 38.78% / 10.83% / 0.06% / 0.00% | 79.4 | 89.0 | 13.14 | 4751 |
+| 198 | 180 | travel | 177.78 | 94.17 | 63.24 | 7.801 / 9.098 / 11.957 / 21.173 | 47.53% / 12.73% / 2.45% / 0.04% | 306.6 | 91.3 | 14.20 | 4998 |
+| 198 | 120 | still | 120.01 | 96.23 | 91.69 | 9.975 / 10.247 / 10.709 / 11.081 | 100.00% / 85.21% / 50.41% / 0.00% | 61.9 | 60.5 | 8.82 | 4986 |
+| 198 | 180 | still | 180.00 | 131.21 | 123.25 | 7.081 / 7.443 / 7.904 / 8.521 | 36.35% / 10.14% / 0.01% / 0.00% | 70.5 | 87.5 | 13.21 | 4990 |

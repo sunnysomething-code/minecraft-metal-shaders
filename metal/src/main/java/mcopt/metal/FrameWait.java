@@ -29,6 +29,37 @@ public final class FrameWait {
 		}
 	}
 
+	// Move only the requested high-rate software wait. Tick work can consume the
+	// available slack instead of adding its whole duration to the next GPU interval.
+	private static final boolean AFTER_TICK = Boolean.parseBoolean(System.getProperty("mcopt.metal.afterTickLimit", "true"));
+	private static int previousCap, pacedCap;
+	private static long deadline;
+
+	/** Called once after the client's ticks and before camera rotation and render timing. */
+	public static void afterTick(int cap) {
+		int requested = previousCap;
+		previousCap = pacedCap = 0;
+		if (!ENABLED || !AFTER_TICK || cap != requested || cap < 100 || cap >= 260 || vsyncDirect) {
+			deadline = 0;
+			return;
+		}
+		long now = System.nanoTime(), period = 1_000_000_000L / cap;
+		long target = deadline;
+		if (target == 0 || target - now > period || now - target >= period) target = now;
+		if (target > now) sleep(target - now);
+		deadline = target + period;
+		pacedCap = cap;
+	}
+
+	/** The actual limiter call arms one frame. Never carry a stale request through uncapped frames. */
+	public static boolean alreadyPaced(int fps) {
+		previousCap = fps;
+		boolean paced = fps == pacedCap;
+		if (!paced) deadline = 0;
+		pacedCap = 0;
+		return paced;
+	}
+
 	private static boolean vsyncDirect;
 	private static int vsyncRefreshHz;
 	private static boolean presentedVsync;

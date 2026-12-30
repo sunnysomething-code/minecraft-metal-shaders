@@ -49,6 +49,12 @@ class TimingChecks(unittest.TestCase):
                                             else "Invalid timing session"):
                     report(self.log, separate_streaming=True)
 
+    def test_movement_needs_completed_route(self):
+        self.log.write_text("Probe timing, validation off\nPROBE command route\nPROBE command bench 40\n"
+                            "PROBE sample start wall=10\nPROBE sample end wall=40010\n")
+        with self.assertRaisesRegex(ValueError, "Incomplete timing request"):
+            report(self.log)
+
     def test_renderer_error(self):
         self.log.write_text("Probe timing, validation off\nUnexpected Renderer error in render pass\n")
         with self.assertRaisesRegex(ValueError, "DH renderer failure"):

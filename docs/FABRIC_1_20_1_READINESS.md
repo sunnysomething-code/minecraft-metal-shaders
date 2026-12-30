@@ -4,9 +4,9 @@
 
 | RC2 item | Status | Acceptance condition |
 |---|---|---|
-| DH texture axes, target load and far opaque pass | Partially Verified | GPU readback, pass timings and stationary views passed. Recheck the near boundary during a camera sweep and one reload with the new variant. |
-| Tower objects | Partially Verified | Isolated pane and lantern match the observed shapes. Compare an aligned view with and without the fixture and moving clock hands before attributing every object. |
-| Moving shafts | Partially Verified | Resolve the fast-step shadow edge using finer camera steps and matched shaft controls. A repeatable discontinuity away from a physical occluder needs correction. |
+| DH texture axes, target load and far opaque pass | Verified | GPU readback and paired traces passed. Runs 193 and 194 matched the stepped forest route. After reload 194 returned to the same DH geometry and device allocation with no outstanding work. |
+| Tower objects | Partially Verified | The 196 fixture passed removal, replacement and two clock hand angles. The personal tower has no exact local world copy. No detached geometry in this test. |
+| Moving shafts | Partially Verified | Run 196 resolved a gradient in five finer steps, but matched positions differed on reversal. Isolate temporal history from exposure and changing clouds. |
 | Night colours | Verified | Three tint levels, saturation and reset match the intended upstream response. No global regrade. |
 | DH time to visible terrain | Partially Verified | Local preparation dominates measured upload time. Quantify the remaining worker delay separately from any server wait. No server testing authorized. |
 

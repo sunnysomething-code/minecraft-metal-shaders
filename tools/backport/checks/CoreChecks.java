@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.nio.file.Path;
+import mcopt.metal.FrameWait;
 import mcopt.metal.blaze.ClipDepth;
 import mcopt.metal.compat.dh.DhGeometry;
 import mcopt.metal.compat.dh.DhUniforms;
@@ -66,7 +67,38 @@ public final class CoreChecks {
 
 	}
 
+	// Exercise limiter transitions without sleeping or requiring native timer access.
+	private static void frameLimits() throws ReflectiveOperationException {
+		FrameWait.afterTick(180);
+		check(!FrameWait.alreadyPaced(180), "first cap request uses normal limiter");
+		FrameWait.afterTick(180);
+		check(FrameWait.alreadyPaced(180), "matching cap moved after ticks");
+		FrameWait.afterTick(120);
+		check(!FrameWait.alreadyPaced(120), "changing cap reanchors");
+		FrameWait.afterTick(120);
+		check(!FrameWait.alreadyPaced(240), "limit changed during rendering");
+		FrameWait.afterTick(260);
+		FrameWait.afterTick(240);
+		check(!FrameWait.alreadyPaced(240), "no stale deadline across uncapped frame");
+		FrameWait.afterTick(0);
+		check(!FrameWait.alreadyPaced(60), "menu fallback");
+		FrameWait.afterTick(60);
+		check(!FrameWait.alreadyPaced(60), "low cap uses polling limiter");
+		var setVsync = FrameWait.class.getDeclaredMethod("setVsync", boolean.class, int.class);
+		setVsync.setAccessible(true);
+		try {
+			setVsync.invoke(null, true, 180);
+			FrameWait.alreadyPaced(180);
+			FrameWait.afterTick(180);
+			check(!FrameWait.alreadyPaced(180), "direct VSync stays in control");
+		} finally {
+			setVsync.invoke(null, false, 0);
+			FrameWait.afterTick(0);
+		}
+	}
+
 	public static void main(String[] args) throws Exception {
+		frameLimits();
 		projection(new Matrix4f().setPerspective(1.3f, 1.7f, 0.05f, 4000), 0.05f, 4000);
 		projection(new Matrix4f().setFrustum(-1, 2, -3, 4, 1, 900), 1, 900);
 		projection(new Matrix4f().setOrtho(0, 854, 480, 0, 1000, 3000), 1000, 3000);

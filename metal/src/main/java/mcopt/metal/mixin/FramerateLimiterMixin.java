@@ -21,7 +21,10 @@ abstract class FramerateLimiterMixin {
 		double now = GLFW.glfwGetTime();
 		double period = 1.0 / fps;
 		double target = lastDrawTime + period;
-		if (FrameWait.skipForVsync(fps)) {
+		if (FrameWait.alreadyPaced(fps)) {
+			GLFW.glfwPollEvents();
+			lastDrawTime = GLFW.glfwGetTime();
+		} else if (FrameWait.skipForVsync(fps)) {
 			lastDrawTime = now;
 		} else {
 			// Long waits (e.g. a background window) must service GLFW events as in the 1.20.1 limiter.

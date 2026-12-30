@@ -84,8 +84,12 @@ def report(log, *, separate_streaming=False, show_pacing=False):
     require("Unexpected Renderer error" not in data, "DH renderer failure")
     starts, ends, timings, cpus = [], [], [], []
     phase = "idle"
+    route = False
     for line in data.splitlines():
-        if "PROBE command bench " in line:
+        if line.endswith("PROBE command route"):
+            require(phase == "idle" and not route, "Unexpected route request")
+            route = True
+        elif "PROBE command bench " in line:
             require(phase == "idle", "Overlapping timing requests")
             phase = "warmup"
         elif "PROBE INVALID" in line:
@@ -109,12 +113,17 @@ def report(log, *, separate_streaming=False, show_pacing=False):
             else:
                 require(phase == "active" and "PROBE sample end " in line, "Unexpected sample end")
                 ends.append(fields)
-                phase = "idle"
+                phase = "route" if route else "idle"
+        elif "PROBE route ticks=" in line:
+            require(phase == "route", "Unexpected movement summary")
+            ends[-1]["route"] = line.split("PROBE route ", 1)[1]
+            phase = "idle"
+            route = False
         elif "PROBE TIMING " in line:
             timings.append(dict(re.findall(r"(\w+)=([.\d]+)", line)))
         elif "PROBE process CPU " in line:
             cpus.append(float(line.split("CPU ")[1].split("%")[0]))
-    require(phase == "idle", "Incomplete timing request")
+    require(phase == "idle" and not route, "Incomplete timing request")
     files = sorted(log.parent.glob(log.stem + "-*-frames.ns"),
                    key=lambda p: int(p.name.split("-")[-2]))
     require(len(files) == len(starts) == len(ends) == len(timings) == len(cpus) > 0, "Incomplete windows")
@@ -144,6 +153,8 @@ def report(log, *, separate_streaming=False, show_pacing=False):
         gpu = mean(float(r["Device Utilization %"]) for r in rows)
         quarters = [round(1e9 / mean(dt[i*n//4:(i+1)*n//4])) for i in range(4)]
         print(memory_window(log.with_suffix(".memory.jsonl"), start, end))
+        if "route" in end:
+            print("Movement including streaming", end["route"], "DH uploads", int(end["dhUploads"]) - int(start["dhUploads"]))
         print(path.name, start["framebuffer"], "GL" if gl else start["worldSize"], n, "frames",
               *(f"{k}={v:.2f}" for k, v in values.items()))
         print("p50/p95/p99/max ms", *(f"{t:.3f}" for t in tails))

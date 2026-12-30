@@ -894,3 +894,11 @@ Completed three clean guarded timing windows, all dimensions saved and client an
 ## RC2 pacing investigation • 192
 
 Restored opt-in frame logging on the 1.20.1 swap path. Guarded build passed 867 production checks and the native GPU checks. Four frame report tests passed. Run 192 collected 12,584 rows, saved all dimensions and exited normally, 5,223 MiB peak footprint, no guard warnings. The [RC2 report](docs/FABRIC_1_20_1_RC2.md) separates the original pre-swap timing from the interval including blocking on prior submissions. Personal test latest.log remains dated 09:01 on December 30.
+
+## RC2 visual and GPU timing checks • 193–196
+
+Verified the stepped DH boundary and reload on the optimised renderer. Completed the Chipped lantern removal and replacement control and two powered clockwork hand poses. A narrower lateral test identified a direction-dependent brightness difference near the occlusion edge. No global shader change. Restored the four original binaries and helper in the disposable pack-dec27 copy. The isolated clock remains assembled. GPU completion at the 180 cap correlated strongly with client ticks. No reliable display timestamps. All four clients saved, no guard warnings.
+
+## RC2 pacing candidate • 197–199
+
+Phase197 passed 870 production target checks and the native GPU checks. Recompiled the limiter tests against the phase197 core. All 133 mapped targets and the five frame report tests passed. GPU completion gaps over 7 ms fell from 340 to 7 in matched 3,059-interval capped slices. The first clean control 198 saved normally. 199 saved after the idle cutoff, so its timings are excluded. The guard and reporting thresholds remain unchanged. See the RC2 report for scope.
