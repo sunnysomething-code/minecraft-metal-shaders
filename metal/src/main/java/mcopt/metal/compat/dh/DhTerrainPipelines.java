@@ -10,7 +10,7 @@ import org.lwjgl.system.MemoryUtil;
 /** Compile and cache the registered DH shaders against their real Metal vertex/output formats. */
 public final class DhTerrainPipelines implements AutoCloseable {
 	private static final List<String> SLOTS = List.of("vertSharedUniformBlock", "vertUniqueUniformBlock", "uLightMap", "fragUniformBlock", "uBlockAtlas");
-	private final long[][] pipelines = new long[3][2]; // [RGBA8/RGBA16Float/RG11B10Float][opaque/translucent]
+	private final long[][] pipelines = new long[3][3]; // [RGBA8/RGBA16Float/RG11B10Float][opaque/translucent/far opaque]
 	private final long context;
 	private boolean closed;
 
@@ -31,14 +31,15 @@ public final class DhTerrainPipelines implements AutoCloseable {
 		}
 	}
 
-	/** Prewarm both real pipelines during reload, before the first DH draw for this target format. */
+	/** Prewarm all terrain pipelines during reload, before the first DH draw for this target format. */
 	public void prepare(int format) {
 		if (closed) throw new IllegalStateException("DH terrain renderer closed");
-		pipeline(format, false);
-		pipeline(format, true);
+		pipeline(format, false, false);
+		pipeline(format, true, false);
+		pipeline(format, false, true);
 	}
 
-	long pipeline(int format, boolean water) {
+	long pipeline(int format, boolean water, boolean far) {
 		if (closed) throw new IllegalStateException("DH terrain pipelines closed");
 		int color = switch (format) {
 			case 70 -> 0;
@@ -46,7 +47,7 @@ public final class DhTerrainPipelines implements AutoCloseable {
 			case 92 -> 2;
 			default -> throw new IllegalArgumentException("Unexpected DH color format " + format);
 		};
-		int pass = water ? 1 : 0;
+		int pass = water ? 1 : far ? 2 : 0;
 		if (pipelines[color][pass] != 0) return pipelines[color][pass];
 		String name = water ? "distanthorizons:transparent_terrain" : "distanthorizons:opaque_terrain";
 		var variant = MetalShaderRegistry.get(name);
@@ -57,7 +58,8 @@ public final class DhTerrainPipelines implements AutoCloseable {
 			long error = stack.ncalloc(1, 4096, 1), vs = 0, fs = 0;
 			try {
 				vs = library(prefix + variant.vertex().apply(""), error);
-				fs = library(prefix + variant.fragment().apply(""), error);
+				String clip = far && !water ? "#define SHADE_DH_NOCLIP\n" : "";
+				fs = library(prefix + clip + variant.fragment().apply(""), error);
 				var desc = stack.mallocInt(37);
 				DhGeometry.writeLayout(desc);
 				desc.put(1).put(format).put(15).put(water ? 1 : 0);

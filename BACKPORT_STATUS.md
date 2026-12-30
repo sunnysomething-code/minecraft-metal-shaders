@@ -882,3 +882,11 @@ Confirmed the private DH far-fade target no longer loads previous contents and r
 ## RC2 pack-side work • 185–188
 
 Matched fresh RC1 timing confirms neutral throughput for the two DH changes. Isolated lateral camera, colour and light shaft evidence is in the RC2 report. Preserved original colour defaults and clarified the night control. The optional 1.2.2 VanillaBackport HUD hook removes a one-use cache in the dry leaf fallback. Bytecode checks and the isolated runtime passed. The affected allocation path disappeared from the DH worker profile. The follow-up resource reload settled successfully. Both worlds saved. 187 and 188 had no guard warnings.
+
+## RC2 opaque DH pass • 189–190
+
+clip190 passed the guarded offline build, 867 production bytecode checks and native GPU checks including all nine terrain pipelines. The opaque far variant avoids discard for provably unaffected meshes. The median native DH fragment interval fell 20.4% at the settled forest camera. See the [paired encoder measurements](docs/FABRIC_1_20_1_RC2.md). No projected FPS claim. Original fade and water behavior retained.
+
+## RC2 stop checkpoint • 191
+
+Completed three clean guarded timing windows, all dimensions saved and client and both samplers exited zero. Native 165.10 FPS / 107.18 low, 75% 204.80 / 118.79. Native 120 averaged 11.81 W estimated GPU power. No memory warnings or swap growth. See RC2 report and RC2-specific holds at the top of the readiness checklist. No release issued.

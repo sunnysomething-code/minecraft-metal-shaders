@@ -1,6 +1,16 @@
 # Fabric 1.20.1 release checklist
 
-**Controlled single-player testing recommended.** All essential local gates passed. See the [RC1 verification record](FABRIC_1_20_1_RC1.md) for the precise scope and hashes. Earlier records inside the immutable ZIP predate its launch test.
+**RC2 remains a development preview.** The checklist below applies to RC1. The RC2-specific decisions are in the [investigation report](FABRIC_1_20_1_RC2.md).
+
+| RC2 item | Status | Acceptance condition |
+|---|---|---|
+| DH texture axes, target load and far opaque pass | Partially Verified | GPU readback, pass timings and stationary views passed. Recheck the near boundary during a camera sweep and one reload with the new variant. |
+| Tower objects | Partially Verified | Isolated pane and lantern match the observed shapes. Compare an aligned view with and without the fixture and moving clock hands before attributing every object. |
+| Moving shafts | Partially Verified | Resolve the fast-step shadow edge using finer camera steps and matched shaft controls. A repeatable discontinuity away from a physical occluder needs correction. |
+| Night colours | Verified | Three tint levels, saturation and reset match the intended upstream response. No global regrade. |
+| DH time to visible terrain | Partially Verified | Local preparation dominates measured upload time. Quantify the remaining worker delay separately from any server wait. No server testing authorized. |
+
+**RC1 controlled single-player testing recommended.** All essential RC1 local gates passed. See the [RC1 verification record](FABRIC_1_20_1_RC1.md) for the precise scope and hashes. Earlier records inside the immutable ZIP predate its launch test.
 
 | Requirement | Status | Evidence or next condition |
 |---|---|---|

@@ -102,6 +102,7 @@ def main():
     parser.add_argument("--tested-mods", type=Path, required=True, help="Isolated production mods directory")
     parser.add_argument("--manifest", type=Path, required=True, help="Reviewed compatibility Markdown")
     parser.add_argument("--libraries", type=Path, default=ROOT / ".gradle/backport-gradle/caches/modules-2/files-2.1/org.lwjgl")
+    parser.add_argument("--rc2-preview", action="store_true", help="Include the RC2 investigation and mark as pre-release")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     # Record the packaging checkpoint. Equality with the actually launched binaries
@@ -117,6 +118,8 @@ def main():
              "PARITY.md": ROOT / "docs/FABRIC_1_20_1_PARITY.md",
              "BENCHMARKS.md": ROOT / "docs/FABRIC_1_20_1_BENCHMARKS.md",
              "LICENSE": ROOT / "LICENSE", "NOTICE": ROOT / "NOTICE"}
+    if args.rc2_preview:
+        files["RC2.md"] = ROOT / "docs/FABRIC_1_20_1_RC2.md"
     for path in (ROOT / "LICENSES").glob("*.txt"):
         files["LICENSES/" + path.name] = path
     for name in ("assemble_renderer.py", "prepare-copycats.py", "prepare-low-fire.py"):
@@ -152,6 +155,11 @@ def main():
         actual.append(f'| {meta["id"]} | {meta["version"]} | {digest(binary.read_bytes())} |')
     check(sorted(actual) == expected, "Isolated runtime does not match the manifest")
     payload = {name: path.read_bytes() for name, path in sorted(files.items())}
+    if args.rc2_preview:
+        preview = (b"**RC2 development preview.** See RC2.md for measurements and unresolved visual reports. "
+                   b"RC1 acceptance applies only to RC1. Use a separate disposable instance.\n\n")
+        for page in ("INSTALL.md", "READINESS.md", "CHANGELOG.md", "BENCHMARKS.md", "PARITY.md"):
+            payload[page] = preview + payload[page]
     payload.update(split_renderer(renderer, args.libraries))
     payload["REVISION.txt"] = revision
     for name, data in payload.items():

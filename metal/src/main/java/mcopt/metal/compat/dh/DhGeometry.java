@@ -24,6 +24,9 @@ public final class DhGeometry implements AutoCloseable {
 	private long sharedIndices;
 	private int sharedQuads;
 	private final boolean[] logged = new boolean[EDhApiTerrainRenderPass.values().length];
+	// Render-thread state. Only change PSO at a boundary, never reorder DH's draws.
+	private long normalPipeline, farPipeline, activePipeline, depth;
+	private float fadeEnd, offsetX, offsetZ;
 	private final DhApiVec3f modelOffset = new DhApiVec3f();
 	private final DhApiBeforeBufferRenderEvent.EventParam beforeBuffer = new DhApiBeforeBufferRenderEvent.EventParam();
 	private boolean closed;
@@ -125,7 +128,7 @@ public final class DhGeometry implements AutoCloseable {
 
 	public final class Buffer implements IDhApiVertexBufferWrapper {
 		private long vertices, indices;
-		private int vertexCount, indexedVertices;
+		private int vertexCount, indexedVertices, maxX, maxZ;
 		private boolean released;
 
 		private Buffer() {}
@@ -139,7 +142,17 @@ public final class DhGeometry implements AutoCloseable {
 			checkOpen();
 			if (count < 0 || count % 4 != 0 || source.remaining() != Math.multiplyExact(count, STRIDE))
 				throw new IllegalArgumentException("Invalid DH terrain vertex data");
+			// UShort3 coordinates are nonnegative. Use the actual uploaded range, including
+			// custom meshes. Publish bounds and storage under the same lock.
+			var data = source.duplicate().order(ByteOrder.nativeOrder());
+			int x = 0, z = 0;
+			for (int i = data.position(); i < data.limit(); i += STRIDE) {
+				x = Math.max(x, data.getChar(i));
+				z = Math.max(z, data.getChar(i + 4));
+			}
 			long next = upload(source);
+			maxX = x;
+			maxZ = z;
 			MetalCalls.mcl_release(vertices);
 			vertices = next;
 			vertexCount = count;
@@ -159,8 +172,21 @@ public final class DhGeometry implements AutoCloseable {
 		@Override
 		public synchronized int getVertexCount() { return vertexCount; }
 
+		// The entire mesh must lie beyond one side of the square enclosing the
+		// fade. This also bounds points inside triangles crossing the view frustum.
+		private boolean beyondFade(float x, float z, float end) {
+			return x > end || z > end || x + maxX < -end || z + maxZ < -end;
+		}
+
 		private synchronized void draw(long encoder) {
 			if (vertexCount == 0) return;
+			if (farPipeline != 0) {
+				long next = beyondFade(offsetX, offsetZ, fadeEnd) ? farPipeline : normalPipeline;
+				if (next != activePipeline) {
+					MetalCalls.mc_r_pipeline(encoder, next, depth, 1, 0, 0, 0, 3);
+					activePipeline = next;
+				}
+			}
 			int quads = vertexCount / 4;
 			long ibo = indices != 0 && indexedVertices >= vertexCount ? indices : sharedIndexBuffer(quads);
 			MetalCalls.mc_r_vertex_buffer(encoder, VERTEX_SLOT, vertices, 0);
@@ -183,8 +209,13 @@ public final class DhGeometry implements AutoCloseable {
 	/** Bind camera-relative model offsets at the shader's unique-uniform slot. Shared cameraPos must be zero.
 	 * Distant terrain ordering comes from DH. Reverse its container order only for transparent terrain. */
 	public void draw(long encoder, int uniqueSlot, RenderParam frame,
-			EDhApiTerrainRenderPass pass, IDhApiReadOnlyList<? extends IDhApiTerrainBufferContainer> containers) {
+			EDhApiTerrainRenderPass pass, IDhApiReadOnlyList<? extends IDhApiTerrainBufferContainer> containers,
+			long normal, long far, long depthState, float clip) {
 		if (closed || encoder == 0) throw new IllegalStateException("DH terrain has no active Metal pass");
+		normalPipeline = activePipeline = normal;
+		farPipeline = far;
+		depth = depthState;
+		fadeEnd = clip * 1.5f + 1; // includes the ±0.01 vertex displacement and float error
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			var model = stack.callocFloat(4);
 			long address = MemoryUtil.memAddress(model);
@@ -196,6 +227,8 @@ public final class DhGeometry implements AutoCloseable {
 				modelOffset.y = (float)(corner.y - frame.exactCameraPosition.y);
 				modelOffset.z = (float)(corner.z - frame.exactCameraPosition.z);
 				model.put(0, modelOffset.x).put(1, modelOffset.y).put(2, modelOffset.z);
+				offsetX = modelOffset.x;
+				offsetZ = modelOffset.z;
 				beforeBuffer.update(frame, modelOffset);
 				try {
 					ApiEventInjector.INSTANCE.fireAllEvents(DhApiBeforeBufferRenderEvent.class, beforeBuffer);
@@ -219,6 +252,8 @@ public final class DhGeometry implements AutoCloseable {
 					}
 				}
 			}
+		} finally {
+			if (activePipeline != normal) MetalCalls.mc_r_pipeline(encoder, normal, depthState, 1, 0, 0, 0, 3);
 		}
 	}
 

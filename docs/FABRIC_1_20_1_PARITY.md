@@ -101,3 +101,7 @@ Inspected settled post-reload 173-3 Auto and 173-4 Native at the same pose. Tree
 ### 175 — release extraction
 
 Inspected the settled 1080p factory captures 175-2, 175-3 and 175-6. Before reload, after reload and after reopening, the shafts and rotating cogs aligned with the mounted assembly, textured test blocks and ground. Distant snow and the cloud field remained present. Matching camera and 201 DH draws in all three views. No new material or alignment defect found here. Preserve the raw sunset warnings and physical EDR limitation above.
+
+### RC2 preview evidence
+
+The 186 colour fixture verified the upstream Purkinje response at three strengths and restored nine patch means. Keep the original defaults. A normal lateral sweep showed smooth light shafts at both render scales. One faster sweep crossed an abrupt change at a shadow edge. This remains an open reproduction question. The 189/190 native comparison retained 195 DH draws and matched distant terrain orientation with a more selective opaque fade path. See the RC2 report for the scope of these tests.

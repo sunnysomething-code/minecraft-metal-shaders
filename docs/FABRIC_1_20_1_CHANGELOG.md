@@ -21,3 +21,11 @@ This development series targets Minecraft 1.20.1, Fabric Loader 0.19.5, ARM64 Ja
 * The compatibility adapter closes Porting Lib Models 2.3.13+1.20.1 readers after parsing, releases the previous owo-lib 0.11.2+1.20 blur target on reload and avoids repeated shader registration in the known Fabric Rendering 3.0.10+54550fb677 injection sequence.
 * Close the readers used by Porting Lib OBJ Loader 2.3.13+1.20.1 and Trinkets 3.7.2 for JSON lookups. Shader history checks now allow detached client levels to be collected.
 * Release Fabric Resource Loader 0.11.13+1252e76c77 lookup lists after the call while preserving nested requests. Updated the isolated compatibility checks for NoodleChecklist 0.3.2, No Resource Pack Warnings 1.3.1 and the Starry packs.
+
+## RC2 development preview after RC1
+
+* Skip the private far-fade attachment load. Interpolate only the two unwrapped texture axes for each DH face and preserve the derivatives used for mip selection.
+* Enable opaque hidden-surface removal beyond the near fade where all mesh coordinates justify it. Preserve the original fade and translucent paths.
+* Avoid allocating a disposable tint cache per VanillaBackport 1.2.2 dry foliage fallback with the matching HUD adapter.
+* Clarify the night blue tint control in the settings help. Shader defaults remain unchanged.
+* Keep the RC1 Java profile, memory safeguards and adapter dependencies. The development filenames are reused. Verify the hashes before replacing the four files in an isolated copy.

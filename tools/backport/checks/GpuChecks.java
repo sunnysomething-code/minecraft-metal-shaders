@@ -110,6 +110,18 @@ public final class GpuChecks {
 	}
 
 	private static void checkQuadSharing(DhGeometry dh, DhGeometry.Buffer mesh) throws ReflectiveOperationException {
+		var outside = mesh.getClass().getDeclaredMethod("beyondFade", float.class, float.class, float.class);
+		outside.setAccessible(true);
+		CoreChecks.check((boolean) outside.invoke(mesh, 202f, 0f, 201f), "far positive X");
+		CoreChecks.check(!(boolean) outside.invoke(mesh, 201f, 0f, 201f), "fade margin");
+		var vertices = ByteBuffer.allocate(131).order(java.nio.ByteOrder.nativeOrder());
+		vertices.position(3);
+		vertices.putShort(3 + 7 * 16, (short)65535).putShort(3 + 4, (short)64);
+		mesh.uploadVertexBuffer(vertices, 8);
+		CoreChecks.check(vertices.position() == 3 && !(boolean) outside.invoke(mesh, -500f, -265f, 201f), "unsigned mesh spans fade");
+		CoreChecks.check((boolean) outside.invoke(mesh, -500f, -266f, 201f), "far negative Z");
+		mesh.uploadVertexBuffer(ByteBuffer.allocateDirect(128), 8);
+		CoreChecks.check((boolean) outside.invoke(mesh, -500f, 0f, 201f), "bounds replaced with mesh");
 		var indices = mesh.getClass().getDeclaredField("indices");
 		indices.setAccessible(true);
 		var shared = DhGeometry.class.getDeclaredMethod("sharedIndexBuffer", int.class);
@@ -242,7 +254,7 @@ public final class GpuChecks {
 			}
 			target.resize(3, 4);
 			frames.drain();
-			System.out.println("Passed Metal JNI framebuffer checks, DH atlas mip readback and six original DH Metal pipelines.");
+			System.out.println("Passed Metal JNI framebuffer checks, DH atlas mip readback and nine DH Metal pipelines.");
 			BlazeShaderChecks.verify(frames);
 		} finally {
 			MetalCalls.mcl_release(readback);

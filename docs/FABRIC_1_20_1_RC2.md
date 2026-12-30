@@ -71,19 +71,6 @@ Tracked the centres of five log faces 11.5 blocks away over six consecutive fram
 
 Colour and camera → Night blue tint sets the original Purkinje gain. Default 100%, 50%, then 0% yielded green wool patch RGB 17/30/23, 15/32/15 and 13/34/8. Saturation at 120% with default tint changed that sample to 15/30/22. Both resets matched the original nine patch means. Lowering tint retains night colour without changing saturation everywhere. Preserve upstream defaults. The personal log recorded SDR, 1.0 EDR headroom. It had no newer modification since the first review. The historical native abort still lacks a Java caller.
 
-## Untraced controls after recovery
-
-Each row is a separate 40-second window. Same schedule in both processes, 75% uncapped, native uncapped, native capped. Both used the same disposable copy, with a small difference in active DH geometry across sessions (under 0.1%). Compare with the earlier Mellow test cautiously. It ran in a different time window, with different effects and no generic DH objects. The first run encountered heavier system compression. No guard warnings, normal thermal state and no swap growth.
-
-| Run | Internal | Cap | FPS | 1% low | p50 / p95 / p99 / max ms | CPU % | GPU % | GPU W | Peak footprint MiB |
-|---|---|---|---:|---:|---|---:|---:|---:|---:|
-| RC1 185 | 75% | Open | 185.16 | 102.17 | 5.270 / 7.757 / 8.961 / 15.953 | 98.1 | 99.7 | 14.07 | 4845 |
-| RC1 185 | Native | Open | 150.08 | 92.87 | 6.538 / 9.139 / 10.051 / 22.397 | 90.9 | 92.5 | 15.12 | 4948 |
-| RC1 185 | Native | 120 | 120.00 | 94.45 | 8.303 / 10.226 / 10.529 / 10.755 | 76.1 | 85.8 | 12.42 | 4945 |
-| dh183 184 | 75% | Open | 184.86 | 100.02 | 5.298 / 8.092 / 9.164 / 15.334 | 105.7 | 99.2 | 13.58 | 4730 |
-| dh183 184 | Native | Open | 150.14 | 87.08 | 6.523 / 9.455 / 10.445 / 22.696 | 93.6 | 99.7 | 14.86 | 4827 |
-| dh183 184 | Native | 120 | 120.00 | 90.65 | 8.316 / 10.394 / 10.788 / 13.495 | 79.6 | 83.7 | 12.25 | 4822 |
-
 ## Cached terrain timing and the foliage adapter
 
 Run 187 recorded about 104 ms vertex and 20 ms index upload time summed across the 64 to 96 switch. Geometry quiet took 7.353 s, plus 3.149 s of settling. DH preparation summed to 30.67 worker-seconds including 13.53 worker-seconds inside the column mesh builder. Sums across threads are not wall time. 3,557 of 3,719 sampled render loader stacks during the separate profiled switch sequence included getAndBuildRenderData. The expensive work includes preparing neighbouring sections, resolving biome tints and constructing vertical faces. Section bounds could reject only 21,548 of 4,316,812 opaque vertices at the base camera. Finer 2,048-vertex batches projected 189,348 rejected vertices at the cost of raising draws from 98 to 126 and additional work on upload. No culling changes.
@@ -91,3 +78,32 @@ Run 187 recorded about 104 ms vertex and 20 ms index upload time summed across t
 The HUD compatibility adapter targets only VanillaBackport 1.2.2 and the exact disposable cache instruction sequence. It leaves the null-world branch, biome-specific rules, original tint function and input position unchanged. It stores no new colour data. Offline bytecode verification covered an unmatched method, repeated application, stack verification and the original override call. Three custom dry foliage rules loaded and the runtime reported application on a DH worker. A resource reload settled with distant geometry visible. No unsupported replacement of the mod JAR.
 
 Two separate 27-second JFR profiles recorded 954 versus zero allocation samples for the one-use cache in getAverageDryFoliageColor on DH render loader threads. Sampled weight there was 3,177.8 versus 0 MiB. These are estimates of temporary allocations and cannot be interpreted as retained heap or steady-state memory savings. Non-JFR 64 → 96 → 64 geometry quiet times were 7.353 / 4.853 s before and 7.251 / 4.800 s after. The profiled expansion itself took longer after the change. No reliable loading speedup established. These tests used existing terrain and did not measure network transfer or new terrain generation.
+
+## DH opaque fragment work • 189 and 190
+
+Matched native 1920 × 1080 encoder traces, 1,400 submissions per client ending 150 before shutdown. Identify the DH pass by its clear with depth directly before the private fullscreen far fade. Both views settled at 195 indexed DH draws, 4,483,744 vs 4,485,624 vertices. Neither trace is an FPS benchmark.
+
+| GPU interval | Median before / after, µs | p90 before / after, µs |
+|---|---:|---:|
+| Vertex | 993.90 / 982.20 | 1066.57 / 1056.08 |
+| Fragment | 1035.30 / 824.35 | 1109.28 / 881.26 |
+
+The median fragment interval fell 20.4%. The three successive thirds measured 1034, 1037, 1036 µs before and 825, 827, 822 µs after. GPU stages can overlap. Do not add these intervals or extrapolate the percentage to whole frames.
+
+The new opaque variant uses the original shader without a discard only when every vertex lies beyond the same side of the square enclosing the 1.5× fade radius, plus a block for the 0.01 offset and precision. The interpolated position stays in that half-space. There the dither cannot reject a fragment, since the largest threshold is 15/16 + 0.001. All other draws keep the original fade, including water, wireframe and curved terrain. No geometry sorting, reduced distance or temporal changes. The measured result is consistent with earlier hidden-surface removal. We did not measure individual rejection counts or DRAM bandwidth.
+
+Checked unsigned high coordinates, nonzero buffer position, fade margins and replacement bounds. All three formats compiled on the M6 with the three terrain variants. Matched settled captures show the same terrain and horizon. Time-varying clouds, particles and small differences in active mesh counts preclude claiming identical gameplay frames. Guard peak for 190 was 5,034 MiB, zero warnings and a saved world.
+
+## Clean gameplay measurements • 191
+
+Same schedule as 185, no encoder trace or Metal validation. Three 40 s windows. Each settled view had 195 DH draws. Only the native open sample included background updates, with 64 uploads in both 185 and 191. The latter gained four vertices. Initial readiness took 11.698 s including 8.498 s of camera movement and 3.200 s until settled. This cached scene was already largely available by the end of the transition.
+
+| Internal | Cap | FPS | 1% low | p50 / p95 / p99 / max ms | CPU % | GPU % | GPU W | Peak footprint MiB |
+|---|---|---:|---:|---|---:|---:|---:|---:|
+| 75% | Open | 204.80 | 118.79 | 4.815 / 7.246 / 7.957 / 15.447 | 103.9 | 95.0 | 14.86 | 5033 |
+| Native | Open | 165.10 | 107.18 | 5.988 / 8.340 / 8.848 / 15.076 | 101.7 | 100.0 | 16.02 | 4912 |
+| Native | 120 | 120.00 | 93.69 | 8.314 / 10.097 / 10.341 / 19.431 | 71.4 | 75.2 | 11.81 | 4886 |
+
+Against RC1 run 181 the open averages rose 3.0% and 3.6% respectively. Against 185 the differences were +10.6% and +10.0%. Different compression and clocks can influence these single windows. Native capped estimated GPU power was 3.7% below 181 and 4.9% below 185, with one 19.431 ms outlier. Native open power was essentially unchanged from 181. No consistent improvement in 1% lows across controls. Averages remain 9.8% and 27.3% below Mellow 180, which omitted the unsupported DH generic-object pass. No temperature in degrees was available. Thermal state stayed nominal. Guard peak compression 2,095 MiB, swap unchanged at 221 MiB, no warnings. All dimensions saved.
+
+Tested renderer SHA-256 `2523575729163eb750e3357b7faa7fa8a02c287d99ee92db48602e03e8b00018`, HUD `532b6adef1d203b07b48e01278d29d938dfbcbdcb4826d89d2212cbc38df0f63`. Axiom and maps unchanged. No release approval or final package.
