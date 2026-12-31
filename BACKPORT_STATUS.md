@@ -918,3 +918,7 @@ Direct VSync at 180 Hz delivered 7,034 positive drawable timings out of 7,034 re
 ## RC2 movement controls • 209–210
 
 The guard stopped 209 on compressor use and the isolated save completed. Both missing 208 controls passed in a new guarded session. Direct VSync travel averaged 173.95 FPS with 83.30 / 41.83 FPS lows and a 63.491 ms maximum. The 120 FPS control held 120.00. See docs/FABRIC_1_20_1_RC2.md. The late return slowdown and individual outliers still require separate explanations. Existing RC1 package unchanged.
+
+## RC2 first-use movement stalls • 211–213
+
+Confirmed synchronous Tool Trims crossbow loading in a moving render interval. Moved the two large ranged weapon model trees into the normal cache rebuild with Tool Trims and the explicit ModernFix dynamic resource configuration. Verified startup and live reload identities, no repeated slow lookup, 7044 positive presentations in 213, no swap, guard warnings or outstanding work at settled endpoints. Build trim213 passed 872 bytecode checks. Keep the 162.170 ms observation in 208 unattributed. No change to graphics quality, memory settings, the limiter or Xaero calibration.

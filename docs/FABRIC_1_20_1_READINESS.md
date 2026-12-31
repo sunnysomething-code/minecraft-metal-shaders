@@ -10,6 +10,7 @@
 | Night colours | Verified | Three tint levels, saturation and reset match the intended upstream response. No global regrade. |
 | Map calibration | Verified | 206 passed the cached travel route, map view and return without any in-route GPU drains. Actual readbacks stay synchronous. Measure uncached travel separately for frame pacing. |
 | DH time to visible terrain | Partially Verified | Local preparation dominates measured upload time. Quantify the remaining worker delay separately from any server wait. No server testing authorized. |
+| Tool Trims first-use stall | Verified | 212 confirmed a 20.264 ms crossbow lookup. 213 reused the two models during travel and returned fresh identities after reload. This addresses one cause of stalls. |
 | Capped gameplay and streaming | Partially Verified | 198 and 200 improved stationary p99 in both 180 repeats. Capped motion averaged 178.06 with 106.93 / 79.88 FPS lows. Retain all travel stalls. Check fresh terrain, dense machinery and the GPU cost of the return leg before sign-off. |
 | Release binaries | Unverified | Rebuild and verify the final changes outside Loom after visual and performance acceptance. Keep the RC1 archive intact. |
 

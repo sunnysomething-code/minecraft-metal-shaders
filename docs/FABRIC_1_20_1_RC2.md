@@ -231,3 +231,20 @@ A private helper marks each GameRenderer return against its upcoming submission.
 The 40.02 ms interval ending at +22.893 s was in a mob's ItemInHandLayer. Six samples showed ZIP reads via Porting Lib, ModernFix first-use model resolution, generated item edge construction, FerriteCore deduplication and Indigo's first render. Render thread allocation was 39,752 KiB, CPU 30.27 ms, render 36.65 ms. A 2.9 ms G1 pause overlapped. The preceding swap had no measured in-flight, drawable or drain wait. This explains a specific long frame and does not retrospectively identify the 208 or 210 stalls. Later spikes included 6–7 ms in-flight waits in reflective views.
 
 Among 7021 scheduled presentations in the travel span, CPU submit and GPU completion rates were 175.76 and 175.74 Hz. Positive drawable rate was 161.14 Hz (6437 positive). Median / p95 flipFrame return to next presented drawable 26.946 / 29.115 ms. This proxy starts after the second poll in vanilla flipFrame. The software limiter can poll again. No physical input or panel response is measured. Saved and exited with no swap, warnings or GPU drains.
+
+## Held weapon loading • 212–213
+
+212 repeated direct VSync movement with a timer around ItemModelShaper's ItemStack lookup. Pillagers were present in the isolated route region. Tool Trims 3.0.7 supplies 245 crossbow overrides and 163 bow overrides. At +24.013 s the 34.77 ms render interval contained a **20.264 ms crossbow lookup** and 39,788 KiB of allocations on the render thread. The stacks included item model baking and deduplication. No GC coincided. The diagnostic itself requested thread dumps. A different 19.46 ms frame at +5.461 s reached Jade's first tooltip font construction.
+
+With the documented dynamic-resources JVM property, ModernFix and Tool Trims, trim213 resolves those two weapon trees through Minecraft's ItemModelShaper after the normal resource reload cache rebuild. This moves work to loading. It adds no independent cache, resource reads outside the loader, changes to override predicates or per-frame checks.
+
+* The offline build passed 872 intermediary bytecode checks across 123 targets, the guarded-call audit, Metal readbacks, stage cache checks and all 89 program libraries. Renderer SHA-256 `ead1e37300f76c9d93fb8f25be145a007e29308466bc5eea7f3ff363be611132`.
+* In 213, measuring the inner Item overload, startup cost 16.391 ms crossbow and 10.485 ms bow. Neither had a slow lookup on the 800-tick route. Subsequent valid model identities matched the initial values (3.083 and 0.875 µs). A live reload built **different** identities in 15.338 and 10.168 ms. Settled lookups returned those replacements in 2.000 and 0.250 µs. Zero pending or deferred work at both settled captures. Peak including reload 6454 MiB footprint and 3473 MiB compressor. No pressure warnings or swap. All dimensions saved.
+* The longest **instrumented** interval fell from 34.77 to 15.12 ms. These windows measure different timer sites and the visible mobs can vary. They prove that the model work moved, without establishing a general FPS gain. The 208 stall has no stack trace and remains unattributed.
+
+| Diagnostic | Positive / scheduled | CPU submit / GPU completion / positive display Hz | Display gaps >5.56 ms | Longest gap | Poll boundary to positive display p50 / p95 |
+|---|---:|---|---:|---:|---:|
+| 212 direct | 7040 / 7040 | 176.22 / 176.22 / 176.22 | 146 / 7039 | 27.778 ms | 26.544 / 27.053 ms |
+| 213 direct | 7044 / 7044 | 176.34 / 176.34 / 176.34 | 144 / 7043 | 16.667 ms | 26.549 / 27.058 ms |
+
+These results support keeping direct VSync available at 180 Hz. They do not establish adaptive refresh operation, perfect delivery or a benefit from more queueing.
