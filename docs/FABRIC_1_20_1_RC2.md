@@ -210,3 +210,24 @@ Phase197 and maps205 with the clean helper. Three completed 40 s VSync-off sampl
 | Open travel | 186.23 | 102.88 | 93.75 | 8.060 / 9.233 / 10.322 / 11.597 | 37.34% |
 
 The 162.170 ms interval at +27.913 s in 180 travel remains unexplained. The ten-second lifecycle bucket containing it had just 16 ms total GC. Normal pressure, no swap. The open pass did not repeat that stall. Both traversals recorded 800 ticks with no absent centre chunks. Do not infer causality. VSync on was interrupted before sampling. No 120 sample in 208. Exit 0 with all dimensions saved, 5,449 MiB peak footprint, 2,814 MiB peak compressor and no guard warnings.
+
+## Completed missing controls • 209–210
+
+209 reached the compressor warning threshold on three samples during startup, saved and exited before any timing window. Kernel pressure stayed normal and swap stayed zero. After separate preflights showed restored headroom, 210 ran the two missing windows. Unchanged phase197 and maps205, 1920 × 1080, 1440 × 810 internal, 8 + 64 chunks, cap as shown. No validation, GPU timers, frame logs or stack sampler. Readiness checks and 10 s warmup outside each 40 s sample. Both strict frame and lifecycle reports passed. These are render intervals. Keep 208 separate.
+
+| Setting | FPS | 1% / 0.1% lows | p95 / p99 / p99.9 / max ms | >5.56 / 6.94 / 8.33 / 16.67 ms | Process CPU | Device GPU | Estimated GPU W | Peak footprint MiB |
+|---|---:|---:|---|---|---:|---:|---:|---:|
+| 180 direct VSync travel | 173.95 | 83.30 / 41.83 | 8.655 / 9.790 / 14.622 / 63.491 | 48.94% / 15.97% / 7.26% / 0.09% | 183.9% | 97.7% | 14.54 | 4994 |
+| 120 VSync off still | 120.00 | 107.79 / 96.56 | 8.627 / 8.904 / 10.172 / 10.631 | 100% / 99.79% / 53.75% / 0% | 81.5% | 71.2% | 9.35 | 5004 |
+
+Travel had 294 DH uploads, 800 movement ticks and no missing centre chunks. Quarter rates rounded to 179, 178, 179 and 160 FPS. Six intervals exceeded 1/60 s including a 63.491 ms frame ending at +14.484 s. This differs from the timing and location of the 162.170 ms interval in 208. Neither has stack evidence. Guard peak 5009 MiB, compressor 2482 MiB, thermal state 0, zero swap and warnings. All dimensions saved.
+
+The earlier 206 and 207 traces also allow per-frame submission-to-presentation comparisons. Among positive timestamps the median and p95 were 23.747 / 26.393 ms queued and 21.372 / 21.538 ms direct. These omit input and CPU preparation. Unreported drawable times have no latency estimate.
+
+## Bounded movement diagnosis • 211
+
+A private helper marks each GameRenderer return against its upcoming submission. During the timed window a daemon samples the render stack after 12 ms without a mark, at most six times per stall and 96 total, for at most 90 s. It discards samples crossing a frame boundary. Marks and stacks are written after sampling. JVM GC and safepoint logs are independent. Stack collection can perturb a long interval (including ThreadDump safepoints). Use this only for attribution. The recorded 7030 intervals match successive mark differences exactly.
+
+The 40.02 ms interval ending at +22.893 s was in a mob's ItemInHandLayer. Six samples showed ZIP reads via Porting Lib, ModernFix first-use model resolution, generated item edge construction, FerriteCore deduplication and Indigo's first render. Render thread allocation was 39,752 KiB, CPU 30.27 ms, render 36.65 ms. A 2.9 ms G1 pause overlapped. The preceding swap had no measured in-flight, drawable or drain wait. This explains a specific long frame and does not retrospectively identify the 208 or 210 stalls. Later spikes included 6–7 ms in-flight waits in reflective views.
+
+Among 7021 scheduled presentations in the travel span, CPU submit and GPU completion rates were 175.76 and 175.74 Hz. Positive drawable rate was 161.14 Hz (6437 positive). Median / p95 flipFrame return to next presented drawable 26.946 / 29.115 ms. This proxy starts after the second poll in vanilla flipFrame. The software limiter can poll again. No physical input or panel response is measured. Saved and exited with no swap, warnings or GPU drains.

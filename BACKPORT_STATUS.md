@@ -914,3 +914,7 @@ The most expensive return view looked across reflective water towards ice. Rejec
 ## RC2 direct VSync and requested pause • 207–208
 
 Direct VSync at 180 Hz delivered 7,034 positive drawable timings out of 7,034 requests, p95 5.556 ms in 207. Run 208 saved cleanly on request after three complete unprofiled windows. The 162.170 ms travel outlier is retained. Its cause remains open. No final RC2 binaries. Recovery and remaining tests are in NEXT_STEPS.md.
+
+## RC2 movement controls • 209–210
+
+The guard stopped 209 on compressor use and the isolated save completed. Both missing 208 controls passed in a new guarded session. Direct VSync travel averaged 173.95 FPS with 83.30 / 41.83 FPS lows and a 63.491 ms maximum. The 120 FPS control held 120.00. See docs/FABRIC_1_20_1_RC2.md. The late return slowdown and individual outliers still require separate explanations. Existing RC1 package unchanged.

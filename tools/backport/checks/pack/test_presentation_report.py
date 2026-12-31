@@ -5,10 +5,23 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from presentation_report import presentation_stats, report
+from presentation_report import delays, presentation_stats, report
 
 
 class PresentationChecks(unittest.TestCase):
+    def test_lag_pairs_use_same_drawable(self):
+        events = [
+            {"submit": 1000000, "display": 10000000},
+            {"submit": 4000000, "display": 0},
+            {"submit": 7000000, "display": 12000000},
+            {"submit": 0, "display": 15000000},
+            {"submit": 11000000, "display": 17000000},
+        ]
+        self.assertEqual(delays(events, "submit", "display"), (3, 6, 6, 6))
+        self.assertIsNone(delays(events, "poll", "display"))
+        with self.assertRaisesRegex(ValueError, "Reversed"):
+            delays(events, "display", "submit")
+
     def test_absent_times(self):
         self.assertIsNone(presentation_stats([0, 0, 0]))
         self.assertIsNone(presentation_stats([0, 2, 0]))
