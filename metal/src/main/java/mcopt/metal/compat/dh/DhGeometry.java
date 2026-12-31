@@ -26,7 +26,8 @@ public final class DhGeometry implements AutoCloseable {
 	private final boolean[] logged = new boolean[EDhApiTerrainRenderPass.values().length];
 	// Render-thread state. Only change PSO at a boundary, never reorder DH's draws.
 	private long normalPipeline, farPipeline, activePipeline, depth;
-	private float fadeEnd, offsetX, offsetZ;
+	private float fadeEnd, offsetX, offsetY, offsetZ;
+	private boolean rejectBackFaces;
 	private final DhApiVec3f modelOffset = new DhApiVec3f();
 	private final DhApiBeforeBufferRenderEvent.EventParam beforeBuffer = new DhApiBeforeBufferRenderEvent.EventParam();
 	private boolean closed;
@@ -129,6 +130,7 @@ public final class DhGeometry implements AutoCloseable {
 	public final class Buffer implements IDhApiVertexBufferWrapper {
 		private long vertices, indices;
 		private int vertexCount, indexedVertices, maxX, maxZ;
+		private DhFaceRanges ranges;
 		private boolean released;
 
 		private Buffer() {}
@@ -150,7 +152,9 @@ public final class DhGeometry implements AutoCloseable {
 				x = Math.max(x, data.getChar(i));
 				z = Math.max(z, data.getChar(i + 4));
 			}
+			var faces = DhFaceRanges.scan(data);
 			long next = upload(source);
+			ranges = faces;
 			maxX = x;
 			maxZ = z;
 			MetalCalls.mcl_release(vertices);
@@ -188,10 +192,21 @@ public final class DhGeometry implements AutoCloseable {
 				}
 			}
 			int quads = vertexCount / 4;
+			int hidden = rejectBackFaces && ranges != null && indices == 0
+				? ranges.hidden(offsetX, offsetY, offsetZ) : 0;
 			long ibo = indices != 0 && indexedVertices >= vertexCount ? indices : sharedIndexBuffer(quads);
 			MetalCalls.mc_r_vertex_buffer(encoder, VERTEX_SLOT, vertices, 0);
 			MetalCalls.mc_r_index(encoder, ibo, 1);
-			MetalCalls.mc_r_draw_indexed(encoder, quads * 6, 1, 0, 0, 0);
+			// Merge adjoining visible runs. Offsets are in indices, not bytes.
+			int first = 0;
+			while (hidden != 0) {
+				int skip = Integer.numberOfTrailingZeros(hidden);
+				int end = skip == 0 ? 0 : ranges.end(skip - 1);
+				if (end > first) MetalCalls.mc_r_draw_indexed(encoder, end - first, 1, first, 0, 0);
+				first = ranges.end(skip);
+				hidden &= hidden - 1;
+			}
+			if (first < quads * 6) MetalCalls.mc_r_draw_indexed(encoder, quads * 6 - first, 1, first, 0, 0);
 		}
 
 		@Override
@@ -202,6 +217,7 @@ public final class DhGeometry implements AutoCloseable {
 			MetalCalls.mcl_release(vertices);
 			MetalCalls.mcl_release(indices);
 			vertices = indices = 0;
+			ranges = null;
 			vertexCount = indexedVertices = 0;
 		}
 	}
@@ -214,6 +230,9 @@ public final class DhGeometry implements AutoCloseable {
 		if (closed || encoder == 0) throw new IllegalStateException("DH terrain has no active Metal pass");
 		normalPipeline = activePipeline = normal;
 		farPipeline = far;
+		// A far variant is provided only for flat, filled, back-culled terrain.
+		rejectBackFaces = far != 0 && pass == EDhApiTerrainRenderPass.OPAQUE
+			&& DhFaceRanges.perspective(frame.dhMvmProjMatrix);
 		depth = depthState;
 		fadeEnd = clip * 1.5f + 1; // includes the ±0.01 vertex displacement and float error
 		try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -228,6 +247,7 @@ public final class DhGeometry implements AutoCloseable {
 				modelOffset.z = (float)(corner.z - frame.exactCameraPosition.z);
 				model.put(0, modelOffset.x).put(1, modelOffset.y).put(2, modelOffset.z);
 				offsetX = modelOffset.x;
+				offsetY = modelOffset.y;
 				offsetZ = modelOffset.z;
 				beforeBuffer.update(frame, modelOffset);
 				try {

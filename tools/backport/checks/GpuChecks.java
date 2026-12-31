@@ -109,7 +109,115 @@ public final class GpuChecks {
 		}
 	}
 
+	private static void checkFaceRanges(DhGeometry.Buffer mesh) throws ReflectiveOperationException {
+		var field = mesh.getClass().getDeclaredField("ranges");
+		field.setAccessible(true);
+		var hidden = field.getType().getDeclaredMethod("hidden", float.class, float.class, float.class);
+		var end = field.getType().getDeclaredMethod("end", int.class);
+		hidden.setAccessible(true);
+		end.setAccessible(true);
+		var data = ByteBuffer.allocateDirect(3 + 6 * 64).order(java.nio.ByteOrder.nativeOrder());
+		data.position(3);
+		// Opposite windings for each axis. Leave the sign bit of every face tag clear.
+		for (int dir = 0; dir < 6; dir++) {
+			int axis = dir / 2;
+			for (int k = 0; k < 4; k++) {
+				int j = (dir & 1) == 0 ? (4 - k) % 4 : k;
+				int base = 3 + dir * 64 + k * 16;
+				data.putChar(base + axis * 2, (char) 8);
+				data.putChar(base + (axis + 1) % 3 * 2, (char) (j == 1 || j == 2 ? 2 : 0));
+				data.putChar(base + (axis + 2) % 3 * 2, (char) (j >= 2 ? 1 : 0));
+				data.put(base + 13, (byte) ((axis + 2) % 3 * 2));
+			}
+		}
+		mesh.uploadVertexBuffer(data.asReadOnlyBuffer(), 24);
+		var faces = field.get(mesh);
+		CoreChecks.check(data.position() == 3 && faces != null, "DH grouped faces");
+		CoreChecks.check((int) hidden.invoke(faces, 0f, -16f, -8f) == 6, "DH X+ and Y- back-facing, edge-on Z");
+		CoreChecks.check((int) hidden.invoke(faces, -16f, 0f, 0f) == 41, "DH X-, Y+, Z+ back-facing");
+		CoreChecks.check((int) hidden.invoke(faces, -10f, -6f, -8f) == 0, "DH conservative camera margin");
+		for (int i = 0; i < 6; i++)
+			CoreChecks.check((int) end.invoke(faces, i) == 6 * (i + 1), "DH face index offset");
+		data.put(3 + 7, (byte) 1);
+		mesh.uploadVertexBuffer(data, 24);
+		CoreChecks.check(field.get(mesh) == null, "DH non-planar micro offsets retain original draw");
+		data.put(3 + 7, (byte) 0).putChar(3, (char) 9);
+		mesh.uploadVertexBuffer(data, 24);
+		CoreChecks.check(field.get(mesh) == null, "DH sloped geometry retains original draw");
+	}
+
+	// Identical input for native back-face culling alone and software range
+	// rejection followed by the same native culling. Both visible runs start
+	// at nonzero index offsets. Blue back faces must never replace red/green.
+	private static void checkRangedDraw(MetalSubmission frames, MetalAttachments target, long readback)
+			throws ReflectiveOperationException {
+		long context = frames.context(), library = 0, pipeline = 0, depth = 0;
+		try (var stack = org.lwjgl.system.MemoryStack.stackPush();
+		     var dh = new DhGeometry(context); var mesh = dh.createBuffer()) {
+			long error = stack.ncalloc(1, 4096, 1);
+			var code = stack.UTF8("""
+				#include <metal_stdlib>
+				using namespace metal;
+				struct In {ushort3 p [[attribute(0)]]; float4 color [[attribute(2)]];};
+				struct V {float4 p [[position]]; float4 color;};
+				vertex V vs(In v [[stage_in]]) {
+					float3 p = float3(v.p) - float3(4,2,12);
+					return {float4(p.x,-p.y,2,-p.z),v.color};
+				}
+				fragment float4 fs(V v [[stage_in]]) {return v.color;}
+				""");
+			library = MetalCalls.mc_library_new(context, MemoryUtil.memAddress(code), error, 4096);
+			if (library == 0) throw new AssertionError(MemoryUtil.memUTF8(error));
+			var desc = stack.callocInt(37);
+			DhGeometry.writeLayout(desc);
+			desc.put(1).put(target.colorFormat()).put(15).put(0).position(35);
+			desc.put(252).put(3).flip();
+			pipeline = MetalCalls.mc_pipeline_new(context, library, MemoryUtil.memAddress(stack.UTF8("vs")),
+				library, MemoryUtil.memAddress(stack.UTF8("fs")), MemoryUtil.memAddress(desc), error, 4096);
+			if (pipeline == 0) throw new AssertionError(MemoryUtil.memUTF8(error));
+			depth = MetalCalls.mc_depth_state_new(context, 4, 1);
+			var vertices = stack.calloc(256);
+			for (int q = 0; q < 4; q++) for (int k = 0; k < 4; k++) {
+				int j = (q & 1) == 0 ? (4 - k) % 4 : k;
+				int x = (q / 2) * 4 + (j == 1 || j == 2 ? 4 : 0);
+				vertices.putShort((short)x).putShort((short)(j >= 2 ? 4 : 0)).putInt(8)
+					.putInt((q & 1) == 0 ? 0xffff0000 : q == 1 ? 0xff0000ff : 0xff00ff00)
+					.putInt(2 << 8);
+			}
+			mesh.uploadVertexBuffer(vertices.flip(), 16);
+			var offset = DhGeometry.class.getDeclaredField("offsetZ");
+			var enabled = DhGeometry.class.getDeclaredField("rejectBackFaces");
+			var draw = mesh.getClass().getDeclaredMethod("draw", long.class);
+			offset.setAccessible(true);
+			enabled.setAccessible(true);
+			draw.setAccessible(true);
+			offset.setFloat(dh, -12f);
+			target.resize(32, 16);
+			for (int version = 0; version < 2; version++) {
+				enabled.setBoolean(dh, version != 0);
+				target.begin(true, 0, 0, 0, 0, true, 1);
+				MetalCalls.mc_r_pipeline(frames.encoder(), pipeline, depth, 1, 0, 0, 0, 3);
+				draw.invoke(mesh, frames.encoder());
+				MetalCalls.mc_blit_texture_to_buffer(frames.encoder(), target.color(), 0, 0, 0, 32, 16,
+					readback, version * 4096, 256);
+			}
+			frames.drain();
+			long p = MetalCalls.mc_buffer_contents(readback);
+			for (int y = 0; y < 16; y++) for (int x = 0; x < 32; x++) {
+				long pixel = p + 256 * y + 4 * x;
+				int expected = y < 4 || y >= 12 ? 0 : x < 16 ? 0xff0000ff : 0xff00ff00;
+				CoreChecks.check(MemoryUtil.memGetInt(pixel) == expected && MemoryUtil.memGetInt(pixel + 4096) == expected,
+					"DH Metal face range winding and draw offsets");
+			}
+		} finally {
+			MetalCalls.mc_release(depth);
+			MetalCalls.mc_release(pipeline);
+			MetalCalls.mc_release(library);
+		}
+	}
+
 	private static void checkQuadSharing(DhGeometry dh, DhGeometry.Buffer mesh) throws ReflectiveOperationException {
+		checkFaceRanges(mesh);
 		var outside = mesh.getClass().getDeclaredMethod("beyondFade", float.class, float.class, float.class);
 		outside.setAccessible(true);
 		CoreChecks.check((boolean) outside.invoke(mesh, 202f, 0f, 201f), "far positive X");
@@ -247,6 +355,7 @@ public final class GpuChecks {
 			mesh.uploadVertexBuffer(ByteBuffer.allocateDirect(128), 8);
 			mesh.uploadIndexBuffer(ByteBuffer.allocate(48), 8);
 			checkQuadSharing(dh, mesh);
+			checkRangedDraw(frames, target, readback);
 			CoreChecks.check(mesh.getVertexCount() == 8, "DH mesh replacement");
 			for (int i = 0; i < 6; i++) {
 				target.begin(true, 1, 0, 1, 1, true, 0.75);
