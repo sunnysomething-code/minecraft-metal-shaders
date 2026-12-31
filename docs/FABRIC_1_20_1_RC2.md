@@ -187,3 +187,26 @@ In the RC2 adapter the two timer boundaries close Metal staging pages and measur
 205 stopped at BCLib's world migration prompt. No migration, benchmark or world save occurred. Pre-existing patch markers matched a second isolated copy. Identical binaries in 206 recognised those markers without intervention. The full 800-tick travel trace had 0 drains across 7,038 scheduled presentations, compared with 27 across 7,015 and 159.628 ms of waiting in 204. Different map caches and diagnostic logging prevent attribution of an FPS gain. Positive presented times still had p99 of 16.667 ms. The settled World Map showed the coastline, ice, forests and marker. Closing it returned to the same scene. All dimensions saved. Peak footprint 5,225 MiB and no swap or memory warnings.
 
 Use `tools/backport/checks/pack/presentation_report.py PATH_CSV CADENCE_CSV FRAMELOG_CSV` for diagnostic routes. It joins the scheduled presents to the wait records by submission ID and excludes non-present command buffers. Positive drawable timestamps are the only values used for refresh spacing. Zeros remain unclassified. Do not combine these diagnostic intervals with clean benchmark results.
+
+## 180 Hz display delivery • 206 and 207
+
+Both traces used phase197, maps205, 75% internal and the 180 cap on the same 800-tick path. The second used Minecraft's VSync option with the existing native direct presentation path. No FPS comparison to an uninstrumented build is implied.
+
+| Mode | Positive / scheduled | Positive rate Hz | p95 / p99 / p99.9 / max ms | Positive intervals >5.56 ms | Drain frames |
+|---|---:|---:|---|---:|---:|
+| VSync off, queued | 6,449 / 7,038 | 161.47 | 11.111 / 16.667 / 16.667 / 22.223 | 660 / 6,448 (10.24%) | 0 |
+| VSync on, direct | 7,034 / 7,034 | 176.07 | 5.556 / 11.111 / 11.111 / 16.667 | 153 / 7,033 (2.18%) | 0 |
+
+The direct path showed steadier presentation on this monitor. Direct VSync did not deliver a new frame on every refresh. The missing 589 values with queued presentation prevent a precise missed-frame count. Earlier VSync-off movement traces 201–204 also had roughly 161–163 Hz among positive timestamps. End-to-end input latency is unmeasured. The choice remains with the player.
+
+## User-requested stop • 208
+
+Phase197 and maps205 with the clean helper. Three completed 40 s VSync-off samples before stopping in the next warmup. These are provisional raw results. The strict whole-session report rejects the unfinished countdown. Retain all intervals and original logs.
+
+| Mode | FPS | 1% low | 0.1% low | p95 / p99 / p99.9 / max ms | >5.56 ms |
+|---|---:|---:|---:|---|---:|
+| 180 still | 180.00 | 160.16 | 137.78 | 5.842 / 6.030 / 6.372 / 8.135 | 43.39% |
+| 180 travel | 175.47 | 84.09 | 32.77 | 6.965 / 8.984 / 10.332 / 162.170 | 47.94% |
+| Open travel | 186.23 | 102.88 | 93.75 | 8.060 / 9.233 / 10.322 / 11.597 | 37.34% |
+
+The 162.170 ms interval at +27.913 s in 180 travel remains unexplained. The ten-second lifecycle bucket containing it had just 16 ms total GC. Normal pressure, no swap. The open pass did not repeat that stall. Both traversals recorded 800 ticks with no absent centre chunks. Do not infer causality. VSync on was interrupted before sampling. No 120 sample in 208. Exit 0 with all dimensions saved, 5,449 MiB peak footprint, 2,814 MiB peak compressor and no guard warnings.

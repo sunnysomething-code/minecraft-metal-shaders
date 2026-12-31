@@ -910,3 +910,7 @@ Measured two stationary 180 repeats, 180 and unlimited cached travel and a 120 c
 ## RC2 map upload calibration and moving GPU diagnosis • 201–206
 
 The most expensive return view looked across reflective water towards ice. Rejected an exact reflection traversal experiment after GPU equivalence passed but the measured median failed to improve. 204 located World Map upload calibration forcing GPU drains. The maps205 adapter changes only those two timing boundaries. The route in 206 went from 27 drain frames to zero. Checked the rendered map and return after travel. No release or personal profile changes. The separate BCLib prompt in 205 is documented in the RC2 report.
+
+## RC2 direct VSync and requested pause • 207–208
+
+Direct VSync at 180 Hz delivered 7,034 positive drawable timings out of 7,034 requests, p95 5.556 ms in 207. Run 208 saved cleanly on request after three complete unprofiled windows. The 162.170 ms travel outlier is retained. Its cause remains open. No final RC2 binaries. Recovery and remaining tests are in NEXT_STEPS.md.
