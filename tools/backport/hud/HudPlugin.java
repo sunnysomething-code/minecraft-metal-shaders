@@ -20,6 +20,21 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	}
 
 	public void postApply(String name, ClassNode target, String mixin, IMixinInfo info) {
+		if (name.equals("net.minecraft.class_442")) {
+			// TitleScreen.init runs on the render thread with fonts available.
+			// Jade owns and memoizes the wrapper. Let its normal accessor do
+			// the initial construction before the first in-world tooltip.
+			for (var method : target.methods) {
+				if (!method.name.equals("method_25426") || !method.desc.equals("()V")) continue;
+				var warm = new InsnList();
+				warm.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "snownee/jade/overlay/DisplayHelper",
+					"font", "()Lnet/minecraft/class_327;", false));
+				warm.add(new InsnNode(Opcodes.POP));
+				method.instructions.insert(warm);
+				return;
+			}
+			throw new IllegalStateException("Missing 1.20.1 title screen init");
+		}
 		if (name.equals(mcopt.compat.hud.LeafTint.TARGET)) {
 			if (mcopt.compat.hud.LeafTint.directFallback(target))
 				System.out.println("[mcopt] VanillaBackport dry foliage uses the original tint function directly");
@@ -71,6 +86,9 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	public void preApply(String name, ClassNode target, String mixin, IMixinInfo info) {}
 	public String getRefMapperConfig() { return null; }
 	public boolean shouldApplyMixin(String name, String mixin) {
+		if (name.equals("net.minecraft.class_442"))
+			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("jade")
+				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("11.13.3+fabric")).orElse(false);
 		if (name.equals(mcopt.compat.hud.LeafTint.TARGET))
 			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("vanillabackport")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("1.2.2")).orElse(false);
