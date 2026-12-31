@@ -248,3 +248,37 @@ With the documented dynamic-resources JVM property, ModernFix and Tool Trims, tr
 | 213 direct | 7044 / 7044 | 176.34 / 176.34 / 176.34 | 144 / 7043 | 16.667 ms | 26.549 / 27.058 ms |
 
 These results support keeping direct VSync available at 180 Hz. They do not establish adaptive refresh operation, perfect delivery or a benefit from more queueing.
+
+## Monitor state and comparison protocol • 214 onward
+
+The monitor turned off at 15:26:18 AEST after 213 movement and before 214. Run 214 saved without warnings, but did **not** measure 180 Hz delivery. Its render means were 178.18 at the 180 cap, 198.82 open and 184.66 with direct VSync requested. The last value is consistent with the software minimum-spacing floor when there is no display back-pressure. Do not mix these samples into on-screen comparisons. The monitor was awake again at 15:30:55.
+
+Use fresh processes, production Java arguments and the same 1080p gameplay route. First 180 cap then unlimited, VSync off. Limit comparisons to corresponding windows. The planned Metal-only direct VSync window was interrupted in 222 and is excluded. Clean frame clocks include all stalls. Each 40 s interval begins after readiness and a ten-second countdown. See run 180 for renderer differences. Independent copies of the same world have since diverged in player activity, mobs and cache occupancy. The route crosses previously visited terrain. Device utilisation and modelled GPU power include other processes.
+
+215 used the separate OpenGL instance. Its guard journal passed the direct continuity, pressure, save and exit checks (57 samples). Both timing windows passed the strict frame report. This helper has no Metal lifecycle counters or thermal readings. Do not interpret its thermal placeholder as a reading. The first 264.286 ms interval at +17.857 s has no diagnostic attribution. The latest read-only personal log on December 31 identified Iris, Sodium and an OpenGL renderer. The isolated and personal OpenGL logs also have resource errors. No new origin for the historical multiplayer LWJGL abort was established. No multiplayer test was performed.
+
+### Matched cached movement, display on • 215, 216, 219
+
+1920 × 1080. Metal 75% internal. Same 8 + 64 view settings and VSync off. Mellow 3.5 with Iris and Sodium renders a different workload, notably without DH generic objects. The three RC1 adapters and renderer in 216 match the published hashes. 219 pairs trim213 with leaf188, maps205 and the unchanged Axiom adapter. The receipt in 219 contains two windows, not a third sync-on control.
+
+| Run | Cap | FPS | 1% | 0.1% | p95 / p99 / p99.9 / max ms | Over 5.56 / 6.94 / 8.33 / 16.67 ms | CPU % | GPU % | GPU W | MiB |
+|---|---|---:|---:|---:|---|---|---:|---:|---:|---:|
+| 215 Mellow | 180 | 162.21 | 55.78 | 18.22 | 10.307 / 12.551 / 15.818 / 264.286 | 67.05 / 21.27 / 11.17 / 0.05 | 350.3 | 92.7 | 8.41 | 5455 |
+| 216 RC1 | 180 | 173.79 | 95.32 | 69.28 | 8.382 / 9.551 / 11.570 / 18.516 | 53.04 / 16.11 / 5.38 / 0.01 | 160.2 | 96.5 | 14.44 | 4952 |
+| 219 RC2 | 180 | 175.93 | 101.01 | 82.01 | 7.082 / 9.024 / 10.812 / 14.469 | 51.07 / 5.57 / 2.15 / 0 | 165.7 | 94.7 | 14.26 | 4889 |
+| 215 Mellow | Open | 171.22 | 77.13 | 65.30 | 10.717 / 12.095 / 13.981 / 17.927 | 49.63 / 25.07 / 14.34 / 0.01 | 209.4 | 98.8 | 8.74 | 5523 |
+| 216 RC1 | Open | 180.51 | 98.08 | 78.09 | 8.308 / 9.480 / 10.788 / 15.464 | 43.37 / 15.12 / 4.88 / 0 | 133.1 | 100.0 | 14.84 | 5061 |
+| 219 RC2 | Open | 186.85 | 100.65 | 76.99 | 8.022 / 9.129 / 10.537 / 24.028 | 36.81 / 12.94 / 3.48 / 0.01 | 135.2 | 100.0 | 14.90 | 4966 |
+
+With the cap, 219 improved 1% / 0.1% lows by 6.0% / 18.4% against 216. The final ten seconds rose from 157.67 to 164.40 FPS. Open render average was 3.5% above RC1 and 9.1% above Mellow on this route. However, the 24.028 ms outlier at +34.743 s reduced the open 0.1% low by 1.4% against RC1. Open return averaged 165.88 versus RC1's 160.09 and Mellow's 167.88. No claim of improved efficiency at equal FPS. Estimated GPU power was substantially higher than Mellow's and nearly unchanged from RC1. No swap or pressure warnings. The monitor was awake for all six windows. These are single pairs, not estimates of repeatability or of fresh generation performance.
+
+### Drawable availability • 220 against 213
+
+Rejected a maximum of two CAMetalLayer drawables under direct VSync. Same diagnostic and route, one older in-flight submission allowed in both configurations. 220 reached the 96-stack sampling cap, so the timings include observer work. All 5050 scheduled frames had positive presentation timestamps. There were zero drain waits.
+
+| Drawables | p95 acquisition wait | Acquisitions >5.556 ms | Positive rate | Gaps >5.56 ms | Poll to display p50 / p95 / p99 ms |
+|---|---:|---:|---:|---:|---:|
+| Three • 213 | 4.878 ms | 6 / 7044 | 176.34 Hz | 144 / 7043 | 26.549 / 27.058 / 28.685 |
+| Two • 220 | 10.158 ms | 2112 / 5050 | 126.43 Hz | 2104 / 5049 | 21.460 / 27.120 / 32.424 |
+
+The median gain is outweighed by missed refreshes and worse tail latency. Keep three by default. The measured activity is consistent with fixed 180 Hz refresh. Adaptive refresh and physical input latency remain unverified.

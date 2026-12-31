@@ -922,3 +922,9 @@ The guard stopped 209 on compressor use and the isolated save completed. Both mi
 ## RC2 first-use movement stalls • 211–213
 
 Confirmed synchronous Tool Trims crossbow loading in a moving render interval. Moved the two large ranged weapon model trees into the normal cache rebuild with Tool Trims and the explicit ModernFix dynamic resource configuration. Verified startup and live reload identities, no repeated slow lookup, 7044 positive presentations in 213, no swap, guard warnings or outstanding work at settled endpoints. Build trim213 passed 872 bytecode checks. Keep the 162.170 ms observation in 208 unattributed. No change to graphics quality, memory settings, the limiter or Xaero calibration.
+
+## RC2 matched movement • 214–220
+
+Excluded 214 from on-screen comparison after reviewing macOS display events. Runs 215, 216 and 219 completed 800-tick journeys at cap 180 and open, VSync off. RC2 averaged 175.93 and 186.85 FPS, RC1 173.79 and 180.51, Mellow 162.21 and 171.22. RC2's open 24.028 ms interval remains in the report. Estimated GPU power still substantially exceeds Mellow's. Rejected the two-drawable trial after a large increase in acquisition stalls and worse delivered cadence. No production change to drawable count.
+
+Stopped on request during 222. All dimensions saved, exit 0. No direct VSync benchmark result claimed from 221 (BCLib prompt) or 222 (interrupted). The 215/216/219 movement comparison and the 220 diagnostic are preserved. No RC2 release recommendation yet.
