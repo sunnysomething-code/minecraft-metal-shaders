@@ -1,6 +1,6 @@
 # RC2 investigation • 30 December
 
-RC1 remains the released baseline. No RC2 binary approved. Only the isolated instances ran. Personal installation, logs, recordings and cached terrain were read-only. No server connection. All scene locations and raw diagnostics remain private.
+RC1 remains the released baseline. The local RC2 preview requires a matching external verification record after extraction. Only the isolated instances ran. Personal installation, logs, recordings and cached terrain were read-only. No server connection. All scene locations and raw diagnostics remain private.
 
 ## Personal evidence and run 176
 
@@ -333,3 +333,21 @@ Vertex spans fell 24.3% and 21.8%. CPU cost rose in the forest sample. GPU stage
 ## Jade first tooltip • 226 and 229
 
 The first call to Jade 11.13.3+fabric's font accessor took 3.679 ms at 5.406 s of movement. A second took 291 ns. The HUD adapter now calls the original memoized accessor from title screen initialization, scoped to this exact Jade version. No new font storage, glyph baking loop or change to model streaming. In 229 the wrapper was prepared at the title screen in 1.740 ms. The first in-world access at 5.402 s took 709 ns. The diagnostic run retained a 21.38 ms frame at 18.309 s with a 15.88 ms wait for the next drawable. The recorded GPU duration was under 5 ms for each adjacent command. This is a separate scheduling delay. The historic 162.170 ms frame remains unattributed. Neither instrumented run is an FPS comparison.
+
+## RC2 preview • clean moving comparison 230
+
+The renderer tested in 228 and the HUD adapter tested in 229 ran without tracing or API validation. These two 40 s windows follow the 215/216/219 protocol. The display remained on. Both routes completed with no missing centre chunks. Include the entire reflective return leg and every recorded interval.
+
+| Cap | Average | 1% / 0.1% lows | p95 / p99 / p99.9 / worst ms | Over 5.56 ms | CPU / GPU % | Estimated GPU W | Peak window RSS MiB |
+|---|---:|---|---|---:|---|---:|---:|
+| 180 | 177.01 | 103.02 / 82.66 | 6.692 / 8.793 / 10.595 / 14.536 | 49.12% | 183.0 / 90.9 | 14.07 | 3795 |
+| Open | 194.90 | 101.13 / 79.37 | 7.881 / 9.049 / 10.593 / 19.546 | 29.64% | 135.7 / 100 | 15.29 | 3728 |
+
+Against 219 the uncapped average rose 4.3%. Against RC1 and Mellow it rose 8.0% and 13.8%. The capped 1% low rose 8.1% over RC1 and 84.7% over Mellow. Last ten seconds averaged 169 capped and 174 open. No capped frame above 16.67 ms, one open. Peak footprint 4,948 MiB, nominal thermal state, no guard warnings or swap. At the cap, estimated GPU energy per rendered frame was about 79.5 mJ vs 81.1 in 219 and 51.8 for Mellow. Open power rose from 14.90 to 15.29 W. A single pair cannot establish a small energy gain. Metal used 1440 × 810 internal at 1920 × 1080 output. Mellow used its own effects at 1080p without DH generic objects. See 215/216/219 for caveats. Render intervals are distinct from the drawable measurements in 213.
+
+### Priorities after the preview
+
+1. Reflective return. In 202 the reopened water fragment intervals grew from about 0.17 ms early to 1.06 ms over seconds 30–38. This remains the strongest recurring GPU opportunity. The previous intersection shortcut failed its speed test. Preserve reflected detail.
+2. Tail latency. 229 caught a drawable wait even at ordinary GPU duration. Preserve three drawables and direct VSync. The measured narrow queue-start gap makes additional buffering a poor first choice for input response.
+3. DH. The measured win is less vertex work. Loading new views still includes worker generation and meshing. The 187 upload times are much smaller than the worker total. Parallel preparation must stay within the memory envelope.
+4. Measure a dense factory before committing to native Flywheel. Spatial MetalFX would change reconstruction and temporal MetalFX would need comparable motion and disocclusion handling. Neither is a like-for-like speed result. Keep both optional.

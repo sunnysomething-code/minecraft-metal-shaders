@@ -11,8 +11,8 @@
 | Map calibration | Verified | 206 passed the cached travel route, map view and return without any in-route GPU drains. Actual readbacks stay synchronous. Measure uncached travel separately for frame pacing. |
 | DH time to visible terrain | Partially Verified | Local preparation dominates measured upload time. Quantify the remaining worker delay separately from any server wait. No server testing authorized. |
 | Tool Trims first-use stall | Verified | 212 confirmed a 20.264 ms crossbow lookup. 213 reused the two models during travel and returned fresh identities after reload. This addresses one cause of stalls. |
-| Capped gameplay and streaming | Partially Verified | 198 and 200 improved stationary p99 in both 180 repeats. Capped motion averaged 178.06 with 106.93 / 79.88 FPS lows. Retain all travel stalls. Check fresh terrain, dense machinery and the GPU cost of the return leg before sign-off. |
-| Release binaries | Unverified | Rebuild and verify the final changes outside Loom after visual and performance acceptance. Keep the RC1 archive intact. |
+| Capped gameplay and streaming | Partially Verified | 225 finished new terrain travel. 230 completed both capped and open cached routes. Capped 1% and 0.1% lows were 103.02 and 82.66. Consistent 180 Hz remains a performance goal. |
+| Preview binaries | Partially Verified | 228 and 229 produced identical renderer hashes. 230 used the full set outside Loom. Verify the independent extracted launch in the external verification record before testing. |
 
 **RC1 controlled single-player testing recommended.** All essential RC1 local gates passed. See the [RC1 verification record](FABRIC_1_20_1_RC1.md) for the precise scope and hashes. Earlier records inside the immutable ZIP predate its launch test.
 

@@ -4,6 +4,12 @@ This client-side release candidate targets the December 27 NoodleBox 4 inventory
 
 Read `PROFILE.md` for JVM settings and memory precautions, `READINESS.md` for the validation scope, `CHANGELOG.md` for recent fixes, `PARITY.md` for visual evidence and `COMPATIBILITY.md` for the mod inventory. `REVISION.txt` identifies the packaging checkpoint. Use `SHA256SUMS` to identify the binaries, since the development filenames can recur across builds. Previous performance results in `BENCHMARKS.md` describe specific test runs.
 
+## RC2 preview on a 180 Hz display
+
+In a separate test instance replace the renderer and all three adapters together. The filenames are unchanged from RC1. Start with Balanced, 75% internal scale, 8 near chunks and DH 64 at 1080p. Try VSync on with a 180 FPS limit for display cadence. The measured software-cap comparison used VSync off. Consistent 180 FPS during travel remains out of reach in some views. See RC2.md for details.
+
+For more colour in dark scenes try **Colour and camera → Night blue tint** at 50%, or 0% to remove the rod response. 100% restores the upstream default. This is separate from overall saturation.
+
 ## Verify and prepare the renderer
 
 The ready-to-copy local installation has the complete JAR directly under `renderer/`. Use that file and the three matching adapters for the combined pack. **Never put the file under `renderer/core/` into mods.** It contains remapped code without the external shader libraries.

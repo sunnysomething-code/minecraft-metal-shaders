@@ -1,11 +1,14 @@
-# RC2 development changes
+# RC2 personal testing preview
 
+* Reduce direction-dependent light trails between backlit objects while retaining the original shafts and still-camera filter.
+* Skip whole groups of back-facing opaque DH rectangles before vertex execution. Keep complex, curved and transparent geometry on the existing path.
+* Prepare Tool Trims ranged models during resource loading with ModernFix dynamic resources. Let Jade 11.13.3+fabric create its tooltip font at the title screen.
 * At high gameplay caps with VSync off, let the client tick use the available wait time before turning the camera and rendering. Keep the original tick rate and game logic.
 * Let Xaero World Map calibrate uploads without waiting for every preceding world draw. Keep synchronous downloads for operations that need their pixels immediately.
 * Preserve the DH near fade and reduce hidden opaque fragment work farther out. Confirmed the stepped boundary and resource retirement after reload.
 * Clarify the existing night tint control and preserve the original default. Preserve the Chipped lantern geometry reproduced in the clockwork test.
 
-See the [RC2 report](FABRIC_1_20_1_RC2.md) for the measurements and open visual and performance issues. No RC2 package has been approved.
+See the [RC2 report](FABRIC_1_20_1_RC2.md) for the measurements and open visual and performance issues. Use the matching adapters and a new disposable profile. The RC1 testing archive remains separate.
 
 # Changes since the December 14 test build
 

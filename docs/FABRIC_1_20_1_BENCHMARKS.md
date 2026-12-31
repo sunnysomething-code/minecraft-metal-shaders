@@ -1,6 +1,6 @@
 # Fabric 1.20.1 on the M6 Mac mini
 
-For the final combined configuration, see **Run 173** below. The earlier OpenGL controls used a different pack.
+For RC2 motion see RC2.md, especially runs 215–219 and 230. Run 173 below covers the earlier RC1 configuration. The earlier OpenGL controls used a different pack.
 
 ## Historical baseline
 
