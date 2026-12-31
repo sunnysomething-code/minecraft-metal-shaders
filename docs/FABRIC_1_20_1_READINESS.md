@@ -6,7 +6,7 @@
 |---|---|---|
 | DH texture axes, target load and far opaque pass | Verified | GPU readback and paired traces passed. Runs 193 and 194 matched the stepped forest route. After reload 194 returned to the same DH geometry and device allocation with no outstanding work. |
 | Tower objects | Partially Verified | The 196 fixture passed removal, replacement and two clock hand angles. The personal tower has no exact local world copy. No detached geometry in this test. |
-| Moving shafts | Partially Verified | Run 196 resolved a gradient in five finer steps, but matched positions differed on reversal. Isolate temporal history from exposure and changing clouds. |
+| Moving shafts | Verified | Matched reversal with fixed clouds and exposure isolated history lag. 224 reduced the worst opposite-direction difference from 29 to 4 on the measured faces. Preserve the full lighting pass. |
 | Night colours | Verified | Three tint levels, saturation and reset match the intended upstream response. No global regrade. |
 | Map calibration | Verified | 206 passed the cached travel route, map view and return without any in-route GPU drains. Actual readbacks stay synchronous. Measure uncached travel separately for frame pacing. |
 | DH time to visible terrain | Partially Verified | Local preparation dominates measured upload time. Quantify the remaining worker delay separately from any server wait. No server testing authorized. |

@@ -1152,6 +1152,19 @@ static inline half4 vlTemporalFoldCore(VlOut in, constant ShadeFrame &f, constan
 	if (still > 0.0h) ext += still * (abs(mid) + 0.5h * (mx - mn));
 	half3 hc = clamp(h.rgb, mid - ext, mid + ext);
 	half tw = half(p.temporal.x);
+	// History follows the surface, but the light in front of it moves by a
+	// different amount during translation. Compare the previous projections
+	// of the endpoint and ray midpoint in live history texels. For a steady
+	// blend, mean age is w/(1-w) frames. Bound the resulting parallax to half
+	// a texel. Pure rotation, sky and the underwater filter keep their weights.
+	if (!sky && p.water2.y <= 0.5 && any(p.camDelta.xyz != 0.0)) {
+		float4 ray = f.prevViewProj * float4(dir * d, 0.0);
+		float4 midpoint = pc - 0.5 * ray;
+		if (midpoint.w <= 1e-4) return half4(curDisocc, half(d));
+		float2 midUv = midpoint.xy / midpoint.w * 0.5 + 0.5;
+		float parallax = length((midUv - puv) * hs * hdim);
+		tw = min(tw, half(0.5 / (0.5 + parallax)));
+	}
 	if (doOd && odHistOk && odValid) {
 		half omid = 0.5h * (odMn + odMx), oext = 0.5h * (odMx - odMn) * 1.45h + 0.002h * (abs(omid) + 0.001h);
 		if (still > 0.0h) oext += still * (abs(omid) + 0.5h * (odMx - odMn));

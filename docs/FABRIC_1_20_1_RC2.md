@@ -282,3 +282,29 @@ Rejected a maximum of two CAMetalLayer drawables under direct VSync. Same diagno
 | Two • 220 | 10.158 ms | 2112 / 5050 | 126.43 Hz | 2104 / 5049 | 21.460 / 27.120 / 32.424 |
 
 The median gain is outweighed by missed refreshes and worse tail latency. Keep three by default. The measured activity is consistent with fixed 180 Hz refresh. Adaptive refresh and physical input latency remain unverified.
+
+### Direct VSync completion • 223
+
+Same route as 219 with the original three drawables, direct VSync and 180 FPS requested. The display was on from 20:12:04 AEST through exit. Readiness included Grand Teleport, 195 DH draws and an empty near queue. The clean 40 s window processed all 800 ticks, 166 DH uploads and no missing centre chunks. The first three quarters each averaged about 180 FPS, the last 167. All dimensions saved. Guard peak 4954 MiB footprint, compressor 3474 MiB, no warnings or swap. Thermal state nominal.
+
+| FPS | 1% / 0.1% lows | p95 / p99 / p99.9 / max ms | Above 5.56 / 6.94 / 8.33 / 16.67 ms | CPU | GPU | Estimated GPU W |
+|---:|---|---|---|---:|---:|---:|
+| 176.66 | 99.87 / 87.52 | 8.523 / 9.450 / 10.560 / 15.610 | 45.41% / 14.17% / 6.75% / 0% | 151.5% | 96.4% | 13.71 |
+
+For this monitor try VSync on at the 180 cap for smoother display delivery. Clean CPU render intervals can straddle the refresh period even with evenly spaced display timestamps. In the separate instrumented 213 trace, GPU completion and positive presentation rates both measured 176.34 Hz. Only 2.04% of positive display intervals exceeded 5.56 ms. The corresponding 211 queued path had 584 unavailable drawable timestamps. Neither trace measured physical input latency.
+
+Estimated energy per rendered frame in the clean motion tests was 77.6 mJ with direct VSync, 81.1 mJ with the 180 software cap and 79.7 mJ open. Mellow open was 51.0 mJ. Device-wide estimates divided by render throughput, not GPU counters for individual effects. These tests differ in time, renderer and internal resolution. The data do not establish energy savings at equal delivered FPS.
+
+## Sunset occlusion and movement • 217, 218, 224
+
+The 08:56 clip motivated a matched reversal through the shafts between parallel logs. Hold time at 12000, clouds frozen, exposure fixed. At 1080p move sideways by 0.13 blocks per frame for six successive frames after settling. Repeat twice in each direction. Match the recorded positions in reverse order. Project each front face and average the red channel in its central strip over rows 180–584. The table gives mean absolute directional differences in rounded 8-bit values across twelve pairs, with the maximum in parentheses.
+
+| Renderer | Second face | Third face |
+|---|---:|---:|
+| 217 original history | 21.75 (29) | 18.08 (26) |
+| 218 diagnostic, zero history weight | 1.00 (2) | 0.33 (1) |
+| 224 parallax limit | 1.67 (4) | 1.83 (4) |
+
+Surface reprojection aligns the endpoint, leaving light along the ray displaced in a translating view. The zero-history comparison isolated this lag without changing the shaft integration. Bound the mean age of the existing blend using the difference between midpoint and endpoint projections in live history texels. The limit corresponds to half a texel at constant velocity. Keep spatial filtering and history, including the existing weights for still cameras, pure rotation, sky and underwater. No extra texture samples. The diagnostic override never ships.
+
+The mean discrepancy across the two faces fell from 19.92 to 1.75. Inspected the matched frames including the bright edge. This resolves the large directional bias in this fixture. It does not establish perfect stability for all weather and speeds. Keep ordinary moving gameplay checks separate from fixed-exposure diagnostics. All three saves completed without pressure warnings or swap. 224 peaked at 4,781 MiB footprint. The guarded build passed 872 bytecode checks and the GPU harness.

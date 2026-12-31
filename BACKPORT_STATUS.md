@@ -928,3 +928,9 @@ Confirmed synchronous Tool Trims crossbow loading in a moving render interval. M
 Excluded 214 from on-screen comparison after reviewing macOS display events. Runs 215, 216 and 219 completed 800-tick journeys at cap 180 and open, VSync off. RC2 averaged 175.93 and 186.85 FPS, RC1 173.79 and 180.51, Mellow 162.21 and 171.22. RC2's open 24.028 ms interval remains in the report. Estimated GPU power still substantially exceeds Mellow's. Rejected the two-drawable trial after a large increase in acquisition stalls and worse delivered cadence. No production change to drawable count.
 
 Stopped on request during 222. All dimensions saved, exit 0. No direct VSync benchmark result claimed from 221 (BCLib prompt) or 222 (interrupted). The 215/216/219 movement comparison and the 220 diagnostic are preserved. No RC2 release recommendation yet.
+
+## RC2 direct VSync control • 223
+
+Completed the interrupted direct VSync measurement with display awake. Clean rendering 176.66 FPS, lows 99.87 / 87.52, longest interval 15.610 ms. Estimated GPU power 13.71 W. Separate display diagnostic 213 measured 176.34 Hz with 144 of 7043 gaps over 5.56 ms. No change to default three drawables. See the RC2 report for scope.
+
+RC2 • 217/218/224 isolated and corrected translation lag in volumetric lighting. Across two repeats of six matched positions the mean absolute red-channel difference on two backlit faces fell from 19.92 to 1.75 out of 255. No change to default grading, exposure or sample counts. GPU checks passed and the isolated JARs were restored. See the RC2 report for controls and limits.
