@@ -31,6 +31,10 @@ public final class MapCalls {
 	private static void invalid(int code) { if (error == 0) error = code; }
 	public static int glGetError() { int code = error; error = 0; return code; }
 	public static void glFinish() { targets().endUploads(); MetalBackend.drain(); }
+	/** Xaero budgets render-thread upload work. Measure staging and encoding without
+	 * charging the preceding world frame to the map. The command buffer retains
+	 * each closed staging page. Actual downloads still wait in readTexture. */
+	public static void uploadTimingBoundary() { targets().endUploads(); }
 	public static void glClearColor(float r, float g, float b, float a) { targets().clearColor(r, g, b, a); }
 	public static void glClear(int mask) { targets().clear(mask); }
 	public static int glGetInteger(int key) {

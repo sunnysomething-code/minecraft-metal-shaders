@@ -8,6 +8,7 @@
 | Tower objects | Partially Verified | The 196 fixture passed removal, replacement and two clock hand angles. The personal tower has no exact local world copy. No detached geometry in this test. |
 | Moving shafts | Partially Verified | Run 196 resolved a gradient in five finer steps, but matched positions differed on reversal. Isolate temporal history from exposure and changing clouds. |
 | Night colours | Verified | Three tint levels, saturation and reset match the intended upstream response. No global regrade. |
+| Map calibration | Verified | 206 passed the cached travel route, map view and return without any in-route GPU drains. Actual readbacks stay synchronous. Measure uncached travel separately for frame pacing. |
 | DH time to visible terrain | Partially Verified | Local preparation dominates measured upload time. Quantify the remaining worker delay separately from any server wait. No server testing authorized. |
 | Capped gameplay and streaming | Partially Verified | 198 and 200 improved stationary p99 in both 180 repeats. Capped motion averaged 178.06 with 106.93 / 79.88 FPS lows. Retain all travel stalls. Check fresh terrain, dense machinery and the GPU cost of the return leg before sign-off. |
 | Release binaries | Unverified | Rebuild and verify the final changes outside Loom after visual and performance acceptance. Keep the RC1 archive intact. |

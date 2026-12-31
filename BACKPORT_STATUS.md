@@ -906,3 +906,7 @@ Phase197 passed 870 production target checks and the native GPU checks. Recompil
 ## RC2 clean capped and moving windows • 200
 
 Measured two stationary 180 repeats, 180 and unlimited cached travel and a 120 control. Six report tests passed. The explicit cancelled-warmup option requires renewed readiness before resuming and refuses to discard measured frames. Each stationary 180 p99 was about 19% shorter than its 198 counterpart. Capped travel p99 was 8.496 ms. Reported 0.1% lows still include a 19.611 ms stationary outlier. See the RC2 report. All dimensions saved, no pressure warnings or swap, maximum footprint 4,999 MiB.
+
+## RC2 map upload calibration and moving GPU diagnosis • 201–206
+
+The most expensive return view looked across reflective water towards ice. Rejected an exact reflection traversal experiment after GPU equivalence passed but the measured median failed to improve. 204 located World Map upload calibration forcing GPU drains. The maps205 adapter changes only those two timing boundaries. The route in 206 went from 27 drain frames to zero. Checked the rendered map and return after travel. No release or personal profile changes. The separate BCLib prompt in 205 is documented in the RC2 report.

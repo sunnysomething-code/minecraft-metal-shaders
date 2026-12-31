@@ -40,6 +40,14 @@ public final class MapPlugin implements IMixinConfigPlugin {
 				}
 				if (!supported.contains(call.name + call.desc))
 					throw new IllegalStateException("Unsupported map operation in " + name + ": " + call.name + call.desc);
+				// World Map 1.47.0 brackets its adaptive upload timer with two finishes.
+				// Leave the timer, request accounting and all other fences intact.
+				if (call.owner.equals("org/lwjgl/opengl/GL11") && call.name.equals("glFinish") && call.desc.equals("()V")
+						&& ((target.name.equals("xaero/map/graphics/TextureUploader")
+								&& method.name.equals("uploadTextures") && method.desc.equals("()V"))
+							|| (target.name.equals("xaero/map/graphics/TextureUploadBenchmark")
+								&& method.name.equals("post") && method.desc.equals("(I)V"))))
+					call.name = "uploadTimingBoundary";
 				call.owner = Type.getInternalName(MapCalls.class);
 			}
 		}

@@ -15,6 +15,7 @@ public final class MapChecks {
 	private static final Set<String> pending = new TreeSet<>();
 	private static final Set<String> seen = new HashSet<>();
 	private static int calls;
+	private static final List<String> timingSites = new ArrayList<>();
 
 	private static void inspect(InputStream stream) throws IOException {
 		try (var jar = new JarInputStream(stream)) {
@@ -31,7 +32,13 @@ public final class MapChecks {
 					if (insn instanceof MethodInsnNode call) {
 						if (call.owner.startsWith("org/lwjgl/opengl/"))
 							throw new AssertionError("Untranslated call " + name + "." + method.name + " -> " + call.name);
-						if (call.owner.equals("mcopt/compat/maps/MapCalls")) calls++;
+						if (call.owner.equals("mcopt/compat/maps/MapCalls")) {
+							calls++;
+							if (call.name.equals("uploadTimingBoundary")) {
+								assert call.desc.equals("()V");
+								timingSites.add(name + "." + method.name + method.desc);
+							}
+						}
 					}
 				}
 			}
@@ -65,6 +72,9 @@ public final class MapChecks {
 		int targets = pending.size();
 		plugin.onLoad("mcopt.compat.maps.mixin");
 		for (String file : args) inspect(new FileInputStream(file));
+		if (timingSites.size() != 2 || !timingSites.contains("xaero.map.graphics.TextureUploader.uploadTextures()V")
+				|| !timingSites.contains("xaero.map.graphics.TextureUploadBenchmark.post(I)V"))
+			throw new AssertionError("Unexpected map timing sites " + timingSites);
 		if (calls == 0 || !pending.isEmpty()) throw new AssertionError("Missing targets " + pending);
 		System.out.println("Verified map transfers and " + calls + " redirects in " + targets + " targets");
 	}

@@ -1,6 +1,7 @@
 # RC2 development changes
 
 * At high gameplay caps with VSync off, let the client tick use the available wait time before turning the camera and rendering. Keep the original tick rate and game logic.
+* Let Xaero World Map calibrate uploads without waiting for every preceding world draw. Keep synchronous downloads for operations that need their pixels immediately.
 * Preserve the DH near fade and reduce hidden opaque fragment work farther out. Confirmed the stepped boundary and resource retirement after reload.
 * Clarify the existing night tint control and preserve the original default. Preserve the Chipped lantern geometry reproduced in the clockwork test.
 
