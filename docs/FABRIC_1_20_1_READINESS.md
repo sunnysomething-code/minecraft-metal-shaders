@@ -9,6 +9,8 @@
 | Moving shafts | Partially Verified | Run 196 resolved a gradient in five finer steps, but matched positions differed on reversal. Isolate temporal history from exposure and changing clouds. |
 | Night colours | Verified | Three tint levels, saturation and reset match the intended upstream response. No global regrade. |
 | DH time to visible terrain | Partially Verified | Local preparation dominates measured upload time. Quantify the remaining worker delay separately from any server wait. No server testing authorized. |
+| Capped gameplay and streaming | Partially Verified | 198 and 200 improved stationary p99 in both 180 repeats. Capped motion averaged 178.06 with 106.93 / 79.88 FPS lows. Retain all travel stalls. Check fresh terrain, dense machinery and the GPU cost of the return leg before sign-off. |
+| Release binaries | Unverified | Rebuild and verify the final changes outside Loom after visual and performance acceptance. Keep the RC1 archive intact. |
 
 **RC1 controlled single-player testing recommended.** All essential RC1 local gates passed. See the [RC1 verification record](FABRIC_1_20_1_RC1.md) for the precise scope and hashes. Earlier records inside the immutable ZIP predate its launch test.
 

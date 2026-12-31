@@ -902,3 +902,7 @@ Verified the stepped DH boundary and reload on the optimised renderer. Completed
 ## RC2 pacing candidate • 197–199
 
 Phase197 passed 870 production target checks and the native GPU checks. Recompiled the limiter tests against the phase197 core. All 133 mapped targets and the five frame report tests passed. GPU completion gaps over 7 ms fell from 340 to 7 in matched 3,059-interval capped slices. The first clean control 198 saved normally. 199 saved after the idle cutoff, so its timings are excluded. The guard and reporting thresholds remain unchanged. See the RC2 report for scope.
+
+## RC2 clean capped and moving windows • 200
+
+Measured two stationary 180 repeats, 180 and unlimited cached travel and a 120 control. Six report tests passed. The explicit cancelled-warmup option requires renewed readiness before resuming and refuses to discard measured frames. Each stationary 180 p99 was about 19% shorter than its 198 counterpart. Capped travel p99 was 8.496 ms. Reported 0.1% lows still include a 19.611 ms stationary outlier. See the RC2 report. All dimensions saved, no pressure warnings or swap, maximum footprint 4,999 MiB.

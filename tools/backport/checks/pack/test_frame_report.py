@@ -49,6 +49,25 @@ class TimingChecks(unittest.TestCase):
                                             else "Invalid timing session"):
                     report(self.log, separate_streaming=True)
 
+    def test_cancelled_countdown_cannot_discard_gameplay(self):
+        head = "Probe timing, validation off\n"
+        bench = "PROBE command bench 40\n"
+        stop = "PROBE INVALID timing quiet\n"
+        ready = "PROBE READY #2 totalMs=44592\n"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.log.write_text(head + bench + stop + ready)
+            with self.assertRaisesRegex(ValueError, "Invalid timing session"):
+                report(self.log)
+            with self.assertRaisesRegex(ValueError, "Incomplete windows"):
+                report(self.log, separate_warmups=True)
+            for prefix in ("PROBE command route\n" + bench, bench + "PROBE sample start wall=10\n"):
+                self.log.write_text(head + prefix + stop + ready)
+                with self.assertRaisesRegex(ValueError, "Invalid timing session"):
+                    report(self.log, separate_warmups=True)
+            self.log.write_text(head + bench + stop + bench)
+            with self.assertRaisesRegex(ValueError, "Overlapping timing requests"):
+                report(self.log, separate_warmups=True)
+
     def test_movement_needs_completed_route(self):
         self.log.write_text("Probe timing, validation off\nPROBE command route\nPROBE command bench 40\n"
                             "PROBE sample start wall=10\nPROBE sample end wall=40010\n")

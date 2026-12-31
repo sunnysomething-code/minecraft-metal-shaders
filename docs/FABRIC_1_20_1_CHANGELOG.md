@@ -1,3 +1,11 @@
+# RC2 development changes
+
+* At high gameplay caps with VSync off, let the client tick use the available wait time before turning the camera and rendering. Keep the original tick rate and game logic.
+* Preserve the DH near fade and reduce hidden opaque fragment work farther out. Confirmed the stepped boundary and resource retirement after reload.
+* Clarify the existing night tint control and preserve the original default. Preserve the Chipped lantern geometry reproduced in the clockwork test.
+
+See the [RC2 report](FABRIC_1_20_1_RC2.md) for the measurements and open visual and performance issues. No RC2 package has been approved.
+
 # Changes since the December 14 test build
 
 This development series targets Minecraft 1.20.1, Fabric Loader 0.19.5, ARM64 Java 17 and Apple Silicon. Install the renderer and matching adapters together in the isolated test profile.

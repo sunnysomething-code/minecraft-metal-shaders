@@ -2,7 +2,11 @@
 
 **RC1 is ready for controlled single-player acceptance in a separate instance.** Keep the current backport branch, isolated profiles and disposable worlds. No multiplayer. The original NoodleBox profile is read-only for mod, pack and relevant settings comparisons.
 
-## Current recovery — December 29 after 175
+## Current recovery — RC2 • December 31
+
+RC2 is under development. Use the [RC2 measurements](docs/FABRIC_1_20_1_RC2.md) and [release checklist](docs/FABRIC_1_20_1_READINESS.md). Runs 192–194 finished. Keep their queue trace, matched DH near boundary and reload evidence. 195–197 identified a 20 Hz gap under the high cap and moved the software wait after ticks. 198 and 200 are the clean comparisons. 199 is excluded after the idle cutoff. The latest continuation notes at the end take precedence over launch plans in the history.
+
+## RC1 archive — December 29 after 175
 
 No active client or diagnostic job. All local gates passed. See [RC1 verification](docs/FABRIC_1_20_1_RC1.md) and [the Java profile](docs/FABRIC_1_20_1_PROFILE.md). The records below are chronological history. Do not repeat the old launch plans.
 
@@ -283,3 +287,7 @@ New request resumes after 191. Recomputed 0.1% lows and strict decimal budgets u
 198 encountered a delayed DH refresh 16 s into the first stationary repeat. That attempt was excluded. After settling, measure 120 then 180 again. For 199 allow 32 additional seconds after route return before 120 and the second 180, guard 350 s / idle 105 s. Do not lower the existing readiness thresholds. The measured movement is spectator travel through cached terrain including streaming, with natural client input interpolation and rotation, not an on-foot test.
 
 199 completed all four sample windows. The command idle cutoff then requested a save. Exit 0 and all dimensions saved, no pressure stop. Preserve as diagnostic only. The strict report rejects any guard stop. 200 repeats the affected candidate measurements and adds uncapped motion. Same isolated 75% 1080p scene as 198. 40 s per window, first 180 stationary then 180 route, settle, 120 stationary, 180 stationary, 260 (unlimited) route. Include the first and last travel frames. Guard 420 s, idle 105 s. No internal profiling, no validation. Explicitly stop after the final sample.
+
+200 at 120 lost the quiet gate on a camera pose change about four seconds into warmup. No frame window had opened. Keep the original logs. Use frame_report.py --pacing --separate-warmups on this run only. The default rejects the entire session. The explicit option requires a subsequent READY, refuses active or route losses and leaves all interval, coverage and guard checks intact. Measure 120 again after the open route. The probe briefly suppresses Dynamic FPS idle throttling during automated measurements.
+
+201 is a separate diagnostic if preflight is healthy after 200. Use phase197 and the same isolated 75% 180 route. Enable frameLog and gpuTimes plus the private pathtrace helper for one 40-second route. Guard 180 s / idle 100 s. Read tick, waits, GPU busy spans, GC and DH upload counts by submission. No JFR or performance claims from this run.

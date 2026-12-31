@@ -76,7 +76,7 @@ def pacing(ordered):
     return 1e9 / mean(ordered[-ceil(n / 1000):]), ordered[999*n//1000] / 1e6, over
 
 
-def report(log, *, separate_streaming=False, show_pacing=False):
+def report(log, *, separate_streaming=False, show_pacing=False, separate_warmups=False):
     data = log.read_text(errors="replace")
     require("Probe timing, validation off" in data and "Metal API Validation Enabled" not in data,
             "Expected a timing launch with Metal API validation off")
@@ -86,13 +86,22 @@ def report(log, *, separate_streaming=False, show_pacing=False):
     phase = "idle"
     route = False
     for line in data.splitlines():
-        if line.endswith("PROBE command route"):
+        if phase == "resettle" and "PROBE READY " in line:
+            phase = "idle"
+        elif line.endswith("PROBE command route"):
             require(phase == "idle" and not route, "Unexpected route request")
             route = True
         elif "PROBE command bench " in line:
             require(phase == "idle", "Overlapping timing requests")
             phase = "warmup"
         elif "PROBE INVALID" in line:
+            # A pose change can cancel a stationary countdown before the
+            # first clock read. Require a fresh gate before another request.
+            if (separate_warmups and phase == "warmup" and not route
+                    and line.endswith("PROBE INVALID timing quiet")):
+                print(log.name, "stationary warmup cancelled before sampling, awaiting readiness")
+                phase = "resettle"
+                continue
             # Keep strict session checks by default. In a mixed streaming run
             # the probe aborts the whole sample without writing any intervals.
             if separate_streaming and phase == "active" and line.endswith("PROBE INVALID timing DH upload burst"):
@@ -171,9 +180,12 @@ def report(log, *, separate_streaming=False, show_pacing=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pacing", action="store_true", help="Include 0.1%% low and frame budget misses")
+    parser.add_argument("--separate-warmups", action="store_true",
+                        help="Separate cancelled stationary quiet countdowns followed by a fresh READY gate")
     parser.add_argument("--separate-streaming", action="store_true",
                         help="Report aborted DH upload windows separately from complete stationary windows")
     parser.add_argument("logs", type=Path, nargs="+")
     args = parser.parse_args()
     for log in args.logs:
-        report(log, separate_streaming=args.separate_streaming, show_pacing=args.pacing)
+        report(log, separate_streaming=args.separate_streaming, show_pacing=args.pacing,
+               separate_warmups=args.separate_warmups)
