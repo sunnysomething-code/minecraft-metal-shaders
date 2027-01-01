@@ -2,7 +2,9 @@
 
 ## RC3 • January 1
 
-STOPPED at user request during 247 startup. All clients, guard, driver and display assertion have exited. No tests pending. Keep RC2 Preview 2 frozen. See [RC3](docs/FABRIC_1_20_1_RC3.md). cf03a6c verified cold water prewarm. 08e4e08 feasibility only. The following water changes are WIP. Next use a fresh guarded clone with the private pack247.py protocol and flow247 build for the interrupted visual checks, then the matched Iris control. Never launch raw pack scripts. The earlier RC2 text is historical.
+See [RC3](docs/FABRIC_1_20_1_RC3.md). Keep the Preview 2 fallback at 08b71d9. 242–243 verified cold entry. 248–249 verified first-frame coverage and near lanterns. Metal's 171-block sky view never passed the near visibility gate. Compare again only with useful visible geometry. Vertical foam bands remain. Private gallery in build/RC3-Review. Both worlds saved. No RC3 distribution.
+
+250 diagnostic uses a clone of rc2-factory236, flow247 plus Preview 2 adapters and the private rc3/factory helper. Guard 225 s, idle 105 s. Add 16 powered belts, chests and eight rotating assemblies to the two existing gear rows. Check movement before and after the grounded 40 s exercise. Bound profile JFR to 102 s from second 46, 36 MiB. No concurrent analysis, display or clean throughput claims. Use the render-thread stacks to select a compatible batching or instancing change.
 
 **RC2 preview 2 is verified for controlled single-player personal testing.** See [the January 1 acceptance record](docs/FABRIC_1_20_1_RC2_PREVIEW_2.md). Use build/Metal-Shaders-1.20.1-M6-RC2-Preview-2/START-HERE.md. Keep the original and personal profiles read-only. No server permission.
 
@@ -412,4 +414,4 @@ After packaging, the private ray237 kernels tested reuse and earlier issue of de
 
 246 tests flow246 with identical capture route and two fixed eye heights at the water surface after the raised-source shots. No performance inference from synchronous screenshots. Use fresh terrain nonce, 225/105 guard.
 
-247 uses flow247 with a crossing-history cut and advection detail, then three lantern controls at 7, 52 and 171 blocks. The first has the observed single unconnected pane, the middle has none and the third has an overhead anchor with four panes. Guard 240/105. 248 is the corresponding isolated Iris/Mellow view under the same safeguards.
+247 uses flow247 with a crossing-history cut and advection detail, then three lantern controls at 7, 52 and 171 blocks. The first has the observed single unconnected pane, the middle has none and the third has an overhead anchor with four panes. Guard 240/105. The replacement run numbers appear at the top.
