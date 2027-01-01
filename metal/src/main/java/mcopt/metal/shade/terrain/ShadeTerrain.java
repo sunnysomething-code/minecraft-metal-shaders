@@ -139,7 +139,9 @@ public final class ShadeTerrain {
 		int key = (opaqueBits & 255) | (translucentBits & 255) << 8 | (opaque != 0 ? 1 << 16 : 0)
 			| (translucent != 0 ? 1 << 17 : 0) | (pbr != 0 ? 1 << 18 : 0) | (translucentBits >>> ShadeMsl.WOFF_SHIFT & ShadeMsl.WOFF_ALL) << 19;
 		try {
-			shadeFs.invokeExact(own, opaque, translucent, key, ShadeConfig.HDR ? 1 : 0);
+			int flags = ShadeConfig.HDR ? 1 : 0;
+			if (mcopt.metal.shade.water.ShadeWater.ON && mcopt.metal.shade.water.WaterFrame.nearSurface()) flags |= 2;
+			shadeFs.invokeExact(own, opaque, translucent, key, flags);
 		} catch (Throwable t) {
 			throw new IllegalStateException(t);
 		}

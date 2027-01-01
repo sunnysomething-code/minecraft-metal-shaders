@@ -2305,7 +2305,7 @@ static inline float shadeWaterOpen(float3 p, constant ShadeFrame &f, constant Sh
 // ---- the surface ------------------------------------------------------------------------------------------------------------
 struct ShadeWaterIn {
 	float3 p;        // camera-relative position of the surface fragment
-	float3 nFace;    // geometric face normal, turned toward the camera ((FT2.11) on falling water's sides tilted by their ripples: shadeWaterFallNormal)
+	float3 nFace;    // geometric face normal toward the camera, before wave perturbation
 	float footprint; // blocks per pixel on the surface (wave LOD)
 	float2 flowDir;  // world xz direction of the current (flowing water's top faces), 0 for still water
 	float2 pixel;    // fragment position (pixels, = memory row order of the copies)
@@ -2457,9 +2457,8 @@ static float3 shadeWaterNormal(ShadeWaterIn w, constant ShadeFrame &f, constant 
 // such faces too: the ripples would only alias there). White water: thin aerated streaks running down the fall faster than
 // the ripples (three octaves of value noise, cells 1/7 block wide and ~3 tall), 0..SHADE_WATER_FALL_FOAM over a faint whitening of
 // the whole sheet; where the streaks would shrink below a pixel they average into that sheet's mean (no flicker, no switch to glass).
-// Both are done by the terrain fragment AROUND shadeWaterSurface, which stays FT2.10's: the ripples tilt the face normal it is given
-// (ShadeWaterIn.nFace, used as the surface's normal on side faces), the white water is laid over its result. The water shader is bound by
-// registers: this code cost every water pixel 0.1-0.3 ms in the lake spin even where it never ran, inside the function or around it
+// The surface calculation perturbs the geometric normal. The terrain fragment layers the aerated foam over the result.
+// The water shader is bound by registers: this code cost every water pixel 0.1-0.3 ms in the lake spin even where it never ran, inside the function or around it
 // (FT2.11 prices, LEAN_DEV): hence the variant (SHADE_LEAN_NOFALLS) when no moving water is near.
 #define SHADE_WATER_FALL_SCALE 3.0
 #define SHADE_WATER_FALL_STRETCH 0.3
@@ -2497,7 +2496,12 @@ static SHADE_COLD float shadeWaterFallFoam(float3 p, float3 nf, float footprint,
 	float2 xa = shadeWaterXZ(p.xz, f);
 	float ya = p.y + f.cameraFract.y + fmod(f.cameraBlock.y, 2048.0);
 	float2 q = float2(dot(xa, tu.xz) * 7.0, ya * 0.35 + shadeWaterTime(f) * SHADE_WATER_FOAM_SCROLL);
-	float nz = 0.5 * shadeWaterValueNoise(q) + 0.3 * shadeWaterValueNoise(q * 2.0 + float2(17.3, 5.1)) + 0.2 * shadeWaterValueNoise(q * 4.0 + float2(3.7, 41.9));
+	// Preserve the long falling streaks, but let their two detail octaves follow
+	// the same aspect ratio as the ripples. Three-block streaks at every octave
+	// read as rigid vertical bars on shallow spillways. Scale the scroll too so
+	// all octaves travel together and still wrap at an integer number of cells.
+	float2 fine = float2(q.x, q.y * (7.0 * SHADE_WATER_FALL_STRETCH / 0.35));
+	float nz = 0.5 * shadeWaterValueNoise(q) + 0.3 * shadeWaterValueNoise(fine * 2.0 + float2(17.3, 5.1)) + 0.2 * shadeWaterValueNoise(fine * 4.0 + float2(3.7, 41.9));
 	float near = 1.0 - smoothstep(0.03, 0.08, footprint); // cells of 1/7 block: below ~2 pixels across they'd alias
 	return (SHADE_WATER_FALL_SHEET + SHADE_WATER_FALL_FOAM * mix(0.3, smoothstep(0.45, 0.8, nz), near)) * (min(shadeWaterMoving(mv, p), 1.5) * exp(-length(p) * (1.0 / 120.0)));
 }
@@ -2594,8 +2598,12 @@ static float3 shadeWaterAbove(ShadeWaterIn w, constant ShadeFrame &f, constant S
 		}
 #endif
 		// grazing angles: normals average out across a pixel and the far water calms into a mirror
-		float graze = 1.0 - saturate(-v.y);
+		float graze = 1.0 - saturate(dot(-v, w.nFace));
 		n = normalize(mix(n, float3(0.0, 1.0, 0.0), 0.8 * graze * graze * graze * graze));
+		// Wave slopes are relative to the unperturbed surface. Add the fluid height
+		// gradient before Fresnel, specular and SSR so they all see the same slope.
+		if (any(w.nFace.xz != 0.0))
+			n = normalize(n * w.nFace.y + float3(w.nFace.x, 0.0, w.nFace.z) * n.y);
 #ifdef SHADE_WATER_SWELL
 		// (2026-11-02) the swell after that flattening (a 23-41 block wave doesn't average out across a pixel; where it would, the
 		// caller's shadeWaterSwell has faded it into roughness), as the eye sees it (masked), its slope added to the ripples'
@@ -2606,6 +2614,12 @@ static float3 shadeWaterAbove(ShadeWaterIn w, constant ShadeFrame &f, constant S
 		}
 #endif
 	}
+#if defined(SHADE_WAVE_BAKE) && !defined(SHADE_LEAN_NOFALLS)
+	// Retain the unperturbed plane for refraction. Previously n - nFace was always
+	// zero on a falling sheet, even when its normal was visibly rippling.
+	else if (shadeWaterIsFall(w.nFace.y, float(w.cave.w), wp))
+		n = shadeWaterFallNormal(w, f, waves);
+#endif
 	float cosV = max(dot(-v, n), 0.02);
 #ifdef SHADE_WATER_SWELL
 	if (cosV0 > 0.0) {
@@ -2626,7 +2640,7 @@ static float3 shadeWaterAbove(ShadeWaterIn w, constant ShadeFrame &f, constant S
 #else
 	float3 rr = reflect(v, normalize(mix(n, w.nFace, SHADE_MIRROR_CALM(wp, w))));
 #endif
-	rr = normalize(float3(rr.x, max(rr.y, 0.01), rr.z));
+	if (top && all(w.nFace.xz == 0.0)) rr = normalize(float3(rr.x, max(rr.y, 0.01), rr.z));
 	float4 dcRr = f.viewProj * float4(rr, 0.0); // (2.0.1 opt) shared by shadeWaterPanoWanted and shadeWaterSkyRefl
 #endif
 	float tHit = -1.0; // (candidate 7) the SSR hit's distance along the mirrored ray (-1: the sky, or no march)
@@ -2745,10 +2759,13 @@ static float3 shadeWaterAbove(ShadeWaterIn w, constant ShadeFrame &f, constant S
 #else
 	float3 rr = reflect(v, normalize(mix(n, w.nFace, SHADE_MIRROR_CALM(wp, w))));
 #endif
-	rr = normalize(float3(rr.x, max(rr.y, 0.01), rr.z));
+	if (top && all(w.nFace.xz == 0.0)) rr = normalize(float3(rr.x, max(rr.y, 0.01), rr.z));
 	float4 dcRr = f.viewProj * float4(rr, 0.0);
 #endif
-	float3 rl = normalize(mix(rs, rr, 0.6));
+	// A falling sheet can genuinely reflect downward. March the signed ray. On
+	// a miss, use the diffuse sky lookup for that hemisphere instead of stretching
+	// a strip of the scene at elevation zero over the entire side.
+	float3 rl = normalize(mix(rs, float3(rr.x, abs(rr.y), rr.z), 0.6));
 #if defined(SHADE_SSR) && defined(SHADE_LEAN_ABOVE)
 	bool needSkyRefl = ssrW < 0.999;
 #else
@@ -2756,16 +2773,19 @@ static float3 shadeWaterAbove(ShadeWaterIn w, constant ShadeFrame &f, constant S
 #endif
 	float3 refl = 0.0;
 	if (needSkyRefl) {
-#ifdef SHADE_WOFF_REFL
-		refl = 0.0;
-#elif defined(SHADE_WOFF_FAST)
-		if (open > 0.001) refl = shadeWaterSkyRefl(rl, rr, w.p, 0.0, f, w.look, w.res, lut, lutS, depth, prev, 1.0, true, dcRr) * open;
+#ifndef SHADE_WOFF_REFL
+		if (open > 0.001 && rr.y < 0.0) refl = shadeSkyLookup(rl, lut, lutS, f) * open;
+		else if (open > 0.001) {
+#ifdef SHADE_WOFF_FAST
+			refl = shadeWaterSkyRefl(rl, rr, w.p, 0.0, f, w.look, w.res, lut, lutS, depth, prev, 1.0, true, dcRr) * open;
 #elif defined(SHADE_PRICE_NOSKY)
-		if (open > 0.001) refl = shadeSkyLookup(rl, lut, lutS, f) * open;
+			refl = shadeSkyLookup(rl, lut, lutS, f) * open;
 #elif defined(SHADE_WFAR_SKY)
-		if (open > 0.001) refl = shadeWaterSkyRefl(rl, rr, w.p, SHADE_FAR_NOSKY ? 0.0 : w.prevExposure, f, w.look, w.res, lut, lutS, depth, prev, 1.0 - farT, true, dcRr) * open;
+			refl = shadeWaterSkyRefl(rl, rr, w.p, SHADE_FAR_NOSKY ? 0.0 : w.prevExposure, f, w.look, w.res, lut, lutS, depth, prev, 1.0 - farT, true, dcRr) * open;
 #else
-		if (open > 0.001) refl = shadeWaterSkyRefl(rl, rr, w.p, w.prevExposure, f, w.look, w.res, lut, lutS, depth, prev, 1.0, true, dcRr) * open;
+			refl = shadeWaterSkyRefl(rl, rr, w.p, w.prevExposure, f, w.look, w.res, lut, lutS, depth, prev, 1.0, true, dcRr) * open;
+#endif
+		}
 #endif
 		// (FT2.10, w.cave.z) where no sky lights the water, what it mirrors beyond SSR (off screen, behind the camera) was black: the
 		// waves had nothing to show by, and a strip of water in a cave read as flat dark glass next to a lake's rippled sky (Gael

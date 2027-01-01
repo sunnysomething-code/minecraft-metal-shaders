@@ -31,6 +31,13 @@ import net.minecraft.world.level.material.Fluids;
 public final class WaterFrame {
 	private static final float[] STILL = new float[4], FLOW = new float[4];
 
+	private static boolean nearSurface;
+
+	/** The near plane may slice through this water column. Updated before shaded terrain on the render thread. */
+	public static boolean nearSurface() {
+		return nearSurface;
+	}
+
 	private WaterFrame() {
 	}
 
@@ -39,6 +46,8 @@ public final class WaterFrame {
 		WaterFlowScan.update(level, camX, camY, camZ); // (FT2.11) moving water near: the translucent terrain's variant with its look
 		WaterOpenScan.update(level, camX, camZ); // (2026-11-02, S2) where the swell belongs (only while it is on)
 		float surface = underwater && level != null ? surfaceAbove(level, camX, camY, camZ) : 0f;
+		// Include either side of the crossing and the oblique corners of the 0.05-block near plane.
+		nearSurface = level != null && (underwater ? surface < 0.15f : justAboveWater(level, camX, camY, camZ));
 		ShadeWater.frame(ctx, STILL, FLOW, surface, wetness);
 	}
 
@@ -72,6 +81,12 @@ public final class WaterFrame {
 		out[1] = s.getV0();
 		out[2] = s.getU1();
 		out[3] = s.getV1();
+	}
+
+	private static boolean justAboveWater(ClientLevel level, double x, double y, double z) {
+		BlockPos pos = BlockPos.containing(x, y - 0.15, z);
+		FluidState fluid = level.getFluidState(pos);
+		return fluid.getType().isSame(Fluids.WATER) && pos.getY() + fluid.getHeight(level, pos) >= y - 0.15;
 	}
 
 	/** Camera-relative height of the water surface above the eye (up to 32 blocks), scanning the column upward. */

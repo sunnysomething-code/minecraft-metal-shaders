@@ -478,6 +478,11 @@ public final class ShadeTaa {
 		this.reset = true;
 	}
 
+	/** Start the next resolve without reprojecting the old image. Keep both allocations and the exposure state. */
+	public void invalidateHistory() {
+		this.reset = true;
+	}
+
 	/**
 	 * Whether {@link #history()} holds a resolved frame: false from a (re)allocation until the next resolve (the textures are
 	 * then undefined memory), and after a frame that never reached its resolve.

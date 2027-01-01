@@ -29,3 +29,7 @@ The callback and renderer wall clocks have different boundaries. The comparison 
 ## Pending evidence
 
 Both stepped channels show a diagonal discontinuity with or without Rich Soil. Verify slopes and vertical sheets, capture adjacent frames at the waterline, and check the halo, thin supports, low-light visibility and highlights independently. Preserve the god-ray change. Measure real moving factory work under matched conditions before selecting an instancing path. General shader pack support stays separate. No RC3 package or multiplayer sign-off.
+
+## Paused work · 244–247
+
+244 reproduced chrome on raised sources over both substrates and a near-plane hole on exit. 245 diagnostic only showed strong Fresnel on an inclined face and vertical foam bands. 246 corrected surface coverage but retained a rectangle of underwater history on exit. Inspect 244/246-edge2-0 and 3–5-inspect, plus 246-6/7-inspect in private launch evidence. 247 adds one-frame medium history invalidation and finer falling foam. Build and GPU checks passed, gameplay unverified. Stop was received during startup before the integrated world. Client exited 0. The guard recorded incomplete save evidence, so exclude 247. No active processes. Do not package. The read-only cache sample shows 43 lanterns, each with one unconnected black pane above and air above that. Compare against actual near and DH views on both backends before drawing conclusions. See [Mellow feasibility](FABRIC_1_20_1_MELLOW_FEASIBILITY.md).

@@ -469,6 +469,9 @@ fragment float4 shade_own_fs(ShadeOwnIn in [[stage_in]], constant SoGlobals &g [
 	// (2.0.1 opt) skip block atlas sampling for ALL full-water quads (including underwater!), not just LEAN_ABOVE
 	int waterSprite = int(shadeQuadMax(float(shadeWaterSprite(uv, wp))));
 	bool waterFull = waterSprite > 0 && wp.state.x > 0.5 && !shadeDev(sf, SHADE_DEV_NO_WATER);
+	// Reversed depth. A waterline draw clamps near-plane intersections. Keep
+	// non-water fragments clipped there and never admit far-clamped fragments.
+	if (in.fragCoord.z <= 0.0 || (in.fragCoord.z >= 1.0 && !waterFull)) discard_fragment();
 	bool skipTex = waterFull;
 #else
 	const bool skipTex = false;
@@ -653,7 +656,9 @@ fragment float4 shade_own_fs(ShadeOwnIn in [[stage_in]], constant SoGlobals &g [
 		half3 up = half3(0.0h, 1.0h, 0.0h);
 		ShadeWaterIn wi;
 		wi.p = p;
-		wi.nFace = float3(n);
+		// A fluid top is not a cube face. Keep its measured incline even on shallow
+		// level 6/7 gradients that would snap to +Y for block lighting.
+		wi.nFace = waterSprite == 2 && nf.y > 0.5 ? nf : float3(n);
 		wi.footprint = waterFootprint;
 		// (2.0.1 opt) only compute shadeWaterFlowDir on flowing top faces (saves 2x2 determinant + length + div on every still water pixel)
 		wi.flowDir = waterSprite == 2 && n.y > 0.5h ? shadeWaterFlowDir(dpx, dpy, pbrDu, pbrDv) : float2(0.0);
@@ -697,9 +702,6 @@ fragment float4 shade_own_fs(ShadeOwnIn in [[stage_in]], constant SoGlobals &g [
 			}
 #endif
 		}
-#endif
-#if defined(SHADE_WAVE_BAKE) && !defined(SHADE_LEAN_NOFALLS)
-		if (shadeWaterIsFall(float(n.y), sl.bloom.w, wp)) wi.nFace = shadeWaterFallNormal(wi, sf, waterWaves);
 #endif
 		// (2.0.1 opt) shadeWaterBelow never reads wi.lit or dlSpec: skip shadeLit2 + dynlights when looking up from underwater!
 		bool underBelow = SHADE_CAMERA_UNDERWATER(sf) && n.y < -0.5h;

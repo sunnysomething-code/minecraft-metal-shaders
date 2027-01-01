@@ -2,7 +2,7 @@
 
 ## RC3 • January 1
 
-Keep RC2 Preview 2 frozen at 08b71d9. See [RC3 evidence](docs/FABRIC_1_20_1_RC3.md). The paired cold water test 242–243 passed. Both clients saved and stopped. Private driver and helper live under the production pack243.py and launch.nosync/rc3/pool. Run 244 onward only through memory_guard.py, 210 s cap, 105 s idle, fresh clone, no parallel heavy processes. Next capture frame-by-frame waterline crossings separately from timings and compare sloped flowing water over supported gravel and Rich Soil. No personal changes or multiplayer.
+STOPPED at user request during 247 startup. All clients, guard, driver and display assertion have exited. No tests pending. Keep RC2 Preview 2 frozen. See [RC3](docs/FABRIC_1_20_1_RC3.md). cf03a6c verified cold water prewarm. 08e4e08 feasibility only. The following water changes are WIP. Next use a fresh guarded clone with the private pack247.py protocol and flow247 build for the interrupted visual checks, then the matched Iris control. Never launch raw pack scripts. The earlier RC2 text is historical.
 
 **RC2 preview 2 is verified for controlled single-player personal testing.** See [the January 1 acceptance record](docs/FABRIC_1_20_1_RC2_PREVIEW_2.md). Use build/Metal-Shaders-1.20.1-M6-RC2-Preview-2/START-HERE.md. Keep the original and personal profiles read-only. No server permission.
 
@@ -407,3 +407,9 @@ Package a separate RC2-Preview-2 from queue235-build with unchanged maps205 and 
 After packaging, the private ray237 kernels tested reuse and earlier issue of dependent reflection depth reads. No meaningful GPU saving. No change to the renderer. 238 is a separate bounded display diagnostic on the actual preview 2 build. Match 213 with warm helper, direct VSync, 180 cap, 1080p at 75%, 8+64 cloned cached route, 10 s warmup and 40 s travel. Native timing, frame log, bounded GC log, no stack sampler or API validation. Export cadence after travel and check unavailable timestamps separately. Guard 180 s and idle 105. This stays separate from clean 237.
 
 238 complete. All 7,098 scheduled presentations had positive increasing timestamps. Direct VSync 177.67 Hz, 1.31% long intervals, all but four on the reflective return. Current recommended settings and extracted hashes stand. Private rc2/receipt238.py reads the 238-path and cadence CSVs with rc2/238-framelog.csv. rc2/RC2-tested.html links the new RC2-presentation.html. No outstanding test. Keep the rc2/ray237 kernel experiments private and out of builds. The next measurable milestone is reducing the 36–38 s display dip with equivalent visuals. No need for more preview acceptance launches.
+
+244 captured the waterline and raised sources on both substrates. 245 uses a private diagnostic copy of the 243 renderer with reflection-weight and normal outputs, no distribution, same guard.
+
+246 tests flow246 with identical capture route and two fixed eye heights at the water surface after the raised-source shots. No performance inference from synchronous screenshots. Use fresh terrain nonce, 225/105 guard.
+
+247 uses flow247 with a crossing-history cut and advection detail, then three lantern controls at 7, 52 and 171 blocks. The first has the observed single unconnected pane, the middle has none and the third has an overhead anchor with four panes. Guard 240/105. 248 is the corresponding isolated Iris/Mellow view under the same safeguards.

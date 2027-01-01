@@ -136,7 +136,7 @@ typedef struct {
 	// translucent one (1), built for the HDR world target or not (shadeHdrLib), shadeKey their variant (mco_shade_fs); nil: own_fs
 	int shade;
 	id<MTLLibrary> shadeLib[2];
-	int shadeKey, shadeHdrLib;
+	int shadeKey, shadeHdrLib, waterline;
 	double shadeBuilt[2];  // pipelines built with shade_own_fs on the render thread and their milliseconds (mco_shade_built)
 } Own;
 
@@ -363,11 +363,12 @@ void mco_shade_built(Own *w, double *out) {
 	out[1] = w->shadeBuilt[1];
 }
 
-void mco_shade_fs(Own *w, id<MTLLibrary> opaque, id<MTLLibrary> translucent, int key, int hdr) {
+void mco_shade_fs(Own *w, id<MTLLibrary> opaque, id<MTLLibrary> translucent, int key, int flags) {
 	w->shadeLib[0] = opaque;
 	w->shadeLib[1] = translucent;
 	w->shadeKey = key;
-	w->shadeHdrLib = hdr;
+	w->shadeHdrLib = flags & 1;
+	w->waterline = flags & 2;
 }
 
 
@@ -1060,6 +1061,12 @@ drawCall:
 		[r setFragmentBytes:&w->oracleFrame length:4 atIndex:27];
 	}
 	// the layer's debug group around the draw itself (a follow-up 'bound' draw too), so a GPU tool's groups delimit draws
+	// Preserve coverage of a surface passing through the near plane without changing
+	// the projection or the pipeline cache key. Restore clip mode before leaving this draw.
+	bool atSurface = w->waterline && w->shadeLib[1] && (cutout & 15) == 3
+		&& enc->colorCount > 0 && enc->colors[0] && w->shadeHdrLib
+		&& (enc->colors[0].pixelFormat == MTLPixelFormatRGBA16Float || enc->colors[0].pixelFormat == MTLPixelFormatRG11B10Float);
+	if (atSurface) [r setDepthClipMode:MTLDepthClipModeClamp];
 	[r pushDebugGroup:ownLayerName(cutout)];
 	if (vgArgs) {
 		// (vGroup: frag_finish's {2^sh x class x 6, instances, 0, 0, 0} for this list, own_vs F_GROUP; vArgsCopy: its plain copy)
@@ -1119,6 +1126,7 @@ drawCall:
 			indirectBufferOffset:(NSUInteger) argsOffset];
 	}
 	[r popDebugGroup];
+	if (atSurface) [r setDepthClipMode:MTLDepthClipModeClip];
 	return 1;
 }
 

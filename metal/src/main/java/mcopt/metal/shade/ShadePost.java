@@ -167,7 +167,7 @@ public final class ShadePost {
 		buffer.put(offset + 16, dhInverse, 0, 64);
 	}
 	/** This HDR target pair has had a frame finished into it since its allocation (prevScene is readable next frame). */
-	private static boolean prevWritten;
+	private static boolean prevWritten, previousUnderwater;
 	private static @Nullable MetalTexture mainColor;
 	private static @Nullable Object encoder;
 	private static long enc;
@@ -306,7 +306,7 @@ public final class ShadePost {
 	 * LevelRenderer.render HEAD (after the frame's uniforms are packed): sizes the targets to the main render target and starts
 	 * redirecting world passes. main: the game's main render target (MetalFX's smaller world target when that is on).
 	 */
-	static void beginWorld(Object metalEncoder, long nativeEnc, RenderTarget main) {
+	static void beginWorld(Object metalEncoder, long nativeEnc, RenderTarget main, boolean underwater) {
 		if (!init()) return;
 		encoder = metalEncoder;
 		enc = nativeEnc;
@@ -344,6 +344,13 @@ public final class ShadePost {
 			// one HDR target (TAA on) but no TAA this frame: there is no last frame's image (never this frame's own target)
 			prevScene = 0;
 			prevValid = false;
+		}
+		// A crossing swaps transmission and reflection. The last image and its depth
+		// describe the other medium, even when the camera moved just a millimetre.
+		if (underwater != previousUnderwater) {
+			prevValid = false;
+			if (taa != null) taa.invalidateHistory();
+			previousUnderwater = underwater;
 		}
 		ShadeBindings.setPrevSceneValid(prevValid);
 		ShadeRender.resource(1, prevScene);

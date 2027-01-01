@@ -952,3 +952,5 @@ January 1 • Extracted RC2 preview verified for controlled single-player testin
 ## RC3 · cold water entries, runs 239–243
 
 [Diagnostic evidence](docs/FABRIC_1_20_1_RC3.md). Reproduced a missing full fog pipeline in two underwater lighting variants. With the background sibling warmed, the first builds fell from 358.324 and 370.716 ms to 0.376 and 0.282 ms. All four entries and exits completed with no frame wall interval over 6 ms around the crossings. The frame callback maximum over the route was 14.629 ms. Separate visual work remains. Preserve the RC2 fallback.
+
+RC3 paused during 247 startup by request. Waterline and flow changes remain provisional. See the RC3 report. No release.
