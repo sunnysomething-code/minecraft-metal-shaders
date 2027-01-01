@@ -377,3 +377,13 @@ By 65 s, about 2 GiB of vertex uploads took roughly 0.6 s cumulatively per run. 
 ## Extracted preview 2 • 236–237
 
 [Review the independent installation record](FABRIC_1_20_1_RC2_PREVIEW_2.md) for the four hashes, workshop scores, DH worker change and complete flight comparison. Both clean launches used the 56c365e package. Capped flight averaged 176.96 with 99.55 and 72.70 lows. Open averaged 194.07 with 105.59 and 94.57 lows. No compelling change in cached throughput from the worker wait. Preserve the earlier two-hour evidence. Only isolated single-player acceptance is recommended.
+
+### Reflection pass follow-up after packaging
+
+The 202 trace places the largest recurring late-route increase in the pass reopened after the water copy. This includes other translucency. The exact reflection traversal issues a dependent depth read after finding the first crossing among eight samples. Tested retaining the selected value, issuing its neighbour earlier and both together outside the renderer. Each variant matched all output bits on the same 1,048,576-ray test with budgets 32, 5 and 1 including the behind-surface case. Metal API validation was on for the equality check.
+
+In a separate validation-off compute test, 24 alternating pairs per variant at budget 32 after four warmup pairs gave median paired savings of −0.26%, +0.11% and −0.01%. That is insufficient evidence of benefit even in isolation. Kept all three edits out of production. Avoid further small changes to texture instruction order without a change in the cost profile.
+
+### Final direct display trace • 238
+
+The new [preview 2 verification record](FABRIC_1_20_1_RC2_PREVIEW_2.md) includes the extracted direct VSync run. 177.67 Hz positive presentation rate and 93 of 7,097 intervals longer than 5.56 ms versus 176.34 Hz and 144 of 7,043 in 213. No missing timestamps. Median in-flight wait over seconds 36–38 reached 2.67 ms while median CPU work was 0.98 ms. Only 4 ms total GC in this two-second interval. The final ten seconds account for 89 long intervals. Keep all three drawables. The next GPU experiment should address the entire translucent return pass with its lighting, water and other material costs isolated first. Native Flywheel would target a different workload. No basis to substitute a different reconstruction method for this comparison.

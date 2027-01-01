@@ -56,3 +56,14 @@ In diagnostic run 234 the DH 3.4.0 worker repeatedly looked up ineligible work. 
 **Single-player personal testing recommended** in a separate instance with the four verified files and the Java 17 ARM64 profile. Try Balanced 75%, 8 near chunks, DH Medium 64 and VSync on with 180 FPS requested. The earlier direct presentation trace measured 176.34 Hz. Sustained 180 Hz and the requested lows remain open performance goals.
 
 **Multiplayer unverified.** No live server connection was made. The historical LWJGL abort is still unattributed. Live map state, remote terrain delivery, the personal clock tower and server-specific behaviour require separate approval and acceptance. The original installation, settings, caches and worlds remain untouched.
+
+## Recommended display settings verified on the extracted files
+
+238 used the same four hashes with direct VSync and the 180 cap. This was a separate diagnostic with native timing enabled. The route covered 800 ticks with no missing centre chunks. No telemetry rows dropped. The full 40 s render sample contained 7,108 frames at 177.68 FPS. Between the first and last movement ticks 7,098 of 7,098 scheduled presentations had positive, strictly increasing Metal timestamps. No in-route GPU drains. The latest guard recorded 5,080 MiB peak footprint, no warnings, no swap and a normal save and exit.
+
+| Direct VSync | Display Hz | Intervals over 5.56 ms | Worst interval | First 30 s | Last 10 s | Seconds 36–38 |
+|---|---:|---:|---:|---:|---:|---:|
+| Earlier 213 | 176.34 | 144 / 7,043 (2.04%) | 16.67 ms | 179.70 Hz | 166.22 Hz | 151.50 Hz |
+| Preview 2 • 238 | 177.67 | 93 / 7,097 (1.31%) | 11.11 ms | 179.86 Hz | 171.05 Hz | 156.43 Hz |
+
+GPU completions averaged 177.66 Hz in 238. Presentation p95 was 5.56 ms, p99 and p99.9 were 11.11 ms. Poll to presentation p50 / p95 measured 26.89 / 27.04 ms. These timestamps cannot establish physical input latency. Eighty-nine of 93 longer display intervals occurred over the final reflective approach. Median in-flight wait rose from zero in the first thirty seconds to 2.67 ms during seconds 36–38, while median frame CPU time stayed below 1 ms in both sections. Several changes separate 213 and 238. Treat the comparison as evidence of the current experience without assigning the improvement to one correction.
