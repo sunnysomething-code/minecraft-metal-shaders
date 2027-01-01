@@ -351,3 +351,7 @@ Against 219 the uncapped average rose 4.3%. Against RC1 and Mellow it rose 8.0% 
 2. Tail latency. 229 caught a drawable wait even at ordinary GPU duration. Preserve three drawables and direct VSync. The measured narrow queue-start gap makes additional buffering a poor first choice for input response.
 3. DH. The measured win is less vertex work. Loading new views still includes worker generation and meshing. The 187 upload times are much smaller than the worker total. Parallel preparation must stay within the memory envelope.
 4. Measure a dense factory before committing to native Flywheel. Spatial MetalFX would change reconstruction and temporal MetalFX would need comparable motion and disocclusion handling. Neither is a like-for-like speed result. Keep both optional.
+
+## Extracted acceptance • 231–233
+
+See [the independent launch record](FABRIC_1_20_1_RC2_VERIFICATION.md). The first workshop gate correctly refused a stationary measurement under continuing DH updates. The extracted launch, reload, rejoin, key-driven route and ice hall passed in the subsequent runs. 233 held 179.71 FPS average in a scene with 192 moving gears but reached only 112.59 / 77.12 FPS lows. Clean flight, active workshop and diagnostic encoder results are separate. No multiplayer approval or validation.

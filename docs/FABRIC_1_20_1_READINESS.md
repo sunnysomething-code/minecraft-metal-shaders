@@ -1,6 +1,6 @@
 # Fabric 1.20.1 release checklist
 
-**RC2 remains a development preview.** The checklist below applies to RC1. The RC2-specific decisions are in the [investigation report](FABRIC_1_20_1_RC2.md).
+**RC2 preview verified for controlled single-player testing in a separate instance.** See the [independent verification record](FABRIC_1_20_1_RC2_VERIFICATION.md). No multiplayer sign-off.
 
 | RC2 item | Status | Acceptance condition |
 |---|---|---|
@@ -11,8 +11,8 @@
 | Map calibration | Verified | 206 passed the cached travel route, map view and return without any in-route GPU drains. Actual readbacks stay synchronous. Measure uncached travel separately for frame pacing. |
 | DH time to visible terrain | Partially Verified | Local preparation dominates measured upload time. Quantify the remaining worker delay separately from any server wait. No server testing authorized. |
 | Tool Trims first-use stall | Verified | 212 confirmed a 20.264 ms crossbow lookup. 213 reused the two models during travel and returned fresh identities after reload. This addresses one cause of stalls. |
-| Capped gameplay and streaming | Partially Verified | 225 finished new terrain travel. 230 completed both capped and open cached routes. Capped 1% and 0.1% lows were 103.02 and 82.66. Consistent 180 Hz remains a performance goal. |
-| Preview binaries | Partially Verified | 228 and 229 produced identical renderer hashes. 230 used the full set outside Loom. Verify the independent extracted launch in the external verification record before testing. |
+| Capped gameplay and streaming | Partially Verified | 225, 230 and 233 completed. Workshop 179.71 FPS, 112.59 / 77.12 lows. A sustained 180 Hz remains a performance goal. |
+| Preview binaries | Verified | Both archives match. Extracted JARs match all four tested hashes. 232 reload and reopening and 233 key-driven workshop passed. |
 
 **RC1 controlled single-player testing recommended.** All essential RC1 local gates passed. See the [RC1 verification record](FABRIC_1_20_1_RC1.md) for the precise scope and hashes. Earlier records inside the immutable ZIP predate its launch test.
 
