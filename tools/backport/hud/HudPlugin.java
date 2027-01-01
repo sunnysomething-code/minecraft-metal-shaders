@@ -20,6 +20,7 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	}
 
 	public void postApply(String name, ClassNode target, String mixin, IMixinInfo info) {
+		if (mixin.endsWith(".DhQueueMixin")) return;
 		if (name.equals("net.minecraft.class_442")) {
 			// TitleScreen.init runs on the render thread with fonts available.
 			// Jade owns and memoizes the wrapper. Let its normal accessor do
@@ -86,6 +87,9 @@ public final class HudPlugin implements IMixinConfigPlugin {
 	public void preApply(String name, ClassNode target, String mixin, IMixinInfo info) {}
 	public String getRefMapperConfig() { return null; }
 	public boolean shouldApplyMixin(String name, String mixin) {
+		if (mixin.endsWith(".DhQueueMixin"))
+			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("distanthorizons")
+				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("3.4.0")).orElse(false);
 		if (name.equals("net.minecraft.class_442"))
 			return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("jade")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("11.13.3+fabric")).orElse(false);

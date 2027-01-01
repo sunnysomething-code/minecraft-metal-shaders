@@ -355,3 +355,21 @@ Against 219 the uncapped average rose 4.3%. Against RC1 and Mellow it rose 8.0% 
 ## Extracted acceptance • 231–233
 
 See [the independent launch record](FABRIC_1_20_1_RC2_VERIFICATION.md). The first workshop gate correctly refused a stationary measurement under continuing DH updates. The extracted launch, reload, rejoin, key-driven route and ice hall passed in the subsequent runs. 233 held 179.71 FPS average in a scene with 192 moving gears but reached only 112.59 / 77.12 FPS lows. Clean flight, active workshop and diagnostic encoder results are separate. No multiplayer approval or validation.
+
+## Fresh terrain and DH 3.4.0 worker • 234–235
+
+Two independent copies of the same workshop save, identical fresh destination, 8 near chunks and 64 DH, 180 cap. Grand Teleport remained installed. These are diagnostic runs, with a bounded Java Flight Recorder and private loader counters. The baseline recording rotated early. Compare only the common 18–52 s window following the first sample after the teleport request. One pair cannot establish typical latency.
+
+| Matched 34 s | 234 original worker | 235 timed wait |
+|---|---:|---:|
+| Chunk Update Queue, weighted JFR allocation samples in MiB | 22,802 | 11 |
+| Worker execution samples | 959 | 18 |
+| JVM pause events | 500 | 248 |
+| Total JVM pause time, ms | 1,138.4 | 618.1 |
+| Longest pause, ms | 33.78 | 13.00 |
+
+The original worker repeatedly looked up the nearest queued item while waiting for DH's 250 ms debounce. Its position hash constructs boxed arguments. These are temporary allocations, not live memory. On exactly DH 3.4.0, the HUD compatibility adapter waits on DH's existing notifier for at most 5 ms or the remaining deadline, whichever is shorter. It rechecks for pre-updates and allows enqueues and shutdown to wake it. DH retains its prioritisation, debounce, work dispatch and thread count. No sleep on the render or server thread.
+
+The transition took 10.50 s in both runs. Local generation put the integrated server 6.89 and 6.55 s behind. The near queues drained another 13.70 and 27.90 s after the pose. Initially 235 was slightly behind, with 801k vs 828k visible vertices at 35 s on the worker counter. By 60 s it had 1.99M vs 1.81M. An early quiet interval at 47.45 s in 235 had only 153 draws and was discarded for the comparison. At the matched camera with 194 draws, 161 near sections and no missing chunks the captures took **65.40 and 63.00 s** including transition, with 2.014M and 2.016M vertices. Both show the distant mountains and the same foreground alignment. No general loading-speed claim. In particular a quiet interval alone can be misleading.
+
+By 65 s, about 2 GiB of vertex uploads took roughly 0.6 s cumulatively per run. Preparing the data took over 80 cumulative worker seconds including over 30 s in column construction. These overlap and do not sum to wall time. Repeated fingerprints on different owners do not establish safe buffer reuse. Prioritise generation and preparation over more upload concurrency. The new wait reduces waste during streaming without lowering detail. Both runs saved and exited normally with no guard warnings or swap. Peak footprints were 5,181 and 5,372 MiB. Retain the earlier renderer, Jade, maps and presentation checks. A new HUD binary needs its own extraction and lifecycle record.

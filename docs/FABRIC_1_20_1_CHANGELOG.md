@@ -1,5 +1,6 @@
 # RC2 personal testing preview
 
+* On DH 3.4.0, let the chunk update worker wait briefly for work or its existing deadline. This avoids repeatedly hashing the same coordinates before DH can process them.
 * Reduce direction-dependent light trails between backlit objects while retaining the original shafts and still-camera filter.
 * Skip whole groups of back-facing opaque DH rectangles before vertex execution. Keep complex, curved and transparent geometry on the existing path.
 * Prepare Tool Trims ranged models during resource loading with ModernFix dynamic resources. Let Jade 11.13.3+fabric create its tooltip font at the title screen.
