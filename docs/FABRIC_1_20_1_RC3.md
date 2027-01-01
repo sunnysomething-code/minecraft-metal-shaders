@@ -64,3 +64,9 @@ The adapter recognizes the seven chained writes in Create Better FPS 1.1.2. Only
 | 253 complete, 180 | 179.96 | 128.23 / 96.21 | 5.538 / 6.033 / 6.693 / 9.086 / 14.106 | 46.18% | 213.0% |
 
 Peak process footprints 5022 / 5158 MiB, peak system compressor 2196 / 2230 MiB, no swap, warnings or protective stops. Both saved and exited 0. The clean pair shows a benefit in capped tail times but no overall throughput benefit and worse uncapped lows. Natural entity variation remains. No GPU power comparison. Do not promote based on one pair. Keep the tested implementation and dispatch tests on backport/rc3-create-vertex at 8e09c4e. RC3 retains the established writer. The narrower experiment passed block and entity byte equivalence for all 256 channel values, custom-consumer checks, altered bytecode fallback, remap, native and runtime tests.
+
+## Run 254 · stopped after clean exit
+
+foam254 built and passed GPU, remap and production target checks. The standalone fall-noise readback matched 4096 positions across three integral offsets. The candidate shortens the main vertical noise cell while preserving descent speed, with periodic lattice corners. In captures 3–8 the inclined surface stays blue, but vertical moving white streaks remain. Treat this as provisional. Compare against 248 before choosing whether to retain it.
+
+The corrected 171-block view in 254-9 matches 249-8 in framing. Both show three tiny lanterns, a faint longer post to the stone, and little visible connection on the single-pane example. No Metal-specific missing support established in these controls. The isolated roof and foliage in 10–13 did not clearly reproduce the personal bright outline. Review 14–15 for night colour next. Full-resolution local evidence in build/RC3-Review/index.html. Peak footprint 5634 MiB, compressed 2928 MiB, no swap or warnings. All dimensions saved and guard exit 0. No RC3 release.

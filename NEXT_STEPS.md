@@ -1,5 +1,9 @@
 # Fabric 1.20.1 continuation
 
+## Stopped by request after 254
+
+All dimensions saved. Client and guard exited 0. Temporary idle assertion released. No active test. Latest evidence in [RC3](docs/FABRIC_1_20_1_RC3.md) and local build/RC3-Review/index.html. Keep Preview 2 frozen. The experimental writer stays separate at 8e09c4e. Next review 254-14/15 and isolate vertical foam contribution against 248 and 254-5 through 8 before promoting or revising foam254. The raised backlight control did not reproduce the original bright outline. Use a lower terrain-backed view. Keep the guard and personal restrictions. No package yet.
+
 ## RC3 • January 1
 
 See [RC3](docs/FABRIC_1_20_1_RC3.md). Keep the Preview 2 fallback at 08b71d9. 242–243 verified cold entry. 248–249 verified first-frame coverage and near lanterns. Metal's 171-block sky view never passed the near visibility gate. Compare again only with useful visible geometry. Vertical foam bands remain. Private gallery in build/RC3-Review. Both worlds saved. No RC3 distribution.

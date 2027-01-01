@@ -2455,7 +2455,7 @@ static float3 shadeWaterNormal(ShadeWaterIn w, constant ShadeFrame &f, constant 
 // (streaks running down the fall, as the vanilla flow texture runs down in Complementary and BSL, here as waves: Gael wants the realistic
 // water everywhere). Strength k (ShadeWaterIn.cave.w, faded with distance and toward grazing views, where Photon fades its waves on
 // such faces too: the ripples would only alias there). White water: thin aerated streaks running down the fall faster than
-// the ripples (three octaves of value noise, cells 1/7 block wide and ~3 tall), 0..SHADE_WATER_FALL_FOAM over a faint whitening of
+// the ripples (three octaves of value noise, cells 1/7 block wide and 1/2 tall), 0..SHADE_WATER_FALL_FOAM over a faint whitening of
 // the whole sheet; where the streaks would shrink below a pixel they average into that sheet's mean (no flicker, no switch to glass).
 // The surface calculation perturbs the geometric normal. The terrain fragment layers the aerated foam over the result.
 // The water shader is bound by registers: this code cost every water pixel 0.1-0.3 ms in the lake spin even where it never ran, inside the function or around it
@@ -2466,7 +2466,9 @@ static float3 shadeWaterNormal(ShadeWaterIn w, constant ShadeFrame &f, constant 
 #define SHADE_WATER_FALL_SCROLL (192.0 / SHADE_WATER_CLOCK_WRAP) // tiles per second down (a whole number of tiles per clock wrap: no jump)
 #define SHADE_WATER_FALL_FOAM 0.32
 #define SHADE_WATER_FALL_SHEET 0.07 // the whole falling sheet a little white (aerated)
-#define SHADE_WATER_FOAM_SCROLL (8960.0 / SHADE_WATER_CLOCK_WRAP) // noise cells per second down (2.19; whole cells per wrap: no jump)
+// At two cells/block keep the original 6.25 blocks/s descent. The texture
+// repeats exactly fifty times per clock, including interpolation at the join.
+#define SHADE_WATER_FOAM_SCROLL (51200.0 / SHADE_WATER_CLOCK_WRAP)
 // Whether a water face of geometric normal ny (y component) is a falling water's side with this look on (mv = ShadeLook.bloom.w) and
 // this frame's bake there.
 static inline bool shadeWaterIsFall(float ny, float mv, constant ShadeWaterParams &wp) {
@@ -2489,19 +2491,34 @@ static SHADE_COLD float3 shadeWaterFallNormal(ShadeWaterIn w, constant ShadeFram
 	float2 s = float2(b.xy) * (float2(SHADE_WATER_FALL_SCALE, SHADE_WATER_FALL_SCALE * SHADE_WATER_FALL_STRETCH) * k);
 	return normalize(nf - s.x * tu - s.y * float3(0.0, 1.0, 0.0));
 }
+// Cell corners must wrap individually. Sliding an unbounded lattice by an
+// integer number of cells at the clock boundary changes every random value.
+// 1024 divides both the elapsed scroll and the 2048-block camera wrap on
+// each axis at every octave. Keep shoreline and ocean noise independent.
+static inline float shadeFallNoise(float2 q) {
+	float2 cell = floor(q);
+	float2 u = smoothstep(0.0, 1.0, q - cell);
+	float2 lo = float2(int2(cell) & 1023);
+	float2 hi = float2((int2(cell) + 1) & 1023);
+	float a = shadeWaterHash2(lo);
+	float b = shadeWaterHash2(float2(hi.x, lo.y));
+	float c = shadeWaterHash2(float2(lo.x, hi.y));
+	float d = shadeWaterHash2(hi);
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
 // The white water's share at camera-relative p on a falling water's side of geometric normal nf, footprint blocks per pixel, mv the
 // look's strength.
 static SHADE_COLD float shadeWaterFallFoam(float3 p, float3 nf, float footprint, float mv, constant ShadeFrame &f) {
 	float3 tu = normalize(float3(-nf.z, 0.0, nf.x));
 	float2 xa = shadeWaterXZ(p.xz, f);
 	float ya = p.y + f.cameraFract.y + fmod(f.cameraBlock.y, 2048.0);
-	float2 q = float2(dot(xa, tu.xz) * 7.0, ya * 0.35 + shadeWaterTime(f) * SHADE_WATER_FOAM_SCROLL);
-	// Preserve the long falling streaks, but let their two detail octaves follow
-	// the same aspect ratio as the ripples. Three-block streaks at every octave
-	// read as rigid vertical bars on shallow spillways. Scale the scroll too so
-	// all octaves travel together and still wrap at an integer number of cells.
-	float2 fine = float2(q.x, q.y * (7.0 * SHADE_WATER_FALL_STRETCH / 0.35));
-	float nz = 0.5 * shadeWaterValueNoise(q) + 0.3 * shadeWaterValueNoise(fine * 2.0 + float2(17.3, 5.1)) + 0.2 * shadeWaterValueNoise(fine * 4.0 + float2(3.7, 41.9));
+	// Match the aspect of the falling ripples (7 * 0.3 rounded to a
+	// tileable frequency). A three-block cell makes an entire source lip
+	// one rigid reflective-looking stripe even when the SSR weight is zero.
+	float scroll = fmod(shadeWaterTime(f) * SHADE_WATER_FOAM_SCROLL, 1024.0);
+	float2 q = float2(dot(xa, tu.xz) * 7.0, ya * 2.0 + scroll);
+	float nz = 0.5 * shadeFallNoise(q) + 0.3 * shadeFallNoise(q * 2.0 + float2(17.3, 5.1))
+		+ 0.2 * shadeFallNoise(q * 4.0 + float2(3.7, 41.9));
 	float near = 1.0 - smoothstep(0.03, 0.08, footprint); // cells of 1/7 block: below ~2 pixels across they'd alias
 	return (SHADE_WATER_FALL_SHEET + SHADE_WATER_FALL_FOAM * mix(0.3, smoothstep(0.45, 0.8, nz), near)) * (min(shadeWaterMoving(mv, p), 1.5) * exp(-length(p) * (1.0 / 120.0)));
 }

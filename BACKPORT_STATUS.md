@@ -958,3 +958,5 @@ RC3 paused during 247 startup by request. Waterline and flow changes remain prov
 RC3 runs 248–249 resumed after the cancelled startup. First-frame pool coverage passed. The slope correction removed the large chrome ramp in both fixtures. Bright vertical foam bands remain. Two distances show the same short lantern post on Metal and Iris. See [the evidence and limits](docs/FABRIC_1_20_1_RC3.md). No shipped changes to RC2.
 
 RC3 250–253 verified powered belts, loaded chests, assemblies and gears during walking and sprinting. The alternative Create writer removed an attribute lookup. The capped 1% low rose from 119.75 to 128.23 FPS but the open 1% low fell from 112.18 to 100.67 with no throughput gain. Keep the tested code separate at 8e09c4e. See [the full table](docs/FABRIC_1_20_1_RC3.md). No Flywheel acceleration or display cadence claim.
+
+RC3 paused on request after 254. Guard exit 0 and save confirmed. The falling foam candidate remains provisional. See [run 254](docs/FABRIC_1_20_1_RC3.md).
