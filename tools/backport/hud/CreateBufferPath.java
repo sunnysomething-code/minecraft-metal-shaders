@@ -25,9 +25,46 @@ public final class CreateBufferPath {
 					|| !calls(target, ops.get(10), "reset", "()Lnet/createmod/catnip/render/SuperByteBuffer;"))
 				break;
 			for (int i = 0; i < 5; i++) code.remove(ops.get(i));
+			if (!Boolean.getBoolean("mcopt.create.scalar")
+					&& CreateBufferPath.class.getResource("/mcopt/metal/compat/CreateVertex.class") != null)
+				fuseVertex(target);
 			return;
 		}
 		throw new IllegalStateException("Unrecognized Create Better FPS vertex writer dispatch");
+	}
+
+	// In 1.1.2 the final chain is straight-line and loads its arguments from
+	// locals and two vectors. Keep the argument loads. A branch or a different
+	// call in this sequence must leave the original path intact.
+	private static void fuseVertex(ClassNode target) {
+		String consumer = "net/minecraft/class_4588";
+		String result = "L" + consumer + ";";
+		String[] names = {"method_22912", "method_39415", "method_22913", "method_22922",
+				"method_22916", "method_22914", "method_1344"};
+		String[] types = {"(DDD)", "(I)", "(FF)", "(I)", "(I)", "(FFF)", "()"};
+		for (var method : target.methods) {
+			if (!method.name.equals("defaultRenderInto") || !method.desc.equals(ARGS + "V")) continue;
+			var calls = new java.util.ArrayList<MethodInsnNode>();
+			for (var insn : method.instructions) {
+				if (insn instanceof MethodInsnNode call && call.owner.equals(consumer)) {
+					int i = calls.size();
+					if (i >= names.length || call.getOpcode() != Opcodes.INVOKEINTERFACE || !call.name.equals(names[i])
+							|| !call.desc.equals(types[i] + (i == names.length - 1 ? "V" : result))) return;
+					calls.add(call);
+				} else if (!calls.isEmpty() && calls.size() < names.length) {
+					switch (insn.getOpcode()) {
+						case Opcodes.ILOAD, Opcodes.FLOAD, Opcodes.GETSTATIC, Opcodes.GETFIELD -> {}
+						default -> { return; }
+					}
+				}
+			}
+			if (calls.size() != names.length) return;
+			for (int i = 0; i < names.length - 1; i++) method.instructions.remove(calls.get(i));
+			method.instructions.set(calls.get(names.length - 1), new MethodInsnNode(Opcodes.INVOKESTATIC,
+					"mcopt/metal/compat/CreateVertex", "emit", "(" + result + "DDDIFFIIFFF)V", false));
+			method.maxStack = Math.max(method.maxStack, 15);
+			return;
+		}
 	}
 
 	private static boolean loads(java.util.List<AbstractInsnNode> ops, int start) {

@@ -31,6 +31,7 @@ public final class WorldChecks {
 	private static int lit, dynamic, hands;
 
 	public static void main(String[] args) throws Exception {
+		CreateVertexChecks.main(args);
 		Shade.init();
 		var frame = new ShadeFrame();
 		look.update(frame, 0, 1f / 60);
