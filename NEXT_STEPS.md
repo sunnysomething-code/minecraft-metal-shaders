@@ -4,7 +4,7 @@
 
 See [RC3](docs/FABRIC_1_20_1_RC3.md). Keep the Preview 2 fallback at 08b71d9. 242–243 verified cold entry. 248–249 verified first-frame coverage and near lanterns. Metal's 171-block sky view never passed the near visibility gate. Compare again only with useful visible geometry. Vertical foam bands remain. Private gallery in build/RC3-Review. Both worlds saved. No RC3 distribution.
 
-250 diagnostic uses a clone of rc2-factory236, flow247 plus Preview 2 adapters and the private rc3/factory helper. Guard 225 s, idle 105 s. Add 16 powered belts, chests and eight rotating assemblies to the two existing gear rows. Check movement before and after the grounded 40 s exercise. Bound profile JFR to 102 s from second 46, 36 MiB. No concurrent analysis, display or clean throughput claims. Use the render-thread stacks to select a compatible batching or instancing change.
+250–253 workshop results and the mixed Create writer outcome are in the RC3 report. Experimental writer pushed separately at 8e09c4e on backport/rc3-create-vertex. Keep the original path in RC3. 254 is a visual check of falling foam, distant geometry and lighting controls. Full configuration at the end. Guarded clients only, leave Preview 2 unchanged.
 
 **RC2 preview 2 is verified for controlled single-player personal testing.** See [the January 1 acceptance record](docs/FABRIC_1_20_1_RC2_PREVIEW_2.md). Use build/Metal-Shaders-1.20.1-M6-RC2-Preview-2/START-HERE.md. Keep the original and personal profiles read-only. No server permission.
 
@@ -415,3 +415,9 @@ After packaging, the private ray237 kernels tested reuse and earlier issue of de
 246 tests flow246 with identical capture route and two fixed eye heights at the water surface after the raised-source shots. No performance inference from synchronous screenshots. Use fresh terrain nonce, 225/105 guard.
 
 247 uses flow247 with a crossing-history cut and advection detail, then three lantern controls at 7, 52 and 171 blocks. The first has the observed single unconnected pane, the middle has none and the third has an overhead anchor with four panes. Guard 240/105. The replacement run numbers appear at the top.
+
+250 saved and exited. Movement JFR found 191 leaf samples inside Create at RegularImmutableMap.Values.get via BufferBuilder.nextElement. 251 repeats only that diagnostic, same 236 source clone, 225/105 guard and bounded JFR, with shop251 renderer and HUD adapter. Named byte and dispatch checks passed. Include an explicit return to the start before the last shot and sum absolute bearing angles to avoid cancellation. Compare before clean measurements using fresh clones.
+
+251 showed the complete writer in sampled render stacks, different bearing angles and aligned geometry. A villager pushed the player out of position in warmup. Exclude this timing. 252 and 253 use independent clones of the same saved 250 workshop. Return stray villagers from the walkway to the two fenced lanes at startup without changing AI or entity counts. Same shop251 pair and private controller, no profiler or Metal validation, scalar switch true only in 252. Run uncapped then capped at 180, each 10 s warmup + 40 s grounded movement, 245/105 guard. Include all movement stalls. Monitor asleep. No direct presentation inference.
+
+254 planned in a new rc3-water clone from rc2-mt. Test foam254 with the private pool helper at 1080p Balanced, no profiler, 245/105 guard. Check both substrates and three additional oblique captures. Match 249's 171 block camera with pitch +10. Include a separate backlit roof and persistent leaves with the default settings, sharpening zero, then rays zero and restoration, then a short night control. Save and exit. Exclude invalid or unsettled shots. No giant tests or shader-cache reset.

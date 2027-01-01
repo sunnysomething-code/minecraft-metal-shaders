@@ -43,3 +43,24 @@ Both the Rich Soil and gravel spillways displayed the chrome wedge before slope 
 Both backends show the same three Chipped 3.0.7 controls after teleportation and settlement at 7 and 52 blocks (6-inspect and 7-inspect). Facing south, the left lantern reaches stone through four black panes, the centre has only the handle, and the right has a visible short post ending in air. The right matches the sampled cache's immediate neighbours. No missing near support reproduced. Do not fabricate connected faces or infer the entire live construction from a cache. At 171 blocks the Metal sky-only view had zero visible near sections. The readiness check correctly withheld that image. The pending shot timed out, the client saved all dimensions and exited 0. Peak footprint 5146 MiB, system compressor 2579 MiB, swap and warnings zero. Exclude this angle from the paired comparison.
 
 249 completed all six comparisons including an extra downward view at distance, saved and exited 0. The guard journal shows 4962 MiB peak footprint, 2346 MiB maximum compressed and no pressure event or swap. Use the raw guard data because the GL control lacks Metal lifecycle samples. Local-only comparison gallery in build/RC3-Review/index.html. Display asleep during testing. No display cadence claims.
+
+## Mixed Create workshop
+
+250 adds sixteen powered seven-segment belts across the existing 192 moving cogs, sixteen stocked chests and eight motor-driven log, copper and slime bearing assemblies to the December workshop. The client counted 112 moving belt segments, eight running bearings and 192 spinning gears. Opposite signs cancelled in the initial aggregate angle. Subsequent checks sum absolute angles and verify change. Both saves of the station and moving tests are private.
+
+Of 845 render-thread JFR execution and native samples during the 40 s movement window, 330 included Create or Catnip paths, 285 included SodiumByteBuffer.defaultRenderInto and 191 reached RegularImmutableMap.Values.get inside Create. The stack goes through BufferBuilder.nextElement during individual attributes. These are sample counts, not milliseconds or GPU timings. 251 had a different problem in warmup. A villager displaced the player and the readiness gate invalidated timing. Its stacks demonstrate CreateVertex.emit ran. Do not compare throughput from this attempt.
+
+The adapter recognizes the seven chained writes in Create Better FPS 1.1.2. Only an exact vanilla BufferBuilder uses the packed vertex method. Other consumers keep the original per-attribute calls. Transformation, sprite animation, tint, mixed lighting, normal handling, ordering, batch reset and lifetime are unchanged. This uses existing entity and terrain formats and Metal uploads. Native Flywheel remains off. The sample concentration supports improving vertex writes before taking ownership of per-instance materials, transform and shadow data. Generating a separate Flywheel backend remains a separate experiment.
+
+### Clean movement results
+
+252 and 253 used separate clones of the saved 250 scene with the same hashes, probe, 1080p Balanced 1440 × 810 internal, eight chunks, DH and VSync off. The only writer switch was `-Dmcopt.create.scalar=true` for 252. Both had active DH uploads. Bring strays back into the side lanes before joining, keep AI active, wait for the camera and world, warm for 10 seconds, walk and sprint 40 seconds, return and settle again, then repeat capped. Each window included 800 grounded ticks, three turns, about 196 blocks and no missing centre chunks. No Metal validation or JFR. With the monitor asleep these are render intervals only.
+
+| Writer / limit | Average FPS | Slowest 1% / 0.1% FPS | p50 / p95 / p99 / p99.9 / max ms | Over 5.556 ms | Process CPU |
+|---|---:|---:|---|---:|---:|
+| 252 original, open | 222.32 | 112.18 / 87.80 | 4.358 / 7.256 / 8.097 / 10.105 / 14.507 | 13.87% | 263.6% |
+| 253 complete, open | 222.31 | 100.67 / 66.68 | 4.376 / 7.264 / 8.393 / 12.561 / 16.535 | 14.22% | 286.6% |
+| 252 original, 180 | 179.88 | 119.75 / 86.86 | 5.538 / 6.166 / 7.334 / 9.407 / 18.458 | 45.35% | 231.2% |
+| 253 complete, 180 | 179.96 | 128.23 / 96.21 | 5.538 / 6.033 / 6.693 / 9.086 / 14.106 | 46.18% | 213.0% |
+
+Peak process footprints 5022 / 5158 MiB, peak system compressor 2196 / 2230 MiB, no swap, warnings or protective stops. Both saved and exited 0. The clean pair shows a benefit in capped tail times but no overall throughput benefit and worse uncapped lows. Natural entity variation remains. No GPU power comparison. Do not promote based on one pair. Keep the tested implementation and dispatch tests on backport/rc3-create-vertex at 8e09c4e. RC3 retains the established writer. The narrower experiment passed block and entity byte equivalence for all 256 channel values, custom-consumer checks, altered bytecode fallback, remap, native and runtime tests.
