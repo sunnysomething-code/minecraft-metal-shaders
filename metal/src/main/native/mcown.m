@@ -739,11 +739,24 @@ static OwnSeen ownSeen[OWN_SEEN_MAX];
 static int ownSeenCount;
 static os_unfair_lock ownSeenLock = OS_UNFAIR_LOCK_INIT;
 
+static void ownSeenAddLocked(const OwnSeen *k) {
+	for (int i = 0; i < ownSeenCount; i++) if (memcmp(&ownSeen[i], k, sizeof *k) == 0) return;
+	if (ownSeenCount < OWN_SEEN_MAX) memcpy(&ownSeen[ownSeenCount++], k, sizeof *k);
+}
+
 static void ownSeenAdd(const OwnSeen *k) {
 	os_unfair_lock_lock(&ownSeenLock);
-	int found = 0;
-	for (int i = 0; i < ownSeenCount && !found; i++) found = memcmp(&ownSeen[i], k, sizeof *k) == 0;
-	if (!found && ownSeenCount < OWN_SEEN_MAX) ownSeen[ownSeenCount++] = *k;
+	ownSeenAddLocked(k);
+	// OwnTerrain's half-precision translucent list splits at the fog start. Above water it can be
+	// entirely lean, so the full fog varyings first appear on submersion. Warm that exact sibling
+	// on the compile worker too. Only F_LEAN changes, including when the fog mode is specialised.
+	const int halfVaryings = 1 << 18, lean = 1 << 19;
+	if ((k->cutout & (15 | halfVaryings | lean)) == (3 | halfVaryings | lean)) {
+		OwnSeen rich;
+		memcpy(&rich, k, sizeof rich); // preserve zeroed padding for the bytewise key
+		rich.cutout &= ~lean;
+		ownSeenAddLocked(&rich);
+	}
 	os_unfair_lock_unlock(&ownSeenLock);
 }
 
@@ -832,7 +845,11 @@ static id<MTLRenderPipelineState> ownPipeline(Own *w, Enc *enc, int cutout, char
 		k->shadeFs = shadeFs;
 		if (shadeFs >= 0) {
 			w->shadeBuilt[0] += 1;
-			w->shadeBuilt[1] += (CFAbsoluteTimeGetCurrent() - shadeT0) * 1000.0;
+			double elapsed = (CFAbsoluteTimeGetCurrent() - shadeT0) * 1000.0;
+			w->shadeBuilt[1] += elapsed;
+			if (getenv("MCOPT_LAYOUT_TIMING") && w->shadeBuilt[0] <= 80)
+				fprintf(stderr, "terrain PSO key=%x kind=%08x formats=%d/%d/%d ms=%.3f\n", shadeFs, cutout,
+					seen.colorCount, (int) seen.colors[0], (int) seen.depth, elapsed);
 			if (!md) ownSeenAdd(&seen);
 		}
 		return pso;

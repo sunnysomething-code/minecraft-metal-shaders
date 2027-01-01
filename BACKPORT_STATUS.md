@@ -948,3 +948,7 @@ January 1 • Extracted RC2 preview verified for controlled single-player testin
 236–237 • [RC2 preview 2 verified](docs/FABRIC_1_20_1_RC2_PREVIEW_2.md) for a separate single-player test. Two matching archives. Both launches matched all four extracted JARs and the 130 production mod hashes. Workshop 179.85 FPS capped, all gears spinning after reload and rejoin. Flight 176.96 capped and 194.07 open. No guard warnings, swap or outstanding clients. GPU energy and reflective return remain opportunities. No multiplayer sign-off.
 
 238 • Direct VSync on the extracted preview 2 averaged 177.67 Hz presented. Over-budget intervals fell from 2.04% in 213 to 1.31% in 238, still concentrated over water and ice. No missing timestamps or in-route drains. Three isolated reflection kernel variants passed exact Metal comparisons but had no material speed benefit. The accepted four files remain unchanged.
+
+## RC3 · cold water entries, runs 239–243
+
+[Diagnostic evidence](docs/FABRIC_1_20_1_RC3.md). Reproduced a missing full fog pipeline in two underwater lighting variants. With the background sibling warmed, the first builds fell from 358.324 and 370.716 ms to 0.376 and 0.282 ms. All four entries and exits completed with no frame wall interval over 6 ms around the crossings. The frame callback maximum over the route was 14.629 ms. Separate visual work remains. Preserve the RC2 fallback.

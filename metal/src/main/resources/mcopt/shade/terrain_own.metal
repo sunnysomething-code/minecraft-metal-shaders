@@ -473,6 +473,10 @@ fragment float4 shade_own_fs(ShadeOwnIn in [[stage_in]], constant SoGlobals &g [
 #else
 	const bool skipTex = false;
 #endif
+#ifdef SHADE_OWN_NONCE
+	// Exercise cold pipelines for both the ordinary and deferred-albedo water paths.
+	if (in.fragCoord.x < -float(SHADE_OWN_NONCE)) discard_fragment();
+#endif
 #if defined(SHADE_OWN_TRANSLUCENT) && defined(SHADE_WATER) && (defined(SHADE_WP_COLD) || defined(SHADE_OWN_COLD_OTHER))
 	// (2.0.1 opt) Defer atlas sampling + albedo + PBR + non-water PCSS into noinline shadeOwnOther so the hot water
 	// fragment shader stays lean and free of RGSS / PCSS / labPBR register bloat!
@@ -488,9 +492,6 @@ fragment float4 shade_own_fs(ShadeOwnIn in [[stage_in]], constant SoGlobals &g [
 		}
 	}
 	float4 color = texel * vertexColor;
-#ifdef SHADE_OWN_NONCE
-	if (in.fragCoord.x < -float(SHADE_OWN_NONCE)) discard_fragment(); // (dev: -Dmcopt.shade.terrain.nonce, a cold Metal cache)
-#endif
 	if (SO_CUTOUT && color.a < SO_CUTOUT_LIMIT) discard_fragment();
 #endif
 	float2 envFog = float2(fog.FogEnvironmentalStart, fog.FogEnvironmentalEnd), renderFog = float2(fog.FogRenderDistanceStart, fog.FogRenderDistanceEnd);

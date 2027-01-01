@@ -80,8 +80,8 @@ public final class ShadeTerrain {
 	private static MethodHandle shadeFs, shadeBuilt, shadePrewarm;
 	/**
 	 * -Dmcopt.shade.terrain.prewarmPipelines (true): the pipelines of the layouts own has drawn with so far are built for every
-	 * other stage variant on the compile thread (mcown.m mco_shade_prewarm; at the world's 300th and 3000th frame, after the
-	 * libraries), so a variant met later finds them in Metal's cache instead of building them in the frame that needs it.
+	 * other stage variant on the compile thread (mcown.m mco_shade_prewarm, frames 30 and 1200). Half-precision translucent
+	 * draws also warm the full fog layout when only the lean one was visible before the first water crossing.
 	 */
 	private static final boolean PREWARM_PIPELINES = !"false".equals(System.getProperty("mcopt.shade.terrain.prewarmPipelines"));
 	private static long frames;

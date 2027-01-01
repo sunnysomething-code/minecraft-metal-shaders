@@ -1,5 +1,9 @@
 # Fabric 1.20.1 continuation
 
+## RC3 • January 1
+
+Keep RC2 Preview 2 frozen at 08b71d9. See [RC3 evidence](docs/FABRIC_1_20_1_RC3.md). The paired cold water test 242–243 passed. Both clients saved and stopped. Private driver and helper live under the production pack243.py and launch.nosync/rc3/pool. Run 244 onward only through memory_guard.py, 210 s cap, 105 s idle, fresh clone, no parallel heavy processes. Next capture frame-by-frame waterline crossings separately from timings and compare sloped flowing water over supported gravel and Rich Soil. No personal changes or multiplayer.
+
 **RC2 preview 2 is verified for controlled single-player personal testing.** See [the January 1 acceptance record](docs/FABRIC_1_20_1_RC2_PREVIEW_2.md). Use build/Metal-Shaders-1.20.1-M6-RC2-Preview-2/START-HERE.md. Keep the original and personal profiles read-only. No server permission.
 
 236 completed movement, repeated machinery checks, reload, reopening and both saves. 237 completed both clean cached routes. The guard and counter processes exited. The package at 56c365e is frozen. Treat older plans below as history. Keep the independent verification record with this archive. No additional local blocker for a personal single-player preview. Next optimisation target is the sustained reflective return (last 10 s, 168.13 FPS capped and 171.98 open). Compare actual GPU traces to justify an independent prototype. The less frequent spikes near the end have no proven cause. Preserve the captures, scripts, private JFR recordings and movement data. Do not rerun the two-hour test for this change.
