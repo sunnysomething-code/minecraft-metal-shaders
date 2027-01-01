@@ -1,6 +1,6 @@
 # Fabric 1.20.1 release checklist
 
-**RC2 preview verified for controlled single-player testing in a separate instance.** See the [independent verification record](FABRIC_1_20_1_RC2_VERIFICATION.md). No multiplayer sign-off.
+**RC2 preview 2 verified for controlled single-player testing in a separate instance.** See the [independent verification record](FABRIC_1_20_1_RC2_PREVIEW_2.md). No multiplayer sign-off.
 
 | RC2 item | Status | Acceptance condition |
 |---|---|---|
@@ -9,10 +9,10 @@
 | Moving shafts | Verified | Matched reversal with fixed clouds and exposure isolated history lag. 224 reduced the worst opposite-direction difference from 29 to 4 on the measured faces. Preserve the full lighting pass. |
 | Night colours | Verified | Three tint levels, saturation and reset match the intended upstream response. No global regrade. |
 | Map calibration | Verified | 206 passed the cached travel route, map view and return without any in-route GPU drains. Actual readbacks stay synchronous. Measure uncached travel separately for frame pacing. |
-| DH time to visible terrain | Partially Verified | Local preparation dominates measured upload time. Quantify the remaining worker delay separately from any server wait. No server testing authorized. |
+| DH time to visible terrain | Partially Verified | 234–235 local matched captures took 65.40 and 63.00 s. Worker GC pressure reduced. Generation and preparation remain expensive. No server testing authorized. |
 | Tool Trims first-use stall | Verified | 212 confirmed a 20.264 ms crossbow lookup. 213 reused the two models during travel and returned fresh identities after reload. This addresses one cause of stalls. |
-| Capped gameplay and streaming | Partially Verified | 225, 230 and 233 completed. Workshop 179.71 FPS, 112.59 / 77.12 lows. A sustained 180 Hz remains a performance goal. |
-| Preview binaries | Verified | Both archives match. Extracted JARs match all four tested hashes. 232 reload and reopening and 233 key-driven workshop passed. |
+| Capped gameplay and streaming | Partially Verified | 236 workshop 179.85 FPS, 121.55 / 99.06 lows. 237 cached flight 176.96 FPS with two intervals over 16.67 ms. Sustained 180 Hz remains open. |
+| Preview binaries | Verified | Two identical archives at 56c365e. Four extracted JARs and 130 production hashes matched both 236 and 237. Reload, two saves and reopening passed in 236. |
 
 **RC1 controlled single-player testing recommended.** All essential RC1 local gates passed. See the [RC1 verification record](FABRIC_1_20_1_RC1.md) for the precise scope and hashes. Earlier records inside the immutable ZIP predate its launch test.
 

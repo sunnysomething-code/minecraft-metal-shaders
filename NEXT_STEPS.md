@@ -1,5 +1,9 @@
 # Fabric 1.20.1 continuation
 
+**RC2 preview 2 is verified for controlled single-player personal testing.** See [the January 1 acceptance record](docs/FABRIC_1_20_1_RC2_PREVIEW_2.md). Use build/Metal-Shaders-1.20.1-M6-RC2-Preview-2/START-HERE.md. Keep the original and personal profiles read-only. No server permission.
+
+236 completed movement, repeated machinery checks, reload, reopening and both saves. 237 completed both clean cached routes. The guard and counter processes exited. The package at 56c365e is frozen. Treat older plans below as history. Keep the independent verification record with this archive. No additional local blocker for a personal single-player preview. Next optimisation target is the sustained reflective return (last 10 s, 168.13 FPS capped and 171.98 open). Compare actual GPU traces to justify an independent prototype. The less frequent spikes near the end have no proven cause. Preserve the captures, scripts, private JFR recordings and movement data. Do not rerun the two-hour test for this change.
+
 **RC1 is ready for controlled single-player acceptance in a separate instance.** Keep the current backport branch, isolated profiles and disposable worlds. No multiplayer. The original NoodleBox profile is read-only for mod, pack and relevant settings comparisons.
 
 ## Current recovery — RC2 • December 31
@@ -391,3 +395,7 @@ Resume with preflight. For the single unfinished direct sample use fresh number 
 235 succeeded. See the fresh-terrain section of the RC2 report. Use the second 235 READY at 62.996 s, 194 DH draws, rather than the early quiet interval. The paired JFR window showed substantially lower allocation and GC time. Private scripts, matched recordings and counters are in launch.nosync/rc2/critical and its parent. Preserve the earlier archive.
 
 Package a separate RC2-Preview-2 from queue235-build with unchanged maps205 and Axiom. 236 will extract independently and repeat only the affected lifecycle. Fresh clone of closed factory231, clean live233 movement driver, 1080p 75%, 8+64 cap 180 VSync off, no profiler or validation. Exercise workshop motion for 40 s, return to the workshop, count gears, night reload, rejoin and save. Guard 280 s and 105 s idle. Confirm all hashes and save state. Keep the first preview as fallback until this passes. No multiplayer.
+
+56c365e produced two byte-identical portable archives, SHA-256 16fc3681cee1cfe23a5db89dbc76dae8aba4a1bb4aba8457cd2d4ac1bbef6fc9. The independent extraction is in build/Metal-Shaders-1.20.1-M6-RC2-Preview-2. Reconstructed renderer, checked four mods. 236 isolated workshop launch started. If healthy, 237 compares the extracted adapter over the 230 flight with the delivery helper in an APFS copy of the closed rc2-mt save. Same 1080p, 75%, 8+64, no VSync, validation or flight recorder. Two 40 s routes with 10 s warmups, 180 then unlimited, including the reflective return. External counters only. Guard 240 s, idle 105. Verify rc2/verify235.py for each run before installation advice. Leave the original RC1 and earlier preview files in place.
+
+236–237 passed, all clients and samplers exited. See the current January 1 instructions at the top. Private rc2/RC2-tested.html links full-resolution captures, the movement chart and the earlier presentation and shaft comparisons. The latest preview is the folder ending in RC2-Preview-2, with matching VERIFICATION.md and JARS.sha256. Keep the earlier archive unchanged.
