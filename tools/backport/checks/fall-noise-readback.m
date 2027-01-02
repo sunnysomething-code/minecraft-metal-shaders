@@ -20,16 +20,17 @@ int main(void) {
 		if (!water) return 2;
 		NSString *hash = definition(water, @"static inline float shadeWaterHash2(");
 		NSString *noise = definition(water, @"static inline float shadeFallNoise(");
-		if (!hash || !noise) return 2;
+		NSString *pattern = definition(water, @"static inline float shadeFallPattern(");
+		if (!hash || !noise || !pattern) return 2;
 		// Test both sides of the negative lattice, the last interpolated cell,
 		// and integral phase offsets at the camera and clock wraps.
 		NSString *src = [NSString stringWithFormat:
-			@"#include <metal_stdlib>\nusing namespace metal;\n%@\n%@\n"
+			@"#include <metal_stdlib>\nusing namespace metal;\n%@\n%@\n%@\n"
 			@"kernel void check(device float4 *out [[buffer(0)]], uint i [[thread_position_in_grid]]) {"
 			@"float2 p = (float2(i & 63u, i >> 6) - 32.0) * 0.0625;"
-			@"out[i] = float4(shadeFallNoise(p), shadeFallNoise(p + float2(0, 51200)),"
-			@"shadeFallNoise(p + float2(7 * 2048, 2 * 2048)), shadeFallNoise(p - float2(1024, 1024)));"
-			@"}", hash, noise];
+			@"out[i] = float4(shadeFallPattern(p), shadeFallPattern(p + float2(0, 51200)),"
+			@"shadeFallPattern(p + float2(7 * 2048, 2 * 2048)), shadeFallPattern(p - float2(2048, 1024)));"
+			@"}", hash, noise, pattern];
 		NSError *error = nil;
 		id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
 		id<MTLLibrary> lib = [dev newLibraryWithSource:src options:nil error:&error];

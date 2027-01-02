@@ -1,5 +1,9 @@
 # Fabric 1.20.1 continuation
 
+## January 2 · RC3 after 256
+
+255 isolated the white strips to falling foam. 256 verified the advected sheet, exposed low levels and confirmed a separate near-eye underwater discontinuity. Both clients saved and exited cleanly. Next fix the fog distance cap in the pending Java edits, then trace the submerged reflection at eyes 105.87 and 105.82 using the same pool. Compare restored settings and repeated crossings. See the RC3 report and plans below. Keep private probes out of packages and the Create experiment separate. Preview 2 stays frozen.
+
 ## Stopped by request after 254
 
 All dimensions saved. Client and guard exited 0. Temporary idle assertion released. No active test. Latest evidence in [RC3](docs/FABRIC_1_20_1_RC3.md) and local build/RC3-Review/index.html. Keep Preview 2 frozen. The experimental writer stays separate at 8e09c4e. Next review 254-14/15 and isolate vertical foam contribution against 248 and 254-5 through 8 before promoting or revising foam254. The raised backlight control did not reproduce the original bright outline. Use a lower terrain-backed view. Keep the guard and personal restrictions. No package yet.
@@ -425,3 +429,9 @@ After packaging, the private ray237 kernels tested reuse and earlier issue of de
 251 showed the complete writer in sampled render stacks, different bearing angles and aligned geometry. A villager pushed the player out of position in warmup. Exclude this timing. 252 and 253 use independent clones of the same saved 250 workshop. Return stray villagers from the walkway to the two fenced lanes at startup without changing AI or entity counts. Same shop251 pair and private controller, no profiler or Metal validation, scalar switch true only in 252. Run uncapped then capped at 180, each 10 s warmup + 40 s grounded movement, 245/105 guard. Include all movement stalls. Monitor asleep. No direct presentation inference.
 
 254 planned in a new rc3-water clone from rc2-mt. Test foam254 with the private pool helper at 1080p Balanced, no profiler, 245/105 guard. Check both substrates and three additional oblique captures. Match 249's 171 block camera with pitch +10. Include a separate backlit roof and persistent leaves with the default settings, sharpening zero, then rays zero and restoration, then a short night control. Save and exit. Exclude invalid or unsettled shots. No giant tests or shader-cache reset.
+
+## January 2 · resumed f19b973
+
+255 is an isolated attribution check only. Private clone of foam254 with an extra diagnostic on vertical faces only. In this copy only, the shoreline control selects unfoamed (25), ordinary (100) or isolated falling foam (150). Compare after settlement, inspect flow levels 6 and 7, then inspect the underwater view control and backlighting at terrain height. Use memory_guard.py 240/105, single client, 1080p Balanced production memory policy. Never package the diagnostic JAR.
+
+255 saved with no warnings. The no-foam image removed the bands while preserving SSR, the isolated foam image reproduced them. Levels 6 and 7 were confirmed on the server but the wall obscured the 255 view. Eye 105.87 had planar wedges below the water surface. 256 tests the new foam transport, actual water fog interval shared by nearby geometry and DH, exposed levels 6 and 7, and the same just-submerged pose. Use sheet256 binaries, 240/105 guard, camera and settled fog ranges recorded with each capture. Separate night and viewing angle controls. No profiler or cold-entry benchmark.

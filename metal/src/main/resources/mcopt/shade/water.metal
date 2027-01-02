@@ -2506,6 +2506,19 @@ static inline float shadeFallNoise(float2 q) {
 	float d = shadeWaterHash2(hi);
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
+static inline float shadeFallPattern(float2 q) {
+	// Reduce to the shared lattice period before adding fractional offsets.
+	// Large world coordinates otherwise round away part of the bend.
+	const float2 period = float2(2048.0, 1024.0);
+	q -= floor(q / period) * period;
+	// All three octaves used to run down the same straight columns. Let a
+	// wider eddy bend the stream by up to one foam cell. Advect the bend
+	// with the foam, including across the camera and clock wraps.
+	float bend = shadeFallNoise(float2(q.x * 0.5, q.y * 2.0) + float2(5.5, 37.5));
+	q.x += 2.0 * bend - 1.0;
+	return 0.5 * shadeFallNoise(q) + 0.3 * shadeFallNoise(q * 2.0 + float2(17.3, 5.1))
+		+ 0.2 * shadeFallNoise(q * 4.0 + float2(3.7, 41.9));
+}
 // The white water's share at camera-relative p on a falling water's side of geometric normal nf, footprint blocks per pixel, mv the
 // look's strength.
 static SHADE_COLD float shadeWaterFallFoam(float3 p, float3 nf, float footprint, float mv, constant ShadeFrame &f) {
@@ -2517,8 +2530,7 @@ static SHADE_COLD float shadeWaterFallFoam(float3 p, float3 nf, float footprint,
 	// one rigid reflective-looking stripe even when the SSR weight is zero.
 	float scroll = fmod(shadeWaterTime(f) * SHADE_WATER_FOAM_SCROLL, 1024.0);
 	float2 q = float2(dot(xa, tu.xz) * 7.0, ya * 2.0 + scroll);
-	float nz = 0.5 * shadeFallNoise(q) + 0.3 * shadeFallNoise(q * 2.0 + float2(17.3, 5.1))
-		+ 0.2 * shadeFallNoise(q * 4.0 + float2(3.7, 41.9));
+	float nz = shadeFallPattern(q);
 	float near = 1.0 - smoothstep(0.03, 0.08, footprint); // cells of 1/7 block: below ~2 pixels across they'd alias
 	return (SHADE_WATER_FALL_SHEET + SHADE_WATER_FALL_FOAM * mix(0.3, smoothstep(0.45, 0.8, nz), near)) * (min(shadeWaterMoving(mv, p), 1.5) * exp(-length(p) * (1.0 / 120.0)));
 }

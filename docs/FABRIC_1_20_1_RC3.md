@@ -70,3 +70,15 @@ Peak process footprints 5022 / 5158 MiB, peak system compressor 2196 / 2230 MiB,
 foam254 built and passed GPU, remap and production target checks. The standalone fall-noise readback matched 4096 positions across three integral offsets. The candidate shortens the main vertical noise cell while preserving descent speed, with periodic lattice corners. In captures 3–8 the inclined surface stays blue, but vertical moving white streaks remain. Treat this as provisional. Compare against 248 before choosing whether to retain it.
 
 The corrected 171-block view in 254-9 matches 249-8 in framing. Both show three tiny lanterns, a faint longer post to the stone, and little visible connection on the single-pane example. No Metal-specific missing support established in these controls. The isolated roof and foliage in 10–13 did not clearly reproduce the personal bright outline. Review 14–15 for night colour next. Full-resolution local evidence in build/RC3-Review/index.html. Peak footprint 5634 MiB, compressed 2928 MiB, no swap or warnings. All dimensions saved and guard exit 0. No RC3 release.
+
+## January 2 · night control
+
+In 254-14 and 254-15 the default Purkinje control and zero both leave an unlit, elevated dark-oak silhouette. In the terrain crop x=400..1539, y=728..957, mean display-code luma rose from 50.09 to 52.01 while mean max-minus-min RGB rose from 30.83 to 38.71. These are 8-bit screenshot statistics, not scene radiance or a view of a lit town. Clouds move. The control affects colour but is not a substitute for exposure. Keep the upstream default pending evidence of a lighting error.
+
+### 255–256 · falling sheet and near-surface split
+
+255 held reflection tracing on and changed only the falling-foam term in a private shader. The white columns vanished in 255-4 and returned in the isolated signal in 255-5. They were strongest where the tall face shares one horizontal sample across a long sheet. In 256 a broader moving noise field bends the three detail bands across streamlines. The period is reduced before the fractional bend. Without that reduction the readback found differences at large translations. All 4,096 coordinates now match their translated copies on Metal (range 0.1696–0.8949). No change to Fresnel, SSR quality, flow speed or foam controls.
+
+256-3 through 8 show the breakup in the tilted Rich Soil view and the open channel. The server confirmed levels 6 and 7. The slope retains its reflected colour. This addresses the white strips, leaving the near-eye discontinuity as a separate issue. At 105.87, 256-13 has sharp wedges and a flat field. Disabling SSR in 256-14 removes the wedges but leaves the field. At 105.82 the reflected walls cover most of it again. 256-16 is back in air. The new visibility mapping also exposed a clamp on the far end of the interval at 128 blocks. A high setting must respect this cap at both ends.
+
+Both guarded clients saved all dimensions and exited 0. Peaks were 5,394 and 5,079 MiB footprint, 2,713 and 2,717 MiB system compression, no swap or pressure warnings. These captures are visual checks, not timings. No changes to the water-entry prewarm or Preview 2.
