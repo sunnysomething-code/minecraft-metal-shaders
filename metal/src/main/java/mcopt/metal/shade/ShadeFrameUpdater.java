@@ -68,6 +68,19 @@ public final class ShadeFrameUpdater {
 
 	public static boolean faceShadeOff() { return Shade.faceShadeOff() && MetalBackend.active(); }
 
+	public static void applyWaterRange(float distance) {
+		if (!Shade.ENABLED || !MetalBackend.active() || !ShadeBindings.ready() || ShadeBindings.fallback()) return;
+		float start = RenderSystem.getShaderFogStart(), end = RenderSystem.getShaderFogEnd();
+		// Only vanilla's water interval. Preserve blindness, darkness and custom fog.
+		if (start != -8f || !(end > 0f && end <= distance)) return;
+		// Limit the whole interval together. Extending only the negative start once
+		// the far end hits the view limit would make nearby water more opaque.
+		float scale = Math.min(Live.f(ShadeLook.U + "underwaterView", 1f, 0.25f, 4f), distance / end);
+		if (scale == 1f) return;
+		RenderSystem.setShaderFogStart(start * scale);
+		RenderSystem.setShaderFogEnd(Math.min(distance, end * scale));
+	}
+
 	/**
 	 * The fog (and clear) colour under water while shading is on in the overworld (ShadeFogMixin): the light scattered in
 	 * the water toward the eye, from last frame's sun or moon and sky light, darker with depth (sky light at the eye), through
@@ -190,14 +203,10 @@ public final class ShadeFrameUpdater {
 		float vanilla = f.fogType != ShadeFrame.FOG_AIR || f.dimension != ShadeFrame.DIM_OVERWORLD ? 1f
 			: Math.min(Math.max((64f - fogEnd) / 32f, 0f), 1f);
 		f.fogColor[3] = vanilla;
+		// ShadeFogMixin has already scaled water. DH must use the same interval
+		// as TerrainFrame and the game's entity uniforms, exactly once.
 		f.fogEnvStart = fogStart;
 		f.fogEnvEnd = fogEnd;
-		if (f.fogType == ShadeFrame.FOG_WATER) {
-			// (1.1) user.underwaterView: how far the eye sees under water (vanilla's water fog range, stretched)
-			float uw = Live.f(ShadeLook.U + "underwaterView", 1f, 0.25f, 4f);
-			f.fogEnvStart *= uw;
-			f.fogEnvEnd *= uw;
-		}
 		f.fogRenderStart = fogStart;
 		f.fogRenderEnd = fogEnd;
 		f.fogSkyEnd = RenderSystem.getShaderFogEnd();

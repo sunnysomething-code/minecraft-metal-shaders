@@ -82,3 +82,11 @@ In 254-14 and 254-15 the default Purkinje control and zero both leave an unlit, 
 256-3 through 8 show the breakup in the tilted Rich Soil view and the open channel. The server confirmed levels 6 and 7. The slope retains its reflected colour. This addresses the white strips, leaving the near-eye discontinuity as a separate issue. At 105.87, 256-13 has sharp wedges and a flat field. Disabling SSR in 256-14 removes the wedges but leaves the field. At 105.82 the reflected walls cover most of it again. 256-16 is back in air. The new visibility mapping also exposed a clamp on the far end of the interval at 128 blocks. A high setting must respect this cap at both ends.
 
 Both guarded clients saved all dimensions and exited 0. Peaks were 5,394 and 5,079 MiB footprint, 2,713 and 2,717 MiB system compression, no swap or pressure warnings. These captures are visual checks, not timings. No changes to the water-entry prewarm or Preview 2.
+
+### 257 · make underwater visibility effective
+
+The previous port scaled only the environment range carried by the shader frame. The near terrain and game geometry consumed the unchanged render range. 255-8/9 showed no useful change. Scaling water constants earlier in 256 changed the near view but capped only the positive endpoint. The corrected path applies one scale to the final vanilla water interval, respecting biome, player vision and view limit. Leave other fog starts and the 100% default alone. Share that interval with DH, without a second multiplier.
+
+257-3 through 7 measured identical game and shader pairs. At 100%, 25%, 200%, 400%, then 100%, the ranges were (-8,96), (-2,24), (-10.667,128), (-10.667,128), (-8,96). At eight chunks both high values reach the view limit. The same wall visibly recedes into fog at 25% and clears at 200%. This corrects a control, without changing the default grade.
+
+The separate experiment advancing near-eye rays to the clip plane recovered some wall reflections but left bands in 257-8 through 11, 14 and 15. Keep it experimental pending the refined hit test. 257 saved and exited 0, 4,825 MiB peak footprint, 2,683 MiB system compression, no swap or warnings.

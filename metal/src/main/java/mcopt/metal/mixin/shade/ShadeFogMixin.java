@@ -24,6 +24,8 @@ import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
@@ -37,6 +39,13 @@ abstract class ShadeFogMixin {
 	@Shadow private static float fogRed;
 	@Shadow private static float fogGreen;
 	@Shadow private static float fogBlue;
+
+	// Use the interval after vanilla applies player vision and biome modifiers.
+	@Inject(method = "setupFog", at = @At("TAIL"), require = 1, allow = 1)
+	private static void mcopt$waterRange(Camera camera, FogRenderer.FogMode mode, float distance,
+			boolean thick, float partial, CallbackInfo ci) {
+		if (camera.getFluidInCamera() == FogType.WATER) ShadeFrameUpdater.applyWaterRange(distance);
+	}
 
 	@WrapOperation(method = "setupColor", at = @At(value = "INVOKE",
 		target = "Lcom/mojang/blaze3d/systems/RenderSystem;clearColor(FFFF)V", ordinal = 1))
