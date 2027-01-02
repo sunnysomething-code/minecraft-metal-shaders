@@ -100,3 +100,22 @@ Near-plane coverage alone is insufficient. The surface can rasterize closer than
 At eye 105.87, pitch 4°, 259-3 through 6 recover rippled walls instead of the cyan plateau. Standard deviation of 8-bit luma in the central 465 × 175 patch at (725,145) was 0.56, 0.57, 0.55 in 256, 257, 258, then 6.47, 4.68, 6.29 and 4.03 across four 259 frames. This measures returned detail only. 259-7 and 10 preserve the near-wall reflection at 105.82 and 105.88. Air returned at 105.92 twice. There are still small edge steps, and looking up 12° in 259-9 shows an extensive teal off-screen reflection fallback. Avoid claiming all angles are corrected. 259-12/13 cover the two flow angles.
 
 258 and 259 saved all dimensions and exited 0. Peak footprint 4,722 / 4,867 MiB and system compression 2,552 / 2,970 MiB, no swap or guard warnings. Production checks covered 874 bytecode checks across 123 targets, 329 signatures and 156 stages for 89 programs. Timings require a separate clean run.
+
+## Isolated factory experiment · 260–261
+
+At 43cbf3a the vertex-only Metal replay reproduced 72,848 captured vertices across three workshop frames with at most 0.000003815 blocks position error, exact packed normals, UVs, colour and light. The two straight views each had 262 eligible submissions using five meshes. Reusable inputs were 12,384 bytes. Steady instance records would be 33,536 bytes in place of 1,070,592 bytes of expanded block data for that subset. This is an input-size measurement only. The game still draws the original buffers. The angled view had 48 eligible submissions. 200 animated-UV and 12 level-light submissions per straight frame were outside that replay.
+
+Experimental branch 7ce8211 adds opt-in CPU expansion directly into the vanilla block builder. It preserves order and the vertex stream needed for the next frame's shadow blit. Original calls remain for shifted sprites and per-vertex world light. All captured block records matched exactly offline. The renderer and HUD passed 878 production checks across 124 mixins. 261 recorded 44 render-thread samples in RigidBatch.write. 112 moving belt segments and eight running bearings remained active across resource reload. 261-3/4 and the close-up 261-5 show the geometry in different poses. 260 and 261 saved and exited 0 with peak footprints 5,154 / 5,405 MiB and no swap or guard warnings. Keep GPU replay, CPU implementation and native Flywheel support as distinct milestones.
+
+### 262–263 · walking, sprinting and turning in the same workshop
+
+Two clones of 250, rigid261b production-remapped pair, Java 17 production memory policy, HD 1920 × 1080 at 75%, eight near chunks and DH active, VSync off. No profiler or Metal validation. 262 uses the original per-attribute calls. 263 uses the packed rigid path and the complete writer for remaining eligible draws. Each window follows ten seconds of warmup and contains all 40 seconds of movement, approximately 196 blocks and three turns. Nearest rank percentiles from raw intervals. Lows are reciprocals of the mean of the slowest fraction rounded up. CPU includes all client process threads.
+
+| Run and limit | FPS | 1% | 0.1% | Median / p95 / p99 / p99.9 / worst ms | Over 1/180 s | CPU |
+|---|---:|---:|---:|---|---:|---:|
+| 262 original, 260 | 205.71 | 94.27 | 65.74 | 4.669 / 7.900 / 9.193 / 12.602 / 18.002 | 23.40% | 301.0% |
+| 263 experimental, 260 | 208.49 | 102.71 | 84.55 | 4.706 / 7.551 / 8.873 / 11.371 / 12.443 | 22.88% | 272.4% |
+| 262 original, 180 | 179.77 | 118.99 | 91.87 | 5.543 / 6.228 / 7.465 / 9.287 / 14.035 | 48.12% | 244.4% |
+| 263 experimental, 180 | 179.98 | 124.67 | 97.64 | 5.551 / 6.083 / 7.032 / 9.153 / 12.806 | 48.90% | 235.1% |
+
+Thermal state nominal. Peak footprint 5,146 / 5,020 MiB, compressor 1,418 / 1,347 MiB. Both started and ended with 324 MiB system swap, saved and exited 0. The high-limit pair improved mean by 1.35% and 1% lows by 8.95%. Capped 1% lows improved 4.77%, but median time and over-budget fraction rose slightly. The 263 capped path had 799 grounded ticks vs 800. The trials include spontaneous entity movement and DH uploads. One pair does not establish a perceptible gain in the user's factory or a change in GPU power or display cadence. Keep this off the release branch. A larger gain needs to address other workloads including UV-shifted belts and shadow data flow.

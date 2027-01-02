@@ -966,3 +966,7 @@ RC3 runs 255–256 isolated the falling-water bands to foam and verified a movin
 RC3 run 257 verified the underwater view setting against actual near terrain and the fog uniforms. The closer fog and clearer high setting both worked, with the 100% interval restored. Separate reflection work continues.
 
 RC3 run 259 recovered near-eye reflected detail over repeated water crossings. The clip-only and range-fade variants were rejected. Keep oblique and screen-edge coverage open. The optional Mellow study now has a pinned offline stage inventory. Neither a native Mellow port nor a new release is implied.
+
+Runs 260 and 261 verified the separate Create branch's offline Metal vertex readback and live opt-in packed CPU path through resource reload. Timing comparison pending. Neither experimental path is in the RC3 production renderer. See [RC3 evidence](docs/FABRIC_1_20_1_RC3.md).
+
+Clean factory routes 262–263 measured a small high-limit average gain (205.71 to 208.49 FPS) and a capped 1% low increase from 118.99 to 124.67 FPS. Capped over-budget intervals rose slightly. Keep the experiment at 7ce8211 on its own branch. No FPS or power gain attributed to the offline GPU replay.

@@ -1,10 +1,8 @@
 # Fabric 1.20.1 continuation
 
-## January 2 · RC3 after 259
+## January 2 · after 263
 
-259 restored the reflected wall at 105.87 and 105.88, with a remaining side-edge discontinuity and an oblique off-screen region. Follow up only at these angles. 257 verified the common fog interval. 255–256 verified falling foam, shallow levels and control captures. See the [RC3 report](docs/FABRIC_1_20_1_RC3.md) and local build/RC3-Review/index.html. Keep the existing prewarm and Preview 2 frozen. The optional Mellow inventory and scope are at 7d81eee.
-
-Next is a private factory capture in 260. The isolated experiment worktree is .gradle/backport-local/rc3-create-src.nosync on backport/rc3-create-vertex. The new vertex replay check goes there only. Do not package its private adapter or copy probes to personal profiles. No release sign-off.
+Latest verified RC3 renderer is d31f749, unchanged Preview 2 fallback. See [RC3 measurements](docs/FABRIC_1_20_1_RC3.md) and local build/RC3-Review/index.html. 260–263 saved cleanly. Keep backport/rc3-create-vertex at 7ce8211 separate in .gradle/backport-local/rc3-create-src.nosync. CPU batch improved some tails but does not justify promotion yet. 43cbf3a proves vertex-only GPU parity. Next resolve remaining oblique reflection gaps using only valid underwater history. Preserve the stutter prewarm and water visibility work. No personal writes or multiplayer. Guard all launches and builds.
 
 ## Stopped by request after 254
 
@@ -445,3 +443,9 @@ After packaging, the private ray237 kernels tested reuse and earlier issue of de
 258 changed the range fade to use the refined crossing. This did not recover the missing wall, so the change was discarded and saved privately for comparison. 259 uses the normal reflection path with depth reprojection on near-eye misses only. Same oblique, shallow, air and flow controls as 258 in a separate guarded clone (240/105).
 
 260 is reserved for the separate experiment at 8e09c4e. Use a clone of rc3-factory250, shop251 and a private instrumented HUD and controller. Record up to three bounded frame pairs of actual Create input meshes and transformed game records in the mixed workshop. No gameplay timing claims. Keep data private. No simultaneous clients, compilation, GPU test or heap recording. Guard 180/105.
+
+260 saved cleanly. GPU replay passed at 43cbf3a on the experiment only. 261 uses the guarded rigid261b branch build and its HUD companion, 75% / 1080p and unchanged production memory settings. JFR delayed 47 seconds for up to 35 seconds and 22 MiB. Confirm the new opt-in packed CPU batch actually runs, machinery animates, and the original upload and caster path survive a reload. Use 200/105 guard. The first isolated compile omitted the generated bindings source folder. Restoring it passed 878 production checks. Offline comparisons matched all 72,848 captured block vertices exactly, including the packed normals. Clean timing uses separate clients with no recorder.
+
+261 saved before interruption. JFR shows 44 samples in RigidBatch.write. Post-reload belt and bearing counts held. 262 and 263 are independent copies of factory250. Same rigid261b remapped renderer and HUD, Java 17 production policy, 1080p 75%, DH, no Metal validation or profiler. 262 original scalar calls. 263 opt-in rigid plus complete writer. Each has a 245 s guard with idle cutoff 105 s. Use two grounded 10+40 s routes with and without the 180 cap. Keep every measured stall. Compare within the pair. Do not promote on throughput alone.
+
+264 planned · scope264 in a new rc2-mt clone. Same 1080p production settings and validation off, 245/105 guard. Test the existing reflection panorama reused in shallow water, discarding history on medium changes. Compare a cold 154/-12 backlit view with a return to that pose after looking down, including repeated settled frames, the 170/4 pool contact and a side-reflections toggle. Check history state on exit and re-entry. Use local camera rotation only for the history comparison to avoid introducing Grand Teleport between rotations. Retain it for the real crossings.
