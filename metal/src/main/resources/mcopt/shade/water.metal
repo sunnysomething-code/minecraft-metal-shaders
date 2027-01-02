@@ -3004,6 +3004,36 @@ static float3 shadeWaterAbove(ShadeWaterIn w, constant ShadeFrame &f, constant S
 	return color;
 }
 
+#ifdef SHADE_SSR
+// Within centimetres of the eye a reflected ray projects almost through
+// one pixel. The near plane can reject its start and depth changes too fast
+// for a screen-space step to resolve the crossing. On a miss, intersect the
+// ray with the scene depth at its projected endpoint, refine and check it.
+static inline float4 shadeWaterContact(float3 origin, float3 r, float range, float2 size,
+                                      constant ShadeFrame &f, texture2d<half> scene, depth2d<float> depth, float exposure) {
+	float4 c = f.viewProj * float4(origin, 1.0);
+	float4 d = f.viewProj * float4(r, 0.0);
+	if (d.w <= 1e-4) return 0.0;
+	float t = range;
+	float2 uv;
+	for (int i = 0; i < 3; ++i) {
+		float4 q = c + t * d;
+		if (q.w < 0.05) return 0.0;
+		uv = q.xy / q.w * 0.5 + 0.5;
+		if (any(uv <= 0.0) || any(uv >= 1.0)) return 0.0;
+		float z = shadeWaterSceneW(depth, uint2(uv * size), f);
+		if (z >= SHADE_WATER_SKY_W) return 0.0;
+		if (i == 2 && abs(z - q.w) > 0.03 * z + 0.025) return 0.0;
+		t = (z - c.w) / d.w;
+		if (t <= 0.0 || t >= range) return 0.0;
+	}
+	float2 edge = min(uv, 1.0 - uv);
+	float fade = smoothstep(0.0, 0.035, min(edge.x, edge.y)) * (1.0 - smoothstep(0.85, 1.0, t / range));
+	float2 tex = float2(scene.get_width(), scene.get_height());
+	return float4(shadeWaterSceneRadiance(scene.sample(shadeWaterLinear, uv * size / tex).rgb, exposure), fade);
+}
+#endif
+
 // The surface seen from below (the camera under water): inside Snell's window (48.6 degrees around the normal) the world
 // above, refracted (the scene copy, or the sky where the copy has none); outside it total internal reflection mirrors the
 // water below (SSR into the underwater scene, else the water's own colour). The vanilla underwater fog then applies
@@ -3064,7 +3094,14 @@ static float3 shadeWaterBelow(ShadeWaterIn w, constant ShadeFrame &f, constant S
 		// (2.0.1 opt) calm the TIR reflection normal like above-water SSR (prevents 1.8x amplified ripples from diverging
 		// every 2x2 quad and triggering catastrophic L1/fine SSR reads in water_underwater_up!) and cap at underwater fog range
 		float3 nTir = normalize(mix(n, float3(0.0, -1.0, 0.0), 0.7));
-		float4 hit = shadeSsr(w.p + n * 0.02, reflect(v, nTir), w.pixel, min(wp.tune.y, 28.0), w.exposure, 0.0, f, w.look, scene, depth, prev, hz);
+		float3 r = reflect(v, nTir);
+		float3 origin = w.p + n * min(0.02, abs(pe.y) * 0.1);
+		float range = min(wp.tune.y, 28.0);
+		float4 hit = shadeSsr(origin, r, w.pixel, range, w.exposure, 0.0, f, w.look, scene, depth, prev, hz);
+		if (abs(pe.y) < 0.15 && hit.a < 0.999) {
+			float4 contact = shadeWaterContact(origin, r, range, size, f, scene, depth, w.exposure);
+			below = mix(below, contact.rgb, contact.a * (1.0 - smoothstep(0.08, 0.15, abs(pe.y))));
+		}
 		below = mix(below, hit.rgb, hit.a);
 	}
 #endif

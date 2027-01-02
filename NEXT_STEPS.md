@@ -1,8 +1,10 @@
 # Fabric 1.20.1 continuation
 
-## January 2 · RC3 after 256
+## January 2 · RC3 after 259
 
-255 isolated the white strips to falling foam. 256 verified the advected sheet, exposed low levels and confirmed a separate near-eye underwater discontinuity. Both clients saved and exited cleanly. Next fix the fog distance cap in the pending Java edits, then trace the submerged reflection at eyes 105.87 and 105.82 using the same pool. Compare restored settings and repeated crossings. See the RC3 report and plans below. Keep private probes out of packages and the Create experiment separate. Preview 2 stays frozen.
+259 restored the reflected wall at 105.87 and 105.88, with a remaining side-edge discontinuity and an oblique off-screen region. Follow up only at these angles. 257 verified the common fog interval. 255–256 verified falling foam, shallow levels and control captures. See the [RC3 report](docs/FABRIC_1_20_1_RC3.md) and local build/RC3-Review/index.html. Keep the existing prewarm and Preview 2 frozen. The optional Mellow inventory and scope are at 7d81eee.
+
+Next is a private factory capture in 260. The isolated experiment worktree is .gradle/backport-local/rc3-create-src.nosync on backport/rc3-create-vertex. The new vertex replay check goes there only. Do not package its private adapter or copy probes to personal profiles. No release sign-off.
 
 ## Stopped by request after 254
 
@@ -439,3 +441,7 @@ After packaging, the private ray237 kernels tested reuse and earlier issue of de
 257 · Water257 in a fresh rc2-mt clone with the private sheet observer. Clip reflected rays onto the visible portion of the segment when the eye is within centimetres of the interface. Verify the 105.87 and 105.82 views against 256, cross back into air and re-enter, include an oblique angle. Verify water visibility at 100/25/200/400/100 with the same 128-block limit for both fog endpoints. 240/105 exclusive guard and the existing production memory policy. No timing claims.
 
 257 verified the fog control and saved. 258 tests the refined hit depth for range fade with the same near-plane patch and camera series. Verify the oblique, shallow and just-submerged views, including a second crossing, the air view and sloped flow, 240/105 guard. See docs/FABRIC_1_20_1_RC3.md for the failed clip-only experiment.
+
+258 changed the range fade to use the refined crossing. This did not recover the missing wall, so the change was discarded and saved privately for comparison. 259 uses the normal reflection path with depth reprojection on near-eye misses only. Same oblique, shallow, air and flow controls as 258 in a separate guarded clone (240/105).
+
+260 is reserved for the separate experiment at 8e09c4e. Use a clone of rc3-factory250, shop251 and a private instrumented HUD and controller. Record up to three bounded frame pairs of actual Create input meshes and transformed game records in the mixed workshop. No gameplay timing claims. Keep data private. No simultaneous clients, compilation, GPU test or heap recording. Guard 180/105.

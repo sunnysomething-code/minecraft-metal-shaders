@@ -90,3 +90,13 @@ The previous port scaled only the environment range carried by the shader frame.
 257-3 through 7 measured identical game and shader pairs. At 100%, 25%, 200%, 400%, then 100%, the ranges were (-8,96), (-2,24), (-10.667,128), (-10.667,128), (-8,96). At eight chunks both high values reach the view limit. The same wall visibly recedes into fog at 25% and clears at 200%. This corrects a control, without changing the default grade.
 
 The separate experiment advancing near-eye rays to the clip plane recovered some wall reflections but left bands in 257-8 through 11, 14 and 15. Keep it experimental pending the refined hit test. 257 saved and exited 0, 4,825 MiB peak footprint, 2,683 MiB system compression, no swap or warnings.
+
+### 258–259 · correct reflected depth at immersion
+
+Near-plane coverage alone is insufficient. The surface can rasterize closer than the SSR segment's 0.05-block start cutoff. At grazing incidence a very short projected segment can also cover much of the world-space distance in its last sample. 257 advanced the start along the ray and 258 also changed range falloff to use the refined crossing. Both left flat stair steps. Neither change ships.
+
+259 keeps the normal march, limits the normal bias to a tenth of the vertical eye gap up to the original 0.02, and fills missing coverage only inside 0.15 blocks of a submerged interface. Intersect the reflected ray with visible scene depth, refine and require depth agreement. Respect the SSR setting, finite reflection range, opaque depth, refraction and Snell window. Off-screen and sky samples cannot supply a hit. The air shader and prewarm are unchanged.
+
+At eye 105.87, pitch 4°, 259-3 through 6 recover rippled walls instead of the cyan plateau. Standard deviation of 8-bit luma in the central 465 × 175 patch at (725,145) was 0.56, 0.57, 0.55 in 256, 257, 258, then 6.47, 4.68, 6.29 and 4.03 across four 259 frames. This measures returned detail only. 259-7 and 10 preserve the near-wall reflection at 105.82 and 105.88. Air returned at 105.92 twice. There are still small edge steps, and looking up 12° in 259-9 shows an extensive teal off-screen reflection fallback. Avoid claiming all angles are corrected. 259-12/13 cover the two flow angles.
+
+258 and 259 saved all dimensions and exited 0. Peak footprint 4,722 / 4,867 MiB and system compression 2,552 / 2,970 MiB, no swap or guard warnings. Production checks covered 874 bytecode checks across 123 targets, 329 signatures and 156 stages for 89 programs. Timings require a separate clean run.

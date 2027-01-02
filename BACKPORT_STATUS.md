@@ -964,3 +964,5 @@ RC3 paused on request after 254. Guard exit 0 and save confirmed. The falling fo
 RC3 runs 255–256 isolated the falling-water bands to foam and verified a moving lateral distortion with periodic GPU readback and gameplay captures. Underwater reflections within centimetres of the eye still need correction. Both isolated clients saved and exited without memory warnings. See [RC3](docs/FABRIC_1_20_1_RC3.md).
 
 RC3 run 257 verified the underwater view setting against actual near terrain and the fog uniforms. The closer fog and clearer high setting both worked, with the 100% interval restored. Separate reflection work continues.
+
+RC3 run 259 recovered near-eye reflected detail over repeated water crossings. The clip-only and range-fade variants were rejected. Keep oblique and screen-edge coverage open. The optional Mellow study now has a pinned offline stage inventory. Neither a native Mellow port nor a new release is implied.
