@@ -479,6 +479,10 @@ public final class ShadeWater {
 		return captures;
 	}
 
+	// Borrow only during encoding. The next capture can replace both textures.
+	static long sceneCopy() { return state == 0 ? 0 : WaterNative.sceneCopy(state); }
+	static long depthCopy() { return state == 0 ? 0 : WaterNative.depthCopy(state); }
+
 	static long passLibrary() {
 		return library();
 	}

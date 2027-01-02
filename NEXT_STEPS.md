@@ -1,8 +1,8 @@
 # Fabric 1.20.1 continuation
 
-## January 2 · after 263
+## January 2 · after 266
 
-Latest verified RC3 renderer is d31f749, unchanged Preview 2 fallback. See [RC3 measurements](docs/FABRIC_1_20_1_RC3.md) and local build/RC3-Review/index.html. 260–263 saved cleanly. Keep backport/rc3-create-vertex at 7ce8211 separate in .gradle/backport-local/rc3-create-src.nosync. CPU batch improved some tails but does not justify promotion yet. 43cbf3a proves vertex-only GPU parity. Next resolve remaining oblique reflection gaps using only valid underwater history. Preserve the stutter prewarm and water visibility work. No personal writes or multiplayer. Guard all launches and builds.
+Run 266 verified submerged history on top of d31f749, unchanged Preview 2 fallback. See [RC3 measurements](docs/FABRIC_1_20_1_RC3.md) and local build/RC3-Review/index.html. 260–263 saved cleanly. Keep backport/rc3-create-vertex at 7ce8211 separate in .gradle/backport-local/rc3-create-src.nosync. CPU batch improved some tails but does not justify promotion yet. 43cbf3a proves vertex-only GPU parity. Next isolate the remaining thin strip at 105.88, pitch -14, after reviewing 267. Preserve the stutter prewarm and water visibility work. No personal writes or multiplayer. Guard all launches and builds.
 
 ## Stopped by request after 254
 
@@ -449,3 +449,9 @@ After packaging, the private ray237 kernels tested reuse and earlier issue of de
 261 saved before interruption. JFR shows 44 samples in RigidBatch.write. Post-reload belt and bearing counts held. 262 and 263 are independent copies of factory250. Same rigid261b remapped renderer and HUD, Java 17 production policy, 1080p 75%, DH, no Metal validation or profiler. 262 original scalar calls. 263 opt-in rigid plus complete writer. Each has a 245 s guard with idle cutoff 105 s. Use two grounded 10+40 s routes with and without the 180 cap. Keep every measured stall. Compare within the pair. Do not promote on throughput alone.
 
 264 planned · scope264 in a new rc2-mt clone. Same 1080p production settings and validation off, 245/105 guard. Test the existing reflection panorama reused in shallow water, discarding history on medium changes. Compare a cold 154/-12 backlit view with a return to that pose after looking down, including repeated settled frames, the 170/4 pool contact and a side-reflections toggle. Check history state on exit and re-entry. Use local camera rotation only for the history comparison to avoid introducing Grand Teleport between rotations. Retain it for the real crossings.
+
+264 saved and exited 0. A look down then back recovered the reflected pool floor, but small cyan specks remained in the finished-image history. Reject that version. Patch archived privately. 265 uses fresh opaque scene and depth copies already owned by the water pass and a prewarmed floor pipeline. Check retained detail and particle rejection at 154/-12 and 170/4, screen edges, two crossings, return to air. No cold compilation or texture allocation on immersion. Same isolated production settings and 245/105 guard.
+
+265 stopped manually before measurements after a runtime MSL type error in the new floor stage. The Java and binding build did not compile this dynamically joined shader. World saved cleanly and client exited 0. 266 corrects the float4 to half4 conversion in the shader only, verified as the sole differing JAR entry. Same proposed route, settings and guard as 265. No test copy is distributable.
+
+267 planned · same floor266 binaries in a fresh private instance. 245/105 guard. Build a low snowy plaza and tree line facing east at the screenshot camera, mixed snow, ice and roof edges, plus three actual Chipped lamp and pane constructions. Use balanced, epic, user.purkinje 30 as observed in read-only settings. Compare sharpening and shaft controls, restored daylight, snow in midday, unlit night and a 0.5 EV night-only control. Only use settled captures. Never write the personal profile or include private assets.

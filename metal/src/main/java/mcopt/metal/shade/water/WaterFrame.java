@@ -48,6 +48,7 @@ public final class WaterFrame {
 		float surface = underwater && level != null ? surfaceAbove(level, camX, camY, camZ) : 0f;
 		// Include either side of the crossing and the oblique corners of the 0.05-block near plane.
 		nearSurface = level != null && (underwater ? surface < 0.15f : justAboveWater(level, camX, camY, camZ));
+		ShadeWaterPano.prepare(underwater, surface);
 		ShadeWater.frame(ctx, STILL, FLOW, surface, wetness);
 	}
 

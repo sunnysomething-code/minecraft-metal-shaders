@@ -29,9 +29,23 @@ public final class ShadeWaterPano {
 	private static final int W = 2048, H = 512; // water.metal SHADE_PANO_W / _H
 	private static final long[] TEX = new long[2];
 	private static final ByteBuffer PARAMS = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder());
-	private static long pso;
+	private static long pso, floorPso;
 	private static int cur, frames, calls, sinceWater = 1 << 20, lastCaptures, dimension = Integer.MIN_VALUE;
-	private static boolean failed;
+	private static boolean failed, submerged, deep, skipFirst;
+
+	public static void reset() {
+		frames = 0;
+		calls = 0;
+		skipFirst = true;
+	}
+
+	// Called before the water frame is published. Never read sky history as
+	// the floor (or vice versa), even on the very first crossing frame.
+	static void prepare(boolean underwater, float surface) {
+		deep = underwater && surface > 1.5f;
+		if (underwater != submerged || deep) reset();
+		submerged = underwater;
+	}
 	// the eye of last frame (whose finished image an update lays in) and the eye the panorama stands at (the last image laid in)
 	private static double lastX, lastY, lastZ, panoX, panoY, panoZ;
 
@@ -63,13 +77,23 @@ public final class ShadeWaterPano {
 	public static void update(long enc, ShadeFrame f) {
 		if (!ShadeWater.ON || !ShadeWater.PANO || !mcopt.metal.shade.taa.TaaConfig.ENABLED || failed || enc == 0) return;
 		try {
-			if (!on() || f.dimension == ShadeFrame.DIM_NETHER || f.underwater) {
-				if (!on()) frames = 0;
+			// Reuse the existing two textures only. Never allocate or compile on immersion.
+			if (!on() || f.dimension == ShadeFrame.DIM_NETHER || deep || (f.underwater && pso == 0)) {
+				reset();
 				return;
 			}
 			int captures = ShadeWater.captures();
-			sinceWater = captures != lastCaptures ? 0 : Math.min(sinceWater + 1, 1 << 20);
+			boolean fresh = captures != lastCaptures;
+			sinceWater = fresh ? 0 : Math.min(sinceWater + 1, 1 << 20);
 			lastCaptures = captures;
+			if (submerged && (skipFirst || !fresh)) {
+				skipFirst = false;
+				lastX = f.cameraX;
+				lastY = f.cameraY;
+				lastZ = f.cameraZ;
+				return;
+			}
+			skipFirst = false;
 			int every = sinceWater < 600 ? Clamp.clamp((int) mcopt.metal.shade.Live.f("mcopt.shade.water.reflPanoEvery", 3f, 1f, 60f), 1, 60) : 12;
 			// (2.0.1 opt) when the camera is still and the panorama is already warmed up, throttle updates (the view hasn't panned)
 			var taa = mcopt.metal.shade.taa.ShadeTaa.current();
@@ -81,6 +105,7 @@ public final class ShadeWaterPano {
 				if (pso == 0) {
 					long t0 = mcopt.metal.shade.ShadeCompile.now();
 					pso = ShadeRender.pipeline(ShadeWater.passLibrary(), "shade_fs_vs", "shade_water_pano_fs", ShadeRender.RGBA16F, ShadeRender.BLEND_NONE);
+					floorPso = ShadeRender.pipeline(ShadeWater.passLibrary(), "shade_fs_vs", "shade_water_floor_fs", ShadeRender.RGBA16F, ShadeRender.BLEND_NONE);
 					TEX[0] = ShadeRender.texture(ShadeRender.RGBA16F, W, H, false, "mcopt shade water: reflection panorama A");
 					TEX[1] = ShadeRender.texture(ShadeRender.RGBA16F, W, H, false, "mcopt shade water: reflection panorama B");
 					mcopt.metal.shade.ShadeCompile.setup("water", t0);
@@ -88,9 +113,15 @@ public final class ShadeWaterPano {
 				dimension = f.dimension;
 				PARAMS.clear();
 				PARAMS.putFloat((float) mx).putFloat((float) my).putFloat((float) mz).putFloat(reset ? 1f : 0f)
-					.putFloat(mcopt.metal.shade.Live.f("mcopt.shade.water.reflPanoBlend", 0.5f, 0.02f, 1f)).putFloat(0f).putFloat(0f).putFloat(0f).flip();
+					.putFloat(mcopt.metal.shade.Live.f("mcopt.shade.water.reflPanoBlend", 0.5f, 0.02f, 1f)).putFloat(submerged ? 1f : 0f).putFloat(0f).putFloat(0f).flip();
 				int next = cur ^ 1;
-				ShadeRender.pass(enc, pso, TEX[next], ShadeRender.DONT_CARE, new long[] {TEX[cur]}, PARAMS, "mcopt shade water: reflection panorama");
+				if (submerged) {
+					long opaque = ShadeWater.sceneCopy(), depth = ShadeWater.depthCopy();
+					if (opaque == 0 || depth == 0) return;
+					ShadeRender.pass(enc, floorPso, TEX[next], ShadeRender.DONT_CARE, new long[] {TEX[cur], opaque, depth}, PARAMS, "mcopt shade water: submerged panorama");
+				} else {
+					ShadeRender.pass(enc, pso, TEX[next], ShadeRender.DONT_CARE, new long[] {TEX[cur]}, PARAMS, "mcopt shade water: reflection panorama");
+				}
 				ShadeRender.resource(10, TEX[next]);
 				cur = next;
 				frames = reset ? 1 : frames + 1;

@@ -25,6 +25,8 @@ final class WaterNative {
 	private static final MethodHandle NEW = MetalLibrary.bind("mc_water_new", long.class, long.class);
 	private static final MethodHandle PARAMS = MetalLibrary.bind("mc_water_params", void.class, long.class, long.class);
 	private static final MethodHandle BIND = MetalLibrary.bind("mc_water_bind", void.class, long.class);
+	private static final MethodHandle SCENE_COPY = MetalLibrary.bind("mc_water_scene_copy", long.class, long.class);
+	private static final MethodHandle DEPTH_COPY = MetalLibrary.bind("mc_water_depth_copy", long.class, long.class);
 	private static final MethodHandle CAPTURE = MetalLibrary.bind("mc_water_capture", int.class, long.class, long.class);
 	private static final MethodHandle WAVES = MetalLibrary.bind("mc_water_waves", long.class, long.class, long.class, int.class);
 	private static final MethodHandle WAVES_DETAIL = MetalLibrary.bind("mc_water_waves_detail", long.class, long.class, long.class, int.class);
@@ -47,6 +49,8 @@ final class WaterNative {
 	/** params: the address of 40 floats (still, flow, state, tune, swell, swell2, swell3, rhist, mirror, far: water.metal ShadeWaterParams). */
 	static void params(long state, long params) { try { PARAMS.invokeExact(state, params); } catch (Throwable t) { throw rethrow(t); } }
 	static void bind(long enc) { try { BIND.invokeExact(enc); } catch (Throwable t) { throw rethrow(t); } }
+	static long sceneCopy(long state) { try { return (long) SCENE_COPY.invokeExact(state); } catch (Throwable t) { throw rethrow(t); } }
+	static long depthCopy(long state) { try { return (long) DEPTH_COPY.invokeExact(state); } catch (Throwable t) { throw rethrow(t); } }
 	static int capture(long enc, long state) { try { return (int) CAPTURE.invokeExact(enc, state); } catch (Throwable t) { throw rethrow(t); } }
 	static long waves(long ctx, long state, int size) { try { return (long) WAVES.invokeExact(ctx, state, size); } catch (Throwable t) { throw rethrow(t); } }
 	static long wavesDetail(long ctx, long state, int size) { try { return (long) WAVES_DETAIL.invokeExact(ctx, state, size); } catch (Throwable t) { throw rethrow(t); } }

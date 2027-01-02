@@ -1713,12 +1713,8 @@ struct ShadePanoParams {
 // without overflowing bright noon skies) and invalidates off-screen texels on parallax discontinuities so eye adaptation or walking
 // away from a village/shore never leaves glowing cyan or warped building ghosts over open ocean.
 #define SHADE_PANO_SCALE 8.0
-fragment half4 shade_water_pano_fs(float4 pos [[position]], texture2d<half> was [[texture(0)]], constant ShadePanoParams &u [[buffer(0)]],
-                                   constant ShadeLook &L [[buffer(17)]], constant ShadeGpu &g [[buffer(18)]], constant ShadeResources &sr [[buffer(19)]]) {
+static inline float4 shadePanoHistory(float4 pos, texture2d<half> was, constant ShadePanoParams &u, float3 dir) {
 	constexpr sampler wrapU(filter::linear, s_address::repeat, t_address::clamp_to_edge);
-	constexpr sampler lin(filter::linear, address::clamp_to_edge);
-	constexpr sampler nearest(filter::nearest, address::clamp_to_edge);
-	float3 dir = shadePanoDir(pos.xy / float2(SHADE_PANO_W, SHADE_PANO_H));
 	float4 o = float4(0.0);
 	if (u.move.w < 0.5) {
 		o = float4(was.read(uint2(pos.xy)));
@@ -1730,6 +1726,7 @@ fragment half4 shade_water_pano_fs(float4 pos [[position]], texture2d<half> was 
 				o = float4(0.0); // moved past a near object: parallax invalidates the old shell
 			} else {
 				float3 q = dir * o.a + u.move.xyz;
+				if (u.k.y > 0.5) q.y = -q.y;
 				float4 w = float4(was.sample(wrapU, shadePanoUv(normalize(q)), level(0.0)));
 				if (w.a > 0.5 && w.a < 50000.0 && abs(w.a - o.a) < 0.25 * max(o.a, w.a) + 2.0)
 					o = float4(w.rgb, max(w.a - dot(u.move.xyz, dir), 0.6));
@@ -1738,6 +1735,42 @@ fragment half4 shade_water_pano_fs(float4 pos [[position]], texture2d<half> was 
 			}
 		}
 	}
+	return o;
+}
+
+// Use only the previous opaque copy. A finished TAA image can contain
+// underwater particles and the mirror itself, both of which would stick.
+fragment half4 shade_water_floor_fs(float4 pos [[position]], texture2d<half> was [[texture(0)]],
+                                    texture2d<half> scene [[texture(1)]], depth2d<float> depth [[texture(2)]],
+                                    constant ShadePanoParams &u [[buffer(0)]], constant ShadeFrame &f [[buffer(16)]],
+                                    constant ShadeLook &L [[buffer(17)]], constant ShadeGpu &g [[buffer(18)]]) {
+	float3 dir = shadePanoDir(pos.xy / float2(SHADE_PANO_W, SHADE_PANO_H));
+	dir.y = -dir.y;
+	if (dir.y >= 0.0 || L.ssr.x < 0.5) return half4(0.0h);
+	float4 old = shadePanoHistory(pos, was, u, dir);
+	float4 c = f.prevViewProj * float4(dir, 0.0);
+	if (c.w < 1e-4) return half4(old);
+	float2 uv = c.xy / c.w * 0.5 + 0.5;
+	float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+	if (edge < 0.004) return half4(old);
+	float2 tex = float2(scene.get_width(), scene.get_height());
+	float2 size = shadeWaterRenderSize(f, tex);
+	float z = shadeWaterSceneW(depth, uint2(uv * size), f);
+	float distance = z / c.w;
+	if (z >= SHADE_WATER_SKY_W || distance < 0.5 || distance > 30.0) return half4(0.0h);
+	float prevExposure = g.exposure.z > 1e-6 ? g.exposure.z : max(g.exposure.x, 1e-6);
+	float3 rgb = float3(scene.sample(shadeWaterLinear, uv * size / tex, level(0.0)).rgb);
+	rgb = min(rgb * (SHADE_PANO_SCALE / prevExposure), 60000.0);
+	float blend = old.a > 0.5 && abs(old.a - distance) < 0.15 * distance ? u.k.x : 1.0;
+	return half4(float4(mix(old.rgb, rgb, blend), distance));
+}
+
+fragment half4 shade_water_pano_fs(float4 pos [[position]], texture2d<half> was [[texture(0)]], constant ShadePanoParams &u [[buffer(0)]],
+                                   constant ShadeLook &L [[buffer(17)]], constant ShadeGpu &g [[buffer(18)]], constant ShadeResources &sr [[buffer(19)]]) {
+	constexpr sampler lin(filter::linear, address::clamp_to_edge);
+	constexpr sampler nearest(filter::nearest, address::clamp_to_edge);
+	float3 dir = shadePanoDir(pos.xy / float2(SHADE_PANO_W, SHADE_PANO_H));
+	float4 o = shadePanoHistory(pos, was, u, dir);
 	if (L.ssr.x > 0.5 && L.ssr.y > 0.5) { // last frame's finished image and its depth
 		float4 c = L.prevViewProjNoJitter * float4(dir, 0.0);
 		if (c.w > 1e-4) {
@@ -3100,7 +3133,27 @@ static float3 shadeWaterBelow(ShadeWaterIn w, constant ShadeFrame &f, constant S
 		float4 hit = shadeSsr(origin, r, w.pixel, range, w.exposure, 0.0, f, w.look, scene, depth, prev, hz);
 		if (abs(pe.y) < 0.15 && hit.a < 0.999) {
 			float4 contact = shadeWaterContact(origin, r, range, size, f, scene, depth, w.exposure);
-			below = mix(below, contact.rgb, contact.a * (1.0 - smoothstep(0.08, 0.15, abs(pe.y))));
+			float nearEye = 1.0 - smoothstep(0.08, 0.15, abs(pe.y));
+#ifdef SHADE_WATER_PANO
+			// Only use submerged history where current-frame geometry is missing.
+			// Parallax-correct the lookup and reject discontinuous or absent depth.
+			if (contact.a < 0.999 && wp.mirror.z > 0.0 && w.res != nullptr && r.y < 0.0) {
+				constexpr sampler panoSampler(filter::linear, s_address::repeat, t_address::clamp_to_edge);
+				float3 flipY(1.0, -1.0, 1.0);
+				float d0 = float(w.res->reflPano.sample(panoSampler, shadePanoUv(r * flipY), level(0.0)).a);
+				if (d0 > 0.5 && d0 < range) {
+					float3 q = pe + r * d0;
+					if (q.y < 0.0) {
+						float4 c = float4(w.res->reflPano.sample(panoSampler, shadePanoUv(normalize(q) * flipY), level(0.0)));
+						if (c.a > 0.5 && abs(c.a - d0) < 0.15 * d0 + 0.25) {
+							float coverage = nearEye * wp.mirror.z * (1.0 - smoothstep(0.85, 1.0, c.a / range));
+							below = mix(below, c.rgb * (1.0 / SHADE_PANO_SCALE), coverage);
+						}
+					}
+				}
+			}
+#endif
+			below = mix(below, contact.rgb, contact.a * nearEye);
 		}
 		below = mix(below, hit.rgb, hit.a);
 	}

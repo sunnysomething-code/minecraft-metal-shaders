@@ -970,3 +970,5 @@ RC3 run 259 recovered near-eye reflected detail over repeated water crossings. T
 Runs 260 and 261 verified the separate Create branch's offline Metal vertex readback and live opt-in packed CPU path through resource reload. Timing comparison pending. Neither experimental path is in the RC3 production renderer. See [RC3 evidence](docs/FABRIC_1_20_1_RC3.md).
 
 Clean factory routes 262–263 measured a small high-limit average gain (205.71 to 208.49 FPS) and a capped 1% low increase from 118.99 to 124.67 FPS. Capped over-budget intervals rose slightly. Keep the experiment at 7ce8211 on its own branch. No FPS or power gain attributed to the offline GPU replay.
+
+Run 266 restored previously seen off-screen submerged geometry from opaque depth and colour. Finished-image history left persistent bright specks in 264 and was rejected. Retain a separate investigation for a narrow grazing strip in 266-15. No RC3 package or sign-off.

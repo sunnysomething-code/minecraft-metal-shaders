@@ -110,6 +110,7 @@ public final class ShadeFrameUpdater {
 		if (!ShadeBindings.ready() && !ShadeBindings.init(MetalBackend.context())) return;
 		ShadeCompile.frame();
 		if (previousLevel.changed(level)) {
+			mcopt.metal.shade.water.ShadeWaterPano.reset();
 			hasPrevious = false;
 			lastDimension = -1;
 		}
